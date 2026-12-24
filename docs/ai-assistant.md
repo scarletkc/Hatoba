@@ -169,7 +169,7 @@ The built-in tools are `read_terminal`, `run_command`, `send_input`, `read_file`
 ## 13.6 Context usage and compaction
 
 - The context meter counts the last response's input and output tokens plus an estimate for what was added since. For Anthropic, input is `input_tokens` plus `cache_creation_input_tokens` and `cache_read_input_tokens`, because `input_tokens` leaves out the cached part. Each assistant entry stores its usage, so a reopened conversation needs no request.
-- **Compact** summarizes the context into a `summary` entry and moves `context_start` to it; earlier entries stay in the panel. It runs automatically before a request that would nearly fill the model's context window, and not at all for a model whose window is unknown, since a wrong guess loses context.
+- **Compact** summarizes the context into a `summary` entry and moves `context_start` to it; earlier entries stay in the panel. It runs automatically before a request that would nearly fill the model's context window or reach the auto-compact limit (`Settings.ai.auto_compact_limit`, synced), whichever is smaller. The limit is there because every request sends the whole context, so a model with a very large window would make a long conversation expensive long before the window filled up; Claude Code compacts such models early too. A model whose window is unknown has only the limit, since a wrong guess of its window loses context.
 - The Compact request is the request the next turn would send, with the instruction appended as a last user message, so the provider's prompt cache serves everything before it; only its output limit is lower. The summary starts with a `permission_mode` note, since the model sees nothing before it, then the `memory`, `mcp_tools`, and `skills` notes as they are now. Its text leaves out what those notes and the next request tell the assistant anew (memories, tools, skills, the terminal).
 
 ## 13.7 History and sync
@@ -184,11 +184,12 @@ A conversation is an `ai_conversation` item and its entries, stored in `ai_messa
 
 | Entry | Chat Completions | Anthropic Messages | Responses |
 |---|---|---|---|
-| `user` | A `user` message | A `user` message | A `user` message item |
+| `user` | A `user` message with Hatoba's notes and one with the attachments and typed text | A `user` message with Hatoba's notes in one `text` block and the attachments and typed text in the next | A `user` message item with Hatoba's notes and one with the attachments and typed text |
 | `assistant` | `raw`, or an `assistant` message with `content` and `tool_calls` | `raw`, or `text` and `tool_use` blocks | `raw`'s items, or an `assistant` message item and `function_call` items |
 | `tool` | A `tool` message with `tool_call_id` | A `tool_result` block, `is_error` for every status but `ok`; consecutive results in one `user` message | A `function_call_output` item with `call_id` |
 | `summary` | A `user` message with the summary in a `<summary>` block, which says the assistant wrote it to replace the earlier conversation and that the request's system prompt and tools win where it differs | The same | The same |
 
+- Hatoba's notes go apart from what the user sent, to keep the boundary between them clear, as Codex does and Anthropic recommends. The notes stay in the `user` role: they hold text from elsewhere, such as the terminal screen, which should not carry the authority of a `system` or `developer` message, and not every model or compatible service takes those in the middle of a conversation.
 - An assistant entry with neither text nor tool calls is left out of requests: no protocol accepts an empty assistant message.
 - An entry's JSON is split across as many `ai_message` items as it takes to keep each item's plaintext at most 40 KB, so every envelope stays under the 64 KB limit (§6.2).
 - Deleting a conversation deletes its item and all of its `ai_message` items, which leave tombstones (§6.5). `ai_message` items whose conversation is a tombstone are deleted after each pull, as when another device deleted the conversation while this one added entries; those of a conversation that has not arrived yet are kept.

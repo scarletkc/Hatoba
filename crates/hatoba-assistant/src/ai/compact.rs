@@ -468,9 +468,6 @@ pub(super) fn compaction_before(
     let Ok((_, model)) = resolve_model(v, &context.provider_id, &context.model_id) else {
         return false;
     };
-    let Some(window) = model.context_window.filter(|w| *w > 0) else {
-        return false;
-    };
     if !compactable(list)
         || matches!(
             list.last().map(|e| &e.body),
@@ -481,8 +478,18 @@ pub(super) fn compaction_before(
     }
     over_threshold(
         context_tokens(list).saturating_add(estimate_tokens(text)),
-        window,
+        usable_window(v, &model),
     )
+}
+
+/// How large a conversation's context may grow: the model's context window, or the auto-compact
+/// limit when that is smaller or the window is unknown. It is compacted at 90% of this.
+pub(super) fn usable_window(v: &Vault, model: &ModelSpec) -> u64 {
+    let limit = v.settings().ai.auto_compact_limit();
+    model
+        .context_window
+        .filter(|w| *w > 0)
+        .map_or(limit, |window| window.min(limit))
 }
 
 fn over_threshold(tokens: u64, window: u64) -> bool {
@@ -494,13 +501,10 @@ fn over_threshold(tokens: u64, window: u64) -> bool {
 /// would leave it outside the context. After a compaction the context ends with the
 /// summary, so it is never compacted twice in a row.
 pub(super) fn compaction_due(request: &Request) -> bool {
-    let Some(window) = request.model.context_window.filter(|w| *w > 0) else {
-        return false;
-    };
     matches!(
         request.entries.last().map(|e| &e.body),
         Some(EntryBody::Tool { .. })
-    ) && over_threshold(context_tokens(&request.entries), window)
+    ) && over_threshold(context_tokens(&request.entries), request.usable_window)
 }
 
 /// Counted the way the panel's meter counts them.

@@ -2,11 +2,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use hatoba_ai::entry::{AiEntry, EntryBody, ToolStatus, fix_up_missing_results};
+use hatoba_ai::tools::blocks::leading_blocks;
 use hatoba_core::model::{AiConversation, Item};
 use hatoba_core::{AiEntriesStamp, Vault};
 use zeroize::Zeroizing;
 
-use super::blocks::leading_blocks;
 use super::view::entry_view;
 use crate::dto::AiEntryView;
 use crate::error::{AppError, AppResult};

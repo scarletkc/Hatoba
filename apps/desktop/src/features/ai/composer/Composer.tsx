@@ -161,6 +161,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
   }, [slot.draft, textSize]);
 
   const ctxWindow = findModel(providers, model)?.model.context_window ?? null;
+  const compactLimit = settings?.auto_compact_limit ?? null;
   const meter: MeterState = useMemo(
     () =>
       contextUsage({
@@ -168,9 +169,10 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
         contextStart: slot.conversation?.context_start ?? null,
         model,
         contextWindow: ctxWindow,
+        compactLimit,
         pendingBytes: slot.pendingBytes,
       }),
-    [slot.entries, slot.conversation?.context_start, model, ctxWindow, slot.pendingBytes],
+    [slot.entries, slot.conversation?.context_start, model, ctxWindow, compactLimit, slot.pendingBytes],
   );
   const cache = useMemo(() => cacheHits(slot.entries), [slot.entries]);
   const pending = usePendingAttachments(slotId);
@@ -838,11 +840,12 @@ const ContextMeter = memo(function ContextMeter({
   const menu = useMenu();
   const ref = useRef<HTMLButtonElement>(null);
   const approx = m.estimated ? "≈" : "";
-  const share = m.ratio === null ? null : `${approx}${formatPercent(m.ratio)}`;
-  const full = m.ratio !== null && m.ratio >= AUTO_COMPACT_RATIO;
+  // A share of the limit alone would read as the share of a window that may be far smaller.
+  const share = m.modelWindow === null ? null : `${approx}${formatPercent(m.ratio)}`;
+  const full = m.ratio >= AUTO_COMPACT_RATIO;
   const nf = numberFormat(t.locale);
   const detail =
-    m.window !== null
+    m.modelWindow !== null
       ? t("ai.meter.detail", { used: nf.format(m.tokens), total: nf.format(m.window) })
       : t("ai.meter.detailUnknown", { used: nf.format(m.tokens) });
   const summary = share ? `${share} · ${detail}` : detail;
@@ -870,7 +873,7 @@ const ContextMeter = memo(function ContextMeter({
           aria-label={`${t("ai.meter")}: ${summary}`}
           onClick={() => ref.current && menu.openBelow(ref.current, true)}
         >
-          {m.ratio !== null ? <Ring ratio={m.ratio} /> : <span>{`${approx}${formatTokens(m.tokens)}`}</span>}
+          {m.modelWindow !== null ? <Ring ratio={m.ratio} /> : <span>{`${approx}${formatTokens(m.tokens)}`}</span>}
         </button>
       </Tooltip>
       {menu.anchor && (

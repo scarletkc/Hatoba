@@ -133,6 +133,7 @@ fn ai_settings_view(s: &AiSettings) -> AiSettingsView {
         judge_model: s.judge_model.as_ref().map(model_ref_view),
         memory: s.memory,
         text_size: s.text_size,
+        auto_compact_limit: s.auto_compact_limit,
     }
 }
 
@@ -1632,6 +1633,16 @@ mod tests {
         assert_eq!(v.settings().ai.text_size, 24);
         save_ai_settings(&mut v, &patch(|p| p.text_size = Some(1))).unwrap();
         assert_eq!(v.settings().ai.text_size, 11);
+
+        assert_eq!(ai_settings_view(&v.settings().ai).auto_compact_limit, None);
+        let limit = |n: u64| patch(|p| p.auto_compact_limit = Clearable::Set(n));
+        save_ai_settings(&mut v, &limit(200_000)).unwrap();
+        assert_eq!(v.settings().ai.auto_compact_limit, Some(200_000));
+        save_ai_settings(&mut v, &limit(1)).unwrap();
+        assert_eq!(v.settings().ai.auto_compact_limit, Some(100_000));
+        let auto = patch(|p| p.auto_compact_limit = Clearable::Clear);
+        save_ai_settings(&mut v, &auto).unwrap();
+        assert_eq!(v.settings().ai.auto_compact_limit, None);
         assert!(!v.settings().ai.memory);
 
         assert!(ai_settings_view(&v.settings().ai).native_search);

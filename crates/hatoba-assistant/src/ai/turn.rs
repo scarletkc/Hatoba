@@ -6,11 +6,11 @@ use hatoba_ai::entry::{
     AiEntry, AssistantEntry, EntryBody, EntryPlace, Finish, ToolCall, ToolStatus,
     fix_up_missing_results,
 };
+use hatoba_ai::tools::blocks::{HOST_CHANGE, note_attr};
 use hatoba_core::Vault;
 use hatoba_core::model::{AiConversation, Item};
 use hatoba_core::sync::SharedVault;
 
-use super::blocks::{HOST_CHANGE, note_attr};
 use super::compact::{
     COMPACT_MID_TURN_INSTRUCTION, CompactFailure, compaction_before, compaction_due,
 };
@@ -73,8 +73,8 @@ enum AfterOffer {
 
 impl AiManager {
     /// The context is compacted before the message is stored when it and the message together
-    /// would pass 90% of the model's context window, so the summary (where `context_start` moves)
-    /// comes before the message and the request carries both.
+    /// would pass 90% of the usable window, so the summary (where `context_start` moves) comes
+    /// before the message and the request carries both.
     pub async fn send(
         &self,
         vault: &SharedVault,
@@ -599,7 +599,7 @@ impl AiManager {
     /// end with an assistant message, which newer models reject as a prefill. A reply that was
     /// cut off is left out of the request for the same reason, and what comes takes its place.
     ///
-    /// The turn first compacts a context that would pass 90% of the model's context window, as
+    /// The turn first compacts a context that would pass 90% of the usable window, as
     /// [`Self::send`] does before a new message (retrying with a model whose window is smaller,
     /// say), unless the context ends with a summary, so it never compacts twice in a row. The
     /// messages being retried are stored already and a summary can only follow them, so they are

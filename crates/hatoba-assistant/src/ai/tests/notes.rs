@@ -62,7 +62,7 @@ async fn each_message_shows_the_screen_it_was_sent_with() {
         ]
     );
     let last = f.requests().await.pop().unwrap();
-    assert!(user_messages(&last).last().unwrap().contains(
+    assert!(last_user_message(&last).contains(
         "\n\n<terminal_state host=\"prod-db\" alternate_screen=\"false\" lines=\"1\">\n$ back\n"
     ));
     assert_eq!(title_of(&f.user_texts(&conv)[0]), "first");
@@ -104,7 +104,7 @@ async fn a_move_to_another_host_and_a_switch_of_model_are_noted_once() {
     ];
     assert_eq!(f.user_texts(&conv), expected);
     let last = f.requests().await.pop().unwrap();
-    assert_eq!(user_messages(&last), expected);
+    assert_eq!(user_messages(&last), sent_apart(&expected));
     assert_eq!(f.detail(&conv).conversation.title, "first");
 }
 
@@ -184,7 +184,7 @@ async fn a_move_off_a_quick_connection_is_noted_from_its_target() {
     ];
     assert_eq!(f.user_texts(&conv), expected);
     let last = f.requests().await.pop().unwrap();
-    assert_eq!(user_messages(&last), expected);
+    assert_eq!(user_messages(&last), sent_apart(&expected));
 }
 
 #[tokio::test]
@@ -503,7 +503,7 @@ async fn a_terminal_that_comes_or_goes_between_replies_is_noted() {
         [Some(false), Some(true), Some(true), Some(false), Some(true)]
     );
     let last = f.requests().await.pop().unwrap();
-    assert_eq!(user_messages(&last), expected);
+    assert_eq!(user_messages(&last), sent_apart(&expected));
     assert_eq!(f.detail(&conv).conversation.title, "can you run df?");
 }
 

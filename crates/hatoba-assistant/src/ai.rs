@@ -504,6 +504,8 @@ struct Request {
     entries: Vec<Arc<AiEntry>>,
     raw_from: usize,
     last_entry_id: Option<String>,
+    /// See [`compact::usable_window`].
+    usable_window: u64,
 }
 
 impl Request {
@@ -583,7 +585,6 @@ fn parse<T: DeserializeOwned>(arguments: &str) -> Result<T, String> {
     serde_json::from_str(arguments).map_err(|e| format!("The arguments are not valid: {e}."))
 }
 
-mod blocks;
 mod calls;
 mod changes;
 pub mod chatgpt;

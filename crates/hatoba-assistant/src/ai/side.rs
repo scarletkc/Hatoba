@@ -4,12 +4,12 @@ use hatoba_ai::chat::{ChatError, Output, StreamEvent, stream_chat_retrying};
 use hatoba_ai::entry::{
     AiEntry, AssistantEntry, EntryBody, ToolStatus, Usage, fix_up_missing_results,
 };
+use hatoba_ai::tools::blocks::leading_blocks;
 use hatoba_ai::tools::{PromptTools, escape_closing_tag};
 use hatoba_core::Vault;
 use hatoba_core::sync::SharedVault;
 use tokio_util::sync::CancellationToken;
 
-use super::blocks::leading_blocks;
 use super::compact::compact_output_tokens;
 use super::entries::find_conversation;
 use super::notes::{mcp_note, next_message_notes, skills_note};

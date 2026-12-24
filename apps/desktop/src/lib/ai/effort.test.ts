@@ -45,6 +45,7 @@ const settings = (default_effort: AiSettingsView["default_effort"]): AiSettingsV
   send_terminal_screen: true,
   memory: true,
   text_size: 13,
+  auto_compact_limit: null,
   judge_model: null,
 });
 

@@ -228,12 +228,12 @@ async fn the_message_after_a_stopped_reply_says_it_was_interrupted() {
     let bodies = bodies.lock().unwrap().clone();
     assert_eq!(bodies.len(), 3);
     let sent = messages(&bodies[1]);
-    assert_eq!(sent.len(), 4);
+    assert_eq!(sent.len(), 6);
     assert_eq!(
-        sent[2],
+        sent[3],
         json!({"role": "assistant", "content": "The disk is 4"})
     );
-    assert_eq!(sent[3], json!({"role": "user", "content": noted}));
+    assert_eq!(last_user_message(&bodies[1]), noted);
 }
 
 #[tokio::test]

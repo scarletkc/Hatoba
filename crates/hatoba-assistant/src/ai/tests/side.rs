@@ -111,7 +111,7 @@ async fn a_side_question_of_an_idle_conversation_stores_nothing() {
         "The tool call was cancelled before it finished."
     );
     assert_eq!(
-        messages(side).last().unwrap()["content"],
+        last_user_message(side),
         format!(
             "{}{pasted}{}",
             hatoba_ai::tools::interrupted_block(),

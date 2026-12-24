@@ -792,7 +792,9 @@ async fn judge_requests_share_four_slots_and_a_stop_ends_the_wait_for_one() {
         let verdict = judged.await.unwrap().unwrap();
         assert_eq!(verdict.failure.as_deref(), Some("cancelled"));
     }
-    f.choose_judge(&system_one(&ASKED_FOR, Duration::ZERO).await);
+    // A dropped mock server goes back to a pool, where another test could take it.
+    let prompt = system_one(&ASKED_FOR, Duration::ZERO).await;
+    f.choose_judge(&prompt);
     let next = conversation(&["n1"]);
     let verdict = f.judge(&next, "n1", None).await;
     assert_eq!(verdict.failure, None);

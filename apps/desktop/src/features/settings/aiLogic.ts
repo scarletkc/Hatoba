@@ -279,6 +279,7 @@ export function sanitizeSettings(
     custom_instructions: settings.custom_instructions,
     send_terminal_screen: settings.send_terminal_screen,
     text_size: settings.text_size,
+    auto_compact_limit: settings.auto_compact_limit,
     judge_model: judgeModel,
     memory: settings.memory,
   };
@@ -310,6 +311,7 @@ export function changedSettings(prev: AiSettingsView, next: AiSettingsView): Par
   if (!sameRef(prev.judge_model, next.judge_model)) patch.judge_model = next.judge_model;
   if (prev.memory !== next.memory) patch.memory = next.memory;
   if (prev.text_size !== next.text_size) patch.text_size = next.text_size;
+  if (prev.auto_compact_limit !== next.auto_compact_limit) patch.auto_compact_limit = next.auto_compact_limit;
   return Object.keys(patch).length > 0 ? patch : null;
 }
 

@@ -49,8 +49,8 @@ async fn the_skills_are_listed_in_messages_and_the_prompt_and_tools_stay_as_they
         assert_eq!(request["tools"], requests[0]["tools"]);
         assert!(tool_names(request).contains(&"read_skill".to_owned()));
     }
-    assert_eq!(user_messages(requests.last().unwrap()), texts);
-    let side = user_messages(&requests[3]).pop().unwrap();
+    assert_eq!(user_messages(requests.last().unwrap()), sent_apart(&texts));
+    let side = last_user_message(&requests[3]);
     assert!(side.starts_with(&one), "{side}");
 }
 
