@@ -5,7 +5,7 @@ import { useT, type MessageKey } from "@/i18n";
 import type { AiErrorCause } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { slotModel } from "../actions/context";
-import { compactConversation, retryTurn } from "../actions/turns";
+import { compactAndRetry, retryTurn } from "../actions/turns";
 import { useAi } from "../store";
 import type { RequestError, RetryWait, TurnOutcome, TurnState } from "../turn";
 import { RetryLine } from "./RetryLine";
@@ -40,7 +40,7 @@ export const TurnStatus = memo(function TurnStatus({
       </RetryLine>
     );
   if (!outcome) return null;
-  const retry = conversationId ? () => void retryTurn(slotId) : undefined;
+  const retry = conversationId ? (slot: string) => void retryTurn(slot) : undefined;
   switch (outcome.reason) {
     case "stopped":
       return <StatusLine icon="stop-circle">{t("ai.outcome.stopped")}</StatusLine>;
@@ -49,9 +49,16 @@ export const TurnStatus = memo(function TurnStatus({
     case "refused":
       return <Banner icon="prohibit" tone="warn" text={t("ai.outcome.refused")} />;
     case "empty":
-      return <Banner icon="chat-circle-slash" tone="warn" text={t("ai.outcome.empty")} onRetry={retry} />;
+      return (
+        <Banner
+          icon="chat-circle-slash"
+          tone="warn"
+          text={t("ai.outcome.empty")}
+          onRetry={retry && (() => retry(slotId))}
+        />
+      );
     case "error":
-      return <ErrorBanner slotId={slotId} error={outcome} onRetry={retry} />;
+      return <ErrorBanner slotId={slotId} error={outcome} retry={retry} />;
   }
 });
 
@@ -72,11 +79,11 @@ const CAUSE_TEXT: Partial<Record<AiErrorCause, MessageKey>> = {
 export function ErrorBanner({
   slotId,
   error: { status, message, cause },
-  onRetry,
+  retry,
 }: {
   slotId: string;
   error: RequestError;
-  onRetry?: () => void;
+  retry?: (slotId: string) => void;
 }) {
   const t = useT();
   const inTurn = useAi(({ slots: { [slotId]: slot } }) => !!slot && (!!slot.turn || slot.remoteRunning));
@@ -89,7 +96,7 @@ export function ErrorBanner({
       ? t("ai.outcome.withStatus", { text: t(known), status })
       : t(known);
   return (
-    <Banner icon="warning-circle" tone="error" text={text} detail={message} onRetry={onRetry}>
+    <Banner icon="warning-circle" tone="error" text={text} detail={message} onRetry={retry && (() => retry(slotId))}>
       {cause === "access" && (
         <Button
           size="sm"
@@ -104,9 +111,9 @@ export function ErrorBanner({
           {t("ai.outcome.chooseModel")}
         </Button>
       )}
-      {!inTurn && cause === "context_too_long" && (
-        <Button size="sm" icon="arrows-in-line-vertical" onClick={() => void compactConversation(slotId)}>
-          {t("ai.compact.menu")}
+      {!inTurn && retry && cause === "context_too_long" && (
+        <Button size="sm" icon="arrows-in-line-vertical" onClick={() => void compactAndRetry(slotId, retry)}>
+          {t("ai.outcome.compactRetry")}
         </Button>
       )}
     </Banner>

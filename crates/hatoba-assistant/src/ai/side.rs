@@ -150,7 +150,7 @@ impl AiManager {
         let response = stream_chat_retrying(
             &|| self.route(vault, &request),
             &request.chat(),
-            Output::WithoutReasoning,
+            Output::Shown,
             cancel,
             &mut forward,
         )
@@ -169,7 +169,7 @@ impl AiManager {
         let response = stream_chat_retrying(
             &|| self.route(vault, &request),
             &request.chat(),
-            Output::WithoutReasoning,
+            Output::Shown,
             cancel,
             &mut forward,
         )

@@ -258,6 +258,83 @@ async fn a_compact_answer_without_a_summary_is_asked_again_without_tools() {
     assert!(matches!(&entries[2].body, EntryBody::Summary { .. }));
 }
 
+#[tokio::test]
+async fn a_conversation_too_long_to_compact_is_compacted_without_its_oldest_part() {
+    let too_long = || {
+        ResponseTemplate::new(400).set_body_json(json!({"error": {
+            "message": "Your input exceeds the context window of this model.",
+            "code": "context_length_exceeded",
+        }}))
+    };
+    let f = Fixture::new(vec![
+        calls(&[("c1", "read_terminal", json!({}))]),
+        answer("The disk is fine."),
+        answer("The load is low."),
+        too_long(),
+        too_long(),
+        too_long(),
+        too_long(),
+        too_long(),
+        answer("SUMMARY: the disk is fine."),
+    ])
+    .await;
+    let (started, sink) = f.send(None, "check the disk").await;
+    let conv = started.conversation.id;
+    sink.done_with(AiFinish::ToolCalls).await;
+    let output = "/dev/sda1 42% ".repeat(200);
+    f.result(&conv, "c1", AiToolStatus::Ok, &output, None)
+        .await
+        .unwrap();
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv).await;
+    f.exchange(Some(&conv), "check the load", f.context()).await;
+
+    let compact = async || {
+        f.manager
+            .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
+            .await
+    };
+    let err = compact().await.unwrap_err();
+    assert!(err.detail.contains("exceeds the context window"), "{err:?}");
+    let sent = |body: &Value| {
+        [
+            "check the disk",
+            "/dev/sda1",
+            "The disk is fine.",
+            "check the load",
+            "The load is low.",
+            "Summarize the conversation so far",
+        ]
+        .map(|text| body.to_string().contains(text))
+    };
+    let requests = f.requests().await;
+    assert_eq!(
+        requests[3..].iter().map(sent).collect::<Vec<_>>(),
+        [
+            [true, true, true, true, true, true],
+            // The call goes with its result, so nothing answers a call that was left out.
+            [true, false, true, true, true, true],
+            [true, false, false, true, false, true],
+            [false, false, false, true, false, true],
+        ]
+    );
+    assert!(!requests[4].to_string().contains("\"c1\""));
+    assert_eq!(f.entries(&conv).len(), 6);
+
+    let summary = compact().await.unwrap();
+    assert!(matches!(summary, AiEntryView::Summary { .. }));
+    let requests = f.requests().await;
+    assert_eq!(
+        requests[7..].iter().map(sent).collect::<Vec<_>>(),
+        [
+            [true, true, true, true, true, true],
+            [true, false, true, true, true, true],
+        ]
+    );
+    // The panel keeps what the summary was written without.
+    assert_eq!(f.entries(&conv).len(), 7);
+}
+
 #[test]
 fn a_compact_request_asks_for_output_that_fits_beside_the_context() {
     use hatoba_ai::provider::ModelSpec;

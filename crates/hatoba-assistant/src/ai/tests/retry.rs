@@ -465,24 +465,40 @@ async fn a_wait_ends_once_the_provider_can_no_longer_take_the_request() {
 }
 
 #[tokio::test]
-async fn reasoning_alone_that_breaks_off_is_neither_asked_for_again_nor_stored() {
+async fn a_reply_that_breaks_off_while_the_model_reasons_is_asked_for_again() {
     let reasoning = json!({"choices": [{"index": 0, "delta": {"reasoning_content": "Hm"}}]});
-    let f = Fixture::new(vec![raw_sse(format!("data: {reasoning}\n\n"))]).await;
+    let f = Fixture::new(vec![
+        raw_sse(format!("data: {reasoning}\n\n")),
+        answer("Hello."),
+    ])
+    .await;
     let (started, sink) = f.send(None, "hi").await;
-    assert_eq!(sink.ended().await, AiTurnEndReason::Error);
-    f.idle(&started.conversation.id).await;
+    let conv = started.conversation.id;
+    sink.until("retrying", |e| {
+        e.iter().any(|e| matches!(e, AiTurnEvent::Retrying { .. }))
+    })
+    .await;
+    skip(Duration::from_secs(2)).await;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv).await;
     assert_eq!(
         kinds(&sink.events()),
         [
             "opened",
             "request_started",
             "reasoning",
-            "error",
+            "retrying",
+            "text",
+            "usage",
+            "entry",
+            "done",
             "turn_ended"
         ]
     );
-    assert_eq!(f.entries(&started.conversation.id).len(), 1);
-    assert_eq!(f.requests().await.len(), 1);
+    let entries = f.entries(&conv);
+    assert_eq!(entries.len(), 2);
+    assert!(matches!(&entries[1].body, EntryBody::Assistant(a) if a.text == "Hello."));
+    assert_eq!(f.requests().await.len(), 2);
 }
 
 #[tokio::test]

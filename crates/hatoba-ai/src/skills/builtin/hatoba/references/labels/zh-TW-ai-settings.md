@@ -230,6 +230,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | The provider is having trouble | 供應商暫時發生問題 |
 | The connection to the provider failed | 與供應商的連線失敗 |
 | Choose Model | 選擇模型 |
+| Compact and Retry | 壓縮並重試 |
 | Open Settings → AI | 開啟設定 → AI |
 | Overloaded | 服務過載 |
 | Provider error | 供應商發生錯誤 |
@@ -245,7 +246,6 @@ The labels that these files name in English, as the interface shows them in Trad
 | The search failed. | 搜尋失敗。 |
 | Stop | 停止 |
 | Retry | 重試 |
-| Compact Conversation | 壓縮對話 |
 | Auth Header | 驗證標頭 |
 | Replace | 取代 |
 | Fetch Models | 取得模型清單 |

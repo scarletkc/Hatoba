@@ -230,6 +230,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | The provider is having trouble | 服务商暂时出了问题 |
 | The connection to the provider failed | 与服务商的连接失败 |
 | Choose Model | 选择模型 |
+| Compact and Retry | 压缩并重试 |
 | Open Settings → AI | 打开设置 → AI |
 | Overloaded | 服务过载 |
 | Provider error | 服务商出错 |
@@ -245,7 +246,6 @@ The labels that these files name in English, as the interface shows them in Simp
 | The search failed. | 搜索失败。 |
 | Stop | 停止 |
 | Retry | 重试 |
-| Compact Conversation | 压缩对话 |
 | Auth Header | 认证头 |
 | Replace | 替换 |
 | Fetch Models | 获取模型列表 |

@@ -181,7 +181,7 @@ async fn a_lasting_failure_is_not_sent_again() {
     for (refusal, cause) in [
         (status(400), Cause::Other),
         (status(401), Cause::Access),
-        (status(403), Cause::Access),
+        (status(403), Cause::Other),
         (status(404), Cause::Other),
         (status(409), Cause::Other),
         (quota, Cause::Quota),
@@ -194,31 +194,22 @@ async fn a_lasting_failure_is_not_sent_again() {
 
 #[tokio::test]
 async fn a_response_the_user_saw_in_part_is_not_asked_for_again() {
-    // Nothing shown yet: a tool call shows once its arguments are complete.
-    let unseen = json!({"tool_calls": [{"index": 0, "id": "c", "function": {"name": "f"}}]});
-    for unseen in [vec![], vec![unseen]] {
+    // A tool call shows once its arguments are complete, and reasoning alone may start over.
+    let call = json!({"tool_calls": [{"index": 0, "id": "c", "function": {"name": "f"}}]});
+    for unseen in [vec![], vec![call], vec![json!({"reasoning": "Hm"})]] {
         let (ran, requests) = run_with(vec![cut(&unseen)], Output::Shown).await;
         assert_eq!(ran.waits()[0].cause, Cause::Network);
         assert_eq!(requests, 2);
         assert_eq!(ran.result.unwrap().text, "Hello");
     }
-    for seen in [json!({"content": "Hel"}), json!({"reasoning": "Hm"})] {
-        let (ran, requests) = run_with(vec![cut(std::slice::from_ref(&seen))], Output::Shown).await;
-        assert_eq!((ran.cause(), requests), (Cause::Network, 1));
-        assert_eq!(ran.events.len(), 1);
-        // A summary is not shown while it is written.
-        let (ran, requests) =
-            run_with(vec![cut(std::slice::from_ref(&seen))], Output::Hidden).await;
-        assert_eq!(ran.result.unwrap().text, "Hello");
-        assert_eq!(requests, 2);
-        // A side question says only that the model thinks.
-        let hidden = seen.get("reasoning").is_some();
-        let (ran, requests) = run_with(vec![cut(&[seen])], Output::WithoutReasoning).await;
-        assert_eq!(
-            (ran.result.is_ok(), requests),
-            (hidden, 1 + usize::from(hidden))
-        );
-    }
+    let seen = [json!({"reasoning": "Hm"}), json!({"content": "Hel"})];
+    let (ran, requests) = run_with(vec![cut(&seen)], Output::Shown).await;
+    assert_eq!((ran.cause(), requests), (Cause::Network, 1));
+    assert_eq!(ran.events.len(), 2);
+    // A summary is not shown while it is written.
+    let (ran, requests) = run_with(vec![cut(&seen)], Output::Hidden).await;
+    assert_eq!(ran.result.unwrap().text, "Hello");
+    assert_eq!(requests, 2);
 }
 
 #[tokio::test]

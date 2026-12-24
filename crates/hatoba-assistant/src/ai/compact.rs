@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use hatoba_ai::chat::{ChatError, Output, StreamEvent, stream_chat_retrying};
+use hatoba_ai::chat::{Cause, ChatError, Output, StreamEvent, stream_chat_retrying};
 use hatoba_ai::entry::{AiEntry, AssistantEntry, EntryBody};
 use hatoba_ai::provider::ModelSpec;
 use hatoba_ai::tokens::estimate_tokens;
@@ -159,14 +159,9 @@ impl AiManager {
             StreamEvent::Retrying(next) => on_retry(retry_view(&next)),
             _ => {}
         };
-        let response = stream_chat_retrying(
-            &|| self.route(vault, &request),
-            &request.chat(),
-            Output::Hidden,
-            cancel,
-            &mut on_event,
-        )
-        .await?;
+        let response = self
+            .ask_for_summary(vault, &mut request, cancel, &mut on_event)
+            .await?;
         log_side_request_usage(conversation_id, COMPACT, false, response.usage);
         if let Some(summary) = summary_of(&response) {
             return Ok(Some(summary));
@@ -177,14 +172,9 @@ impl AiManager {
             "AI compaction answered without a summary; asking again without tools"
         );
         without_tools(&mut request, plain_system, &raw_ignored);
-        let response = stream_chat_retrying(
-            &|| self.route(vault, &request),
-            &request.chat(),
-            Output::Hidden,
-            cancel,
-            &mut on_event,
-        )
-        .await?;
+        let response = self
+            .ask_for_summary(vault, &mut request, cancel, &mut on_event)
+            .await?;
         log_side_request_usage(conversation_id, COMPACT, true, response.usage);
         if !response.tool_calls.is_empty() {
             tracing::info!(
@@ -194,6 +184,36 @@ impl AiManager {
             );
         }
         Ok(summary_of(&response))
+    }
+
+    /// The request is as long as the one it makes room for, so a model that had no room for that
+    /// one has none for this one either, until its oldest part is left out.
+    async fn ask_for_summary(
+        &self,
+        vault: &SharedVault,
+        request: &mut Request,
+        cancel: &CancellationToken,
+        on_event: &mut (dyn FnMut(StreamEvent) + Send + '_),
+    ) -> Result<AssistantEntry, ChatError> {
+        loop {
+            let result = stream_chat_retrying(
+                &|| self.route(vault, request),
+                &request.chat(),
+                Output::Hidden,
+                cancel,
+                on_event,
+            )
+            .await;
+            match result {
+                Err(e) if e.cause == Cause::ContextTooLong && leave_out_oldest(request) => {
+                    tracing::info!(
+                        entries = request.entries.len(),
+                        "AI compaction is too long for the model; asking again without the oldest part"
+                    );
+                }
+                result => return result,
+            }
+        }
     }
 
     /// The conversation counts as compacting from the start, which refuses a side question.
@@ -435,6 +455,48 @@ pub(super) fn compact_instruction(instructions: Option<&str>) -> String {
 fn summary_of(response: &AssistantEntry) -> Option<String> {
     let text = response.text.trim();
     (response.tool_calls.is_empty() && !text.is_empty()).then(|| text.to_owned())
+}
+
+/// Leaves out about a fifth of what a Compact request summarizes, oldest first: replies with their
+/// tool results, and only once none is left what the user sent, which says what the work is for.
+/// `false` when only the newest message and the instruction are left.
+fn leave_out_oldest(request: &mut Request) -> bool {
+    let entries = &request.entries;
+    let is_reply =
+        |e: &Arc<AiEntry>| matches!(e.body, EntryBody::Assistant(_) | EntryBody::Tool { .. });
+    let Some((_instruction, summarized)) = entries.split_last() else {
+        return false;
+    };
+    let tokens = |e: &Arc<AiEntry>| estimate_tokens(&entry_text(e));
+    let enough = (summarized.iter().map(tokens).sum::<u64>() / 5).max(1);
+    let replies = summarized.iter().any(is_reply);
+    let mut kept = vec![true; entries.len()];
+    let mut left_out = 0;
+    for (i, entry) in summarized.iter().enumerate() {
+        // A result goes with its call.
+        if left_out >= enough && !matches!(entry.body, EntryBody::Tool { .. }) {
+            break;
+        }
+        let goes = if replies {
+            is_reply(entry)
+        } else {
+            i + 1 < summarized.len()
+        };
+        if goes {
+            kept[i] = false;
+            left_out += tokens(entry);
+        }
+    }
+    if kept.iter().all(|kept| *kept) {
+        return false;
+    }
+    request.raw_from = kept[..request.raw_from]
+        .iter()
+        .filter(|kept| **kept)
+        .count();
+    let mut kept = kept.into_iter();
+    request.entries.retain(|_| kept.next().unwrap_or(true));
+    true
 }
 
 fn compactable(context: &[Arc<AiEntry>]) -> bool {

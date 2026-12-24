@@ -198,7 +198,7 @@ describe("a request that failed", () => {
       error: { status: null, message: "Their words.", cause },
     });
     for (const [cause, label] of [
-      ["context_too_long", "Compact Conversation"],
+      ["context_too_long", "Compact and Retry"],
       ["unknown_model", "Choose Model"],
     ] as const) {
       const host = mount({ turn: newTurn(), side: side(cause) });
@@ -211,18 +211,52 @@ describe("a request that failed", () => {
     }
     // The turn of a window that was reloaded.
     let host = mount({ remoteRunning: true, side: side("context_too_long") });
-    expect(button(host, "Compact Conversation")).toBeUndefined();
+    expect(button(host, "Compact and Retry")).toBeUndefined();
     act(() => unmount?.());
     host = mount({ turn: newTurn(), side: side("access") });
     act(() => button(host, "Open Settings → AI")!.click());
     expect(useApp.getState()).toMatchObject({ settingsOpen: true, settingsTab: "ai", settingsSection: null });
   });
 
-  it("compacts a conversation that is too long", () => {
-    ipc.compact.mockReturnValue(new Promise(() => {}));
+  const summary = { role: "summary", entry_id: "s1", created_at: 1, text: "They checked the disk." };
+
+  it("compacts a conversation that is too long, then asks again where the conversation is by then", async () => {
+    let compacted!: (entry: typeof summary) => void;
+    ipc.compact.mockReturnValueOnce(new Promise((resolve) => (compacted = resolve)));
     const host = failed("context_too_long", 400);
-    act(() => button(host, "Compact Conversation")!.click());
-    expect(ipc.compact).toHaveBeenCalled();
+    act(() => button(host, "Compact and Retry")!.click());
     expect(getSlot("home").compacting).toBe(true);
+    expect(ipc.retry).not.toHaveBeenCalled();
+    // Another conversation is in the tab when the summary comes.
+    act(() =>
+      useAi.setState((s) => ({ slots: { home: { ...s.slots.home, conversationId: "c2" }, moved: s.slots.home } })),
+    );
+    await act(async () => compacted(summary));
+    expect(ipc.retry).toHaveBeenCalledExactlyOnceWith("c1", expect.anything(), expect.anything());
+    expect(getSlot("moved").turn).not.toBeNull();
+    expect(getSlot("home").turn).toBeNull();
+  });
+
+  it("does not ask again when the compaction fails", async () => {
+    ipc.compact.mockRejectedValueOnce({ code: "cancelled", detail: "compaction was stopped" });
+    const host = failed("context_too_long", 400);
+    await act(async () => button(host, "Compact and Retry")!.click());
+    expect(ipc.retry).not.toHaveBeenCalled();
+    expect(button(host, "Compact and Retry")).toBeDefined();
+  });
+
+  it("no longer says that the conversation is too long once it was compacted from elsewhere", async () => {
+    for (const [cause, stays] of [
+      ["context_too_long", false],
+      ["quota", true],
+    ] as const) {
+      ipc.compact.mockResolvedValueOnce(summary);
+      const host = failed(cause);
+      await act(async () => void (await compactConversation("home")));
+      expect(host.textContent!.includes("Their words.")).toBe(stays);
+      expect(ipc.retry).not.toHaveBeenCalled();
+      act(() => unmount?.());
+      unmount = null;
+    }
   });
 });

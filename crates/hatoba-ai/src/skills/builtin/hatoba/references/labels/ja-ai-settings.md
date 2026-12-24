@@ -230,6 +230,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | The provider is having trouble | プロバイダー側で問題が起きています |
 | The connection to the provider failed | プロバイダーとの接続に失敗しました |
 | Choose Model | モデルを選択 |
+| Compact and Retry | 圧縮して再試行 |
 | Open Settings → AI | 設定 → AI を開く |
 | Overloaded | 過負荷 |
 | Provider error | プロバイダーのエラー |
@@ -245,7 +246,6 @@ The labels that these files name in English, as the interface shows them in Japa
 | The search failed. | 検索に失敗しました。 |
 | Stop | 停止 |
 | Retry | 再試行 |
-| Compact Conversation | 会話を圧縮 |
 | Auth Header | 認証ヘッダー |
 | Replace | 置き換え |
 | Fetch Models | モデル一覧を取得 |

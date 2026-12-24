@@ -108,6 +108,13 @@ const CONTEXT_MESSAGES: [&str; 6] = [
     // OpenAI and Groq, of a request over the limit per minute on its own, which no wait helps.
     "request too large for",
 ];
+/// A 403 is about the key only when it says so: most are about the country, the account or what the
+/// request asks for.
+const FORBIDDEN_KEY_CODES: [&str; 2] = [
+    // Anthropic: the key has no permission for this.
+    "permission_error",
+    "subscription_sharing_user_not_eligible",
+];
 const MODEL_MESSAGES: [&str; 2] = ["model not exist", "not a valid model id"];
 
 impl Cause {
@@ -139,7 +146,10 @@ impl Cause {
             || (status == 400 && says(&MODEL_MESSAGES))
         {
             Self::UnknownModel
-        } else if matches!(status, 401 | 403) || (status == 400 && says(&["api key not valid"])) {
+        } else if status == 401
+            || (status == 403 && (has(&FORBIDDEN_KEY_CODES) || says(&["api key"])))
+            || (status == 400 && says(&["api key not valid"]))
+        {
             Self::Access
         } else if status == 429 {
             Self::RateLimit
@@ -221,6 +231,11 @@ mod tests {
                 json!({"error": {"message": "The server had an error while processing your request.", "type": "server_error", "param": null, "code": null}}),
                 Cause::Provider,
             ),
+            (
+                403,
+                json!({"error": {"message": "Country, region, or territory not supported", "type": "request_forbidden", "param": null, "code": "unsupported_country_region_territory"}}),
+                Cause::Other,
+            ),
             // Anthropic
             (
                 401,
@@ -262,7 +277,22 @@ mod tests {
                 json!({"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}),
                 Cause::Provider,
             ),
+            (
+                403,
+                json!({"type": "error", "error": {"type": "permission_error", "message": "Your account does not have access to this resource."}}),
+                Cause::Access,
+            ),
+            (
+                403,
+                json!({"error": {"type": "forbidden", "message": "Request not allowed"}}),
+                Cause::Other,
+            ),
             // Gemini
+            (
+                403,
+                json!([{"error": {"code": 403, "message": "Your API key was reported as leaked. Please use another API key.", "status": "PERMISSION_DENIED"}}]),
+                Cause::Access,
+            ),
             (
                 400,
                 json!([{"error": {"code": 400, "message": "API key not valid. Please pass a valid API key.", "status": "INVALID_ARGUMENT"}}]),
@@ -299,6 +329,11 @@ mod tests {
                 Cause::Provider,
             ),
             // OpenRouter
+            (
+                403,
+                json!({"error": {"message": "The input was flagged by moderation", "code": 403}}),
+                Cause::Other,
+            ),
             (
                 402,
                 json!({"error": {"message": "Insufficient credits. Add more using https://openrouter.ai/settings/credits", "code": 402}}),

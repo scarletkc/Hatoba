@@ -62,9 +62,7 @@ export function SideBubble({ slotId, q }: { slotId: string; q: SideQuestion }) {
         <Banner icon="prohibit" tone="warn" text={t("ai.outcome.refused")} />
       )}
       {q.phase === "done" && !q.answer.trim() && q.finish !== "refused" && <EmptyReply />}
-      {q.phase === "error" && q.error && (
-        <ErrorBanner slotId={slotId} error={q.error} onRetry={() => retrySideQuestion(slotId)} />
-      )}
+      {q.phase === "error" && q.error && <ErrorBanner slotId={slotId} error={q.error} retry={retrySideQuestion} />}
     </div>
   );
 }

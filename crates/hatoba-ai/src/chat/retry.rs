@@ -40,13 +40,12 @@ pub struct Retrying {
     pub attempts: u32,
 }
 
-/// What the user sees of the response as it arrives. A response that was seen in part is not
-/// asked for again, since the new one would start over.
+/// Whether the user sees the response as it arrives. A response whose text or calls were seen is
+/// not asked for again, since the new one would start over. Its reasoning alone may start over: a
+/// model can think for minutes, and nothing of it is kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Output {
     Shown,
-    /// All but the reasoning, of which the user learns only that there is some.
-    WithoutReasoning,
     Hidden,
 }
 
@@ -68,11 +67,8 @@ pub async fn stream_chat_retrying<E: Borrow<AiEntry>>(
     loop {
         let mut seen = false;
         let mut forward = |event: StreamEvent| {
-            seen |= match event {
-                StreamEvent::Text(_) | StreamEvent::ToolCall(_) => output != Output::Hidden,
-                StreamEvent::Reasoning(_) => output == Output::Shown,
-                _ => false,
-            };
+            seen |= output == Output::Shown
+                && matches!(event, StreamEvent::Text(_) | StreamEvent::ToolCall(_));
             on_event(event);
         };
         let (http, provider) = match route() {

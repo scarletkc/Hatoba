@@ -10,12 +10,13 @@ Any other failure, and one that lasts, ends the turn with a banner in the panel 
 
 | Banner | What to do |
 |---|---|
-| "The provider refused the API key or sign-in" (401, 403): the key is wrong, expired or lacks access; for the Anthropic protocol, the wrong **Auth Header** | **Open Settings → AI** opens the provider: **Replace** the key; try the other **Auth Header** |
+| "The provider refused the API key or sign-in" (usually 401): the key is wrong, expired or lacks access; for the Anthropic protocol, the wrong **Auth Header** | **Open Settings → AI** opens the provider: **Replace** the key; try the other **Auth Header** |
 | "The provider doesn’t offer this model" | **Choose Model** opens the model picker; check the model ID with **Fetch Models** |
-| "The conversation no longer fits the model’s context window" | **Compact Conversation**, then **Retry**, or start a **New Conversation**; set the right **Context** value for the model. With "Request too large … tokens per min", the account's rate limit is below the size of the request: a higher usage tier or another model helps too |
+| "The conversation no longer fits the model’s context window" | **Compact and Retry** compacts the conversation, then sends the request again; or start a **New Conversation**; set the right **Context** value for the model. With "Request too large … tokens per min", the account's rate limit is below the size of the request: a higher usage tier or another model helps too |
 | "The account’s quota is used up" | Add credit at the provider or wait for the quota to reset, or switch to another provider's model |
 | "The provider’s rate limit was reached", "The provider is having trouble" | **Retry** later, or **Choose Model** |
 | "The connection to the provider failed" | Check the network, the proxy and the **Base URL**, then **Retry** |
+| Any other error with 403 | The provider does not allow this request, for example from this country or region, for this account or because of its content; its message says why |
 | Any other error with 404 | The **Base URL** is usually wrong (a missing `/v1` for Chat Completions or Responses) |
 | Any other error with 400 | The provider rejected the request: the model does not support tool calls or a parameter. Choose a model that supports tools; check **Max Output** |
 
