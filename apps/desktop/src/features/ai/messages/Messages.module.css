@@ -226,6 +226,14 @@
   gap: var(--space-6);
 }
 
+.summaryRow {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
 /* A reply's first line until something streams: the reasoning header's height, text and icon place. */
 .pending {
   display: flex;

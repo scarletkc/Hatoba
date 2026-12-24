@@ -14,9 +14,10 @@
  *
  * Before them, Rust stores the notes Hatoba writes itself (`interrupted`, `host_change`,
  * `terminal_change`, `shell_change`, `model_change`, `permission_mode`, `memory`,
- * `file_revert`, `terminal_state`, `mcp_tools`, `skills`); the panel shows the terminal's
- * screen as a collapsed block, hides the memories, and shows the others as dividers. The block
- * format and its escaping are specified once, in docs/ai-assistant.md §13.3 ("Attachment
+ * `file_revert`, `terminal_state`, `mcp_tools`, `skills`, `environment`, `user_instructions`,
+ * `host_notes`); the panel shows the terminal's screen as a collapsed block and most of the
+ * others as dividers, and all of them as they are stored behind a button (`messageNotes`). The
+ * block format and its escaping are specified once, in docs/ai-assistant.md §13.3 ("Attachment
  * blocks"); Rust's `title_of` (crates/hatoba-assistant/src/ai/entries.rs) reads the same
  * blocks to title a conversation.
  */
@@ -255,7 +256,7 @@ export function blockTitle(a: Attachment): string {
  * `Name (id)`, or by its ID alone. A revert's `path` is the file's path as the call resolved
  * it, and `body` its text for the model; the screen counts its lines, and `alternate` says a
  * full-screen program showed it; the MCP tool list counts its servers and tools, the skill list
- * its skills, and `body` lists them.
+ * its skills, and `body` lists them. Host notes without a `host` say that there are none.
  */
 export type Note =
   | { kind: "interrupted" }
@@ -266,7 +267,10 @@ export type Note =
   | { kind: "file_revert"; path: string; toolCallId: string; body: string }
   | { kind: "terminal_state"; host: string; alternate: boolean; lines: number; body: string }
   | { kind: "mcp_tools"; servers: number; tools: number; body: string }
-  | { kind: "skills"; count: number; body: string };
+  | { kind: "skills"; count: number; body: string }
+  | { kind: "environment"; body: string }
+  | { kind: "user_instructions"; body: string }
+  | { kind: "host_notes"; host?: string; body: string };
 
 const NOTE_ORDER = [
   "interrupted",
@@ -280,7 +284,23 @@ const NOTE_ORDER = [
   "terminal_state",
   "mcp_tools",
   "skills",
+  "environment",
+  "user_instructions",
+  "host_notes",
 ] as const satisfies readonly Note["kind"][];
+
+/** What a summary starts with after the permission mode, in this order, as it is when the summary is stored. */
+export const SUMMARY_NOTES: readonly Note["kind"][] = [
+  "memory",
+  "mcp_tools",
+  "skills",
+  "environment",
+  "user_instructions",
+  "host_notes",
+];
+
+/** The body of the note that says the user cleared their instructions. */
+export const NO_INSTRUCTIONS = "The user has no instructions from this message on. Earlier ones no longer apply.";
 
 const attr = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -375,9 +395,8 @@ function block(a: Attachment): string {
 
 const TERMINAL_BODY = {
   attached:
-    "A terminal is attached from this message on. Before this message none was, so replies that said they could not read a screen or run commands were right at the time.",
-  detached:
-    "No terminal is attached from this message on. Screens and command output before this message came from the terminal that was attached then.",
+    "Before this message no terminal was available, so replies that said they could not read a screen or run commands were right at the time.",
+  detached: "Screens and command output before this message came from the terminal that was available then.",
 } as const;
 
 const PERMISSION_BODY = {
@@ -392,9 +411,10 @@ const INTERRUPTED_BODY =
 /**
  * As Rust writes it (`interrupted_block`, `host_change_block`, `terminal_change_block`,
  * `shell_change_block`, `model_change_block`, `permission_mode_block`, `memory_block`,
- * `file_revert_block`, `terminal_state_block`, `deferred::list_block` and `skills_block` in
- * crates/hatoba-ai). The panel never sends one; Rust adds them when it stores a message, and
- * the mock does the same.
+ * `file_revert_block`, `terminal_state_block`, `deferred::list_block`, `skills_block`,
+ * `environment_block`, `user_instructions_block` and `host_notes_block` in crates/hatoba-ai).
+ * The panel never sends one; Rust adds them when it stores a message, and the mock does the
+ * same.
  */
 export function noteBlock(n: Note): string {
   if (n.kind === "mcp_tools")
@@ -407,6 +427,9 @@ export function noteBlock(n: Note): string {
       n.body,
     );
   if (n.kind === "skills") return writeBlock(n.kind, [["count", String(n.count)]], n.body);
+  if (n.kind === "environment" || n.kind === "user_instructions") return writeBlock(n.kind, [], n.body);
+  if (n.kind === "host_notes")
+    return writeBlock(n.kind, n.host === undefined ? [] : [["host", noteText(n.host)]], n.body);
   if (n.kind === "memory")
     return writeBlock(
       n.kind,
@@ -443,8 +466,8 @@ export function noteBlock(n: Note): string {
     n.kind === "model_change"
       ? "Earlier replies in this conversation came from another model."
       : n.kind === "shell_change"
-        ? `The conversation moved to another local terminal on the same computer, which runs "${noteText(n.to)}". Screens and command output before this message came from "${from}".`
-        : `The conversation moved to another host. Screens and command output before this message came from ${from ? `"${from}"` : "another host"}.`;
+        ? `Screens and command output before this message came from "${from}", and earlier replies were written for that shell.`
+        : `Screens and command output before this message came from ${from ? `"${from}"` : "another host"}.`;
   return writeBlock(
     n.kind,
     [
@@ -509,7 +532,16 @@ export function orderAttachments(list: readonly Attachment[]): Attachment[] {
 
 export function composeMessage(typed: string, attachments: readonly Attachment[], notes: readonly Note[] = []): string {
   const ordered = NOTE_ORDER.flatMap((kind) => notes.filter((n) => n.kind === kind));
-  return [...ordered.map(noteBlock), ...orderAttachments(attachments).map(block), typed].join("\n\n");
+  const sent = attachments.length === 0 && startsWithNote(typed) ? `\n${typed}` : typed;
+  return [...ordered.map(noteBlock), ...orderAttachments(attachments).map(block), sent].join("\n\n");
+}
+
+/**
+ * Users type tags such as `<environment>` in prompts of their own, and one before any attachment would read as
+ * Hatoba's note. An empty line goes before it, which no block starts with, and `parseMessage` leaves it out.
+ */
+function startsWithNote(typed: string): boolean {
+  return leadingBlock(typed)?.block.kind === "note";
 }
 
 export interface MessageParts {
@@ -519,10 +551,10 @@ export interface MessageParts {
 }
 
 const OPEN =
-  /^<(interrupted|host_change|terminal_change|shell_change|model_change|permission_mode|memory|file_revert|terminal_state|mcp_tools|mcp_change|skills|terminal_selection|connection_diagnostics|pasted_text|file|host_file|host_directory|mcp_resource|skill|mcp_prompt)((?: [a-z_]+="[^"]*")*)>\n/;
+  /^<(interrupted|host_change|terminal_change|shell_change|model_change|permission_mode|memory|file_revert|terminal_state|mcp_tools|mcp_change|skills|environment|user_instructions|host_notes|terminal_selection|connection_diagnostics|pasted_text|file|host_file|host_directory|mcp_resource|skill|mcp_prompt)((?: [a-z_]+="[^"]*")*)>\n/;
 const DIGITS = /^\d+$/;
 
-/** `note` is null for a note that only older versions wrote, which nothing shows. */
+/** `note` is null for a note that only older versions wrote, which gets no divider. */
 type Block = { kind: "note"; note: Note | null } | { kind: "attachment"; attachment: Attachment };
 
 function blockOf(tag: string, attrs: [string, string][], body: string): Block | null {
@@ -574,6 +606,12 @@ function blockOf(tag: string, attrs: [string, string][], body: string): Block | 
       return names === "count" && DIGITS.test(value(0))
         ? { kind: "note", note: { kind: tag, count: Number(value(0)), body } }
         : null;
+    case "environment":
+    case "user_instructions":
+      return names === "" ? { kind: "note", note: { kind: tag, body } } : null;
+    case "host_notes":
+      if (names === "host") return { kind: "note", note: { kind: tag, host: value(0), body } };
+      return names === "" ? { kind: "note", note: { kind: tag, body } } : null;
     case "mcp_change":
       return names === "available,unavailable" && DIGITS.test(value(0)) && DIGITS.test(value(1))
         ? { kind: "note", note: null }
@@ -671,24 +709,39 @@ function leadingBlock(text: string): { block: Block; rest: string } | null {
  * typed text.
  */
 export function parseMessage(text: string): MessageParts {
+  return readMessage(text).parts;
+}
+
+/** The notes a user's message starts with, as they are stored and sent, like Rust's `split_notes`. */
+export function messageNotes(text: string): string {
+  return text.slice(0, text.length - readMessage(text).sent.length).trimEnd();
+}
+
+/** `sent` is what follows the notes. */
+function readMessage(text: string): { parts: MessageParts; sent: string } {
   const parts: MessageParts = { notes: [], attachments: [], typed: text };
+  let sent = text;
   let old = false;
   for (;;) {
     const b = leadingBlock(parts.typed);
-    if (!b) return parts;
+    if (!b) {
+      if (parts.typed.startsWith("\n") && startsWithNote(parts.typed.slice(1))) parts.typed = parts.typed.slice(1);
+      return { parts, sent };
+    }
     if (b.block.kind === "note") {
       const note = b.block.note;
       if (
         parts.attachments.length > 0 ||
         (note ? note.kind !== "file_revert" && parts.notes.some((n) => n.kind === note.kind) : old)
       )
-        return parts;
+        return { parts, sent };
       if (note) parts.notes.push(note);
       else old = true;
+      sent = b.rest;
     } else {
       const a = b.block.attachment;
       const single = a.kind === "diagnostics" || a.kind === "selection";
-      if (single && parts.attachments.some((x) => x.kind === a.kind)) return parts;
+      if (single && parts.attachments.some((x) => x.kind === a.kind)) return { parts, sent };
       parts.attachments.push(a);
     }
     parts.typed = b.rest;
@@ -706,11 +759,16 @@ export function splitPermissionNote(text: string): { mode: AiPermissionMode | nu
       break;
     }
   }
-  for (const kind of ["memory", "mcp_tools", "skills"]) {
+  for (const kind of SUMMARY_NOTES) {
     const first = leadingBlock(rest);
     if (first?.block.kind === "note" && first.block.note?.kind === kind) rest = first.rest;
   }
   return { mode, summary: rest };
+}
+
+/** The notes a summary starts with, as they are stored and sent, like Rust's `split_summary`. */
+export function summaryNotes(text: string): string {
+  return text.slice(0, text.length - splitPermissionNote(text).summary.length).trimEnd();
 }
 
 export function notedPermission(entries: readonly AiEntryView[]): AiPermissionMode | null {

@@ -83,7 +83,7 @@ async fn editing_a_message_deletes_it_and_what_followed_and_repairs_the_context_
         .entries(&conv)
         .iter()
         .map(|e| match &e.body {
-            EntryBody::User { text, .. } | EntryBody::Summary { text } => text.clone(),
+            EntryBody::User { text, .. } | EntryBody::Summary { text } => without_environment(text),
             EntryBody::Assistant(a) => a.text.clone(),
             EntryBody::Tool { content, .. } => content.clone(),
         })
@@ -122,7 +122,7 @@ async fn editing_a_message_deletes_it_and_what_followed_and_repairs_the_context_
     let entries = f.entries(&conv);
     assert_eq!(entries.len(), 2);
     assert!(
-        matches!(&entries[0].body, EntryBody::User { text, .. } if *text == manual("alpha-edited"))
+        matches!(&entries[0].body, EntryBody::User { text, .. } if without_environment(text) == manual("alpha-edited"))
     );
     let request = f.requests().await[2].to_string();
     assert!(!request.contains("SUMMARY ONE"));
@@ -145,7 +145,9 @@ async fn editing_while_a_turn_runs_stops_it_first() {
     f.idle(&conv).await;
     let entries = f.entries(&conv);
     assert_eq!(entries.len(), 2);
-    assert!(matches!(&entries[0].body, EntryBody::User { text, .. } if *text == manual("edited")));
+    assert!(
+        matches!(&entries[0].body, EntryBody::User { text, .. } if without_environment(text) == manual("edited"))
+    );
     assert!(
         !second
             .entries()

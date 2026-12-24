@@ -5,8 +5,9 @@ use hatoba_ai::entry::{AiEntry, EntryBody, Finish};
 use hatoba_core::Vault;
 use hatoba_core::sync::SharedVault;
 
-use super::compact::compact_output_tokens;
+use super::compact::{compact_output_tokens, with_notes_that_fit};
 use super::request::turn_server_id;
+use super::setup::setup_notes;
 use super::side::log_side_request_usage;
 use super::view::error_kind;
 use super::{AiEnv, AiManager, guard, unlocked};
@@ -37,13 +38,8 @@ impl AiManager {
                 return Ok(None);
             }
             let turn = self.running(conversation_id);
-            let request = self.context_request(
-                &v,
-                conversation_id,
-                turn.as_deref(),
-                context,
-                server_id.as_deref(),
-            )?;
+            let mut request =
+                self.context_request(&v, conversation_id, turn.as_deref(), context)?;
             // Without a Send, the conversation goes only where it went, and only with what the
             // user saw: a provider saved since, say with a new base URL, or entries after the
             // reply, such as a sync brings, keep it here.
@@ -53,15 +49,17 @@ impl AiManager {
             {
                 return Ok(None);
             }
+            let notes = setup_notes(&v, context, server_id.as_deref(), &request.entries);
+            let message = with_notes_that_fit(&request, &notes, SUGGEST_INSTRUCTION);
+            request
+                .entries
+                .push(Arc::new(AiEntry::user(now_ms(), message)));
             (op, request)
         };
         // The reply grew the context since the turn's last request, and Anthropic refuses a
         // request whose input and `max_tokens` pass the window. One line needs less than a
         // summary.
         request.model.max_output_tokens = Some(compact_output_tokens(&request.model));
-        request
-            .entries
-            .push(Arc::new(AiEntry::user(now_ms(), SUGGEST_INSTRUCTION)));
         let cancel = op.token().clone();
         let stopped = || AppError::new(ErrorCode::Cancelled, "the suggestion was stopped");
         let last_entry_id = request.last_entry_id.clone();

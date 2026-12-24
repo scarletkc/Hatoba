@@ -175,8 +175,9 @@ fn describe(
         ),
         RemoteSearchError::PermissionDenied => format!(
             "Permission denied: the user this session is logged in as cannot read {path}. {tool} \
-             never uses sudo. To go on, use send_input to run the search with sudo in the \
-             terminal's shell, where the user can enter a password, or ask the user.",
+             uses no sudo or elevation. To go on, use send_input to run the search in the \
+             terminal's shell, with sudo where the host has it, so that the user can enter a \
+             password, or ask the user.",
             tool = tool.name()
         ),
         RemoteSearchError::BadPattern { rg: true, message } => {
@@ -235,7 +236,7 @@ mod tests {
                 None,
                 RemoteSearchError::PermissionDenied
             )
-            .contains("grep never uses sudo. To go on, use send_input")
+            .contains("grep uses no sudo or elevation. To go on, use send_input")
         );
         let bad = describe(
             &at("~", ""),

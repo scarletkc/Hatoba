@@ -154,6 +154,10 @@ export default defineMessages({
     "ai.note.mcpToolsNone": "没有可用的 MCP 工具",
     "ai.note.skills": "列出了 {n} 个技能",
     "ai.note.skillsNone": "没有可用的技能",
+    "ai.note.instructions": "自定义指令已更新",
+    "ai.note.instructionsNone": "自定义指令已清空",
+    "ai.note.hostNotes": "{host} 的 AI 备注已更新",
+    "ai.note.hostNotesNone": "主机的 AI 备注已清空",
     "ai.note.memory": "记忆：{n} 条",
     "ai.note.screen": "终端屏幕 · {n} 行",
     "ai.note.screen.fullScreen": "全屏程序",
@@ -361,6 +365,9 @@ export default defineMessages({
     "ai.editFiles.untracked":
       "后面的消息里有调用修改过主机上的文件。这台设备没有保存这些修改，删除消息后它们会留在主机上。",
 
+    "ai.added.view": "查看附加的上下文",
+    "ai.added.title": "附加的上下文",
+    "ai.added.subtitle": "Hatoba 附加给助手的内容，按原文显示。",
     "ai.fork": "从这里创建分支",
     "ai.fork.title": "{title}（分支）",
     "ai.fork.titleNumbered": "{title}（分支 {n}）",
@@ -662,6 +669,10 @@ export default defineMessages({
     "ai.note.skills": "Listed {n} skills",
     "ai.note.skills_one": "Listed 1 skill",
     "ai.note.skillsNone": "No skills available",
+    "ai.note.instructions": "Custom instructions updated",
+    "ai.note.instructionsNone": "Custom instructions cleared",
+    "ai.note.hostNotes": "AI notes of {host} updated",
+    "ai.note.hostNotesNone": "AI notes of the host cleared",
     "ai.note.memory": "Memories: {n}",
     "ai.note.screen": "Terminal screen · {n} lines",
     "ai.note.screen_one": "Terminal screen · 1 line",
@@ -881,6 +892,9 @@ export default defineMessages({
     "ai.editFiles.untracked":
       "Calls in the later messages changed files on the host. This device keeps no copy of those changes, so they stay when the messages are deleted.",
 
+    "ai.added.view": "View Added Context",
+    "ai.added.title": "Added Context",
+    "ai.added.subtitle": "What Hatoba adds for the assistant, word for word.",
     "ai.fork": "Fork from Here",
     "ai.fork.title": "{title} (fork)",
     "ai.fork.titleNumbered": "{title} (fork {n})",
@@ -1188,6 +1202,10 @@ export default defineMessages({
     "ai.note.mcpToolsNone": "使える MCP ツールはありません",
     "ai.note.skills": "スキルを {n} 個一覧にしました",
     "ai.note.skillsNone": "使えるスキルはありません",
+    "ai.note.instructions": "カスタム指示を更新しました",
+    "ai.note.instructionsNone": "カスタム指示を消去しました",
+    "ai.note.hostNotes": "{host} の AI 向けメモを更新しました",
+    "ai.note.hostNotesNone": "ホストの AI 向けメモを消去しました",
     "ai.note.memory": "メモリ：{n} 件",
     "ai.note.screen": "ターミナル画面 · {n} 行",
     "ai.note.screen.fullScreen": "全画面プログラム",
@@ -1403,6 +1421,9 @@ export default defineMessages({
     "ai.editFiles.untracked":
       "後のメッセージの呼び出しがホスト上のファイルを変更しました。このデバイスにはその変更の記録がないため、メッセージを削除しても変更はホストに残ります。",
 
+    "ai.added.view": "追加されたコンテキストを表示",
+    "ai.added.title": "追加されたコンテキスト",
+    "ai.added.subtitle": "Hatoba がアシスタント向けに追加した内容の原文です。",
     "ai.fork": "ここから分岐",
     "ai.fork.title": "{title}（分岐）",
     "ai.fork.titleNumbered": "{title}（分岐 {n}）",
@@ -1710,6 +1731,10 @@ export default defineMessages({
     "ai.note.mcpToolsNone": "沒有可用的 MCP 工具",
     "ai.note.skills": "列出了 {n} 個技能",
     "ai.note.skillsNone": "沒有可用的技能",
+    "ai.note.instructions": "自訂指令已更新",
+    "ai.note.instructionsNone": "自訂指令已清空",
+    "ai.note.hostNotes": "{host} 的 AI 備註已更新",
+    "ai.note.hostNotesNone": "主機的 AI 備註已清空",
     "ai.note.memory": "記憶：{n} 則",
     "ai.note.screen": "終端機螢幕 · {n} 行",
     "ai.note.screen.fullScreen": "全螢幕程式",
@@ -1917,6 +1942,9 @@ export default defineMessages({
     "ai.editFiles.untracked":
       "後面的訊息裡有呼叫修改過主機上的檔案。這台裝置沒有儲存這些修改，刪除訊息後它們會留在主機上。",
 
+    "ai.added.view": "檢視附加的上下文",
+    "ai.added.title": "附加的上下文",
+    "ai.added.subtitle": "Hatoba 附加給助理的內容，以原文顯示。",
     "ai.fork": "從這裡建立分支",
     "ai.fork.title": "{title}（分支）",
     "ai.fork.titleNumbered": "{title}（分支 {n}）",

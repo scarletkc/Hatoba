@@ -153,28 +153,20 @@ impl BuiltinTool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::defs::{ToolPlace, ToolSet, builtin_tools};
+    use super::super::defs::{ToolSet, builtin_tools};
     use super::*;
 
     #[test]
     fn every_builtin_tool_round_trips_through_from_name() {
-        for place in [
-            ToolPlace::Ssh,
-            ToolPlace::Local,
-            ToolPlace::LocalWindows,
-            ToolPlace::Device,
-        ] {
-            let defs = builtin_tools(&ToolSet {
-                terminal: true,
-                web_search: true,
-                memory: true,
-                place,
-            });
-            for def in defs {
-                let parsed = BuiltinTool::from_name(&def.name)
-                    .unwrap_or_else(|| panic!("missing BuiltinTool for {}", def.name));
-                assert_eq!(parsed.name(), def.name);
-            }
+        let defs = builtin_tools(&ToolSet {
+            web_search: true,
+            memory: true,
+        });
+        assert_eq!(defs.len(), BuiltinTool::ALL.len());
+        for def in defs {
+            let parsed = BuiltinTool::from_name(&def.name)
+                .unwrap_or_else(|| panic!("missing BuiltinTool for {}", def.name));
+            assert_eq!(parsed.name(), def.name);
         }
         for tool in BuiltinTool::ALL {
             assert_eq!(BuiltinTool::from_name(tool.name()), Some(tool));

@@ -37,7 +37,7 @@ Other messages:
 - "Sent with your next message:"
 - "I can’t connect to this host. Can you help me find out why?"
 
-While the session is not connected the terminal tools are unavailable, so the assistant can explain the error and what to check in Hatoba but cannot run anything on the host; `references/troubleshooting-connections.md` explains each error kind. If no provider is set up yet, the panel first asks for one (Settings → AI).
+While the session is not connected the terminal tools return an error, so the assistant can explain the error and what to check in Hatoba but cannot run anything on the host; `references/troubleshooting-connections.md` explains each error kind. If no provider is set up yet, the panel first asks for one (Settings → AI).
 
 ## Long pastes
 
@@ -62,6 +62,12 @@ Other labels: **Preview the file**.
 ## The terminal's screen
 
 Each message sent while a connected session is attached also shows the assistant that session's screen as it is at that moment: the last 20 lines, or the whole screen while a full-screen program such as vim, less or htop runs, never the scrollback. Hatoba adds it when it stores the message, so no chip shows in the input. The sent message shows it as a collapsed block, "Terminal screen · N lines" with the host, marked "full-screen program" when one was running. Like attachments, it is stored and synced with the conversation and appears in an export, but History search skips it. The assistant reads the screen again only when it needs earlier lines or the screen may have changed since. To stop sending it in a conversation, turn off **Send Terminal Screen** in the input area's + menu; that holds for the conversation on this device until the app quits. Without a connected terminal the switch is off and says "Needs a connected terminal". A conversation where it was not changed follows **Send with Each Message by Default** under Settings → AI → **Terminal Screen** (synced, on by default).
+
+## What Hatoba adds
+
+Besides the attachments, Hatoba adds text of its own to a message for the assistant: today's date, the session with its host and user and which tools work there, the custom instructions, the host's AI notes, the memories, the names of the MCP tools and skills, the permission mode, and the terminal's screen. A conversation's first message has all that apply, and a later one only what changed since, with the screen each time it is sent.
+
+**View Added Context** (the info button next to one of your messages, shown while the pointer is over it) opens this text word for word, as it goes to the model provider. A message to which nothing was added has no button. The summary of a compacted conversation starts with such text too and has the button at its right. It is stored and synced with the conversation.
 
 ## Does it fit the model?
 

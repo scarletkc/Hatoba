@@ -160,10 +160,10 @@ async fn a_message_with_attachments_as_large_as_the_panel_allows_is_stored_whole
             _ => None,
         })
         .unwrap();
-    assert_eq!(stored, manual(&text));
+    assert_eq!(without_environment(&stored), manual(&text));
     // The model receives the message as stored.
     let requests = f.requests().await;
-    assert_eq!(last_user_message(&requests[0]), stored);
+    assert_eq!(last_sent(&requests[0]), stored);
 }
 
 #[test]
