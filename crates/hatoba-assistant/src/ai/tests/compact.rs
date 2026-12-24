@@ -380,7 +380,10 @@ async fn a_full_context_between_tool_calls_is_compacted_once() {
     let compact = &requests[1];
     assert_eq!(tool_names(compact), tool_names(&requests[0]));
     let roles: Vec<&Value> = messages(compact).iter().map(|m| &m["role"]).collect();
-    assert_eq!(roles, ["system", "user", "assistant", "tool", "user"]);
+    assert_eq!(
+        roles,
+        ["system", "user", "user", "assistant", "tool", "user"]
+    );
     assert_eq!(
         messages(compact).last().unwrap()["content"],
         COMPACT_MID_TURN_INSTRUCTION

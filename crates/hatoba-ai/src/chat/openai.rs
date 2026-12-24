@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 use super::request;
 use super::{
     Assembled, Assembler, ChatRequest, Emit, ProtocolAdapter, RefusalKey, RefusalMemory,
-    StreamEvent, rejects_effort, rejects_stream_options,
+    StreamEvent, rejects_adjacent_users, rejects_effort, rejects_stream_options,
 };
 use crate::entry::{Finish, ToolCall, Usage};
 use crate::error::AiError;
@@ -320,11 +320,14 @@ impl Assembler for ChatCompletionsStream {
 }
 
 static REFUSED_STREAM_OPTIONS: RefusalMemory = RefusalMemory::new();
+static REFUSED_ADJACENT_USERS: RefusalMemory = RefusalMemory::new();
 
 pub(super) struct ChatCompletionsAdapter {
     key: RefusalKey,
     stream_options: bool,
     confirming_stream_options: bool,
+    merge_users: bool,
+    confirming_merge: bool,
     with_effort: bool,
 }
 
@@ -332,10 +335,13 @@ impl ChatCompletionsAdapter {
     pub(super) fn new<E>(provider: &ProviderConfig, req: &ChatRequest<'_, E>) -> Self {
         let key = (provider.base_url.clone(), req.model.id.clone());
         let stream_options = !REFUSED_STREAM_OPTIONS.refused(&key);
+        let merge_users = REFUSED_ADJACENT_USERS.refused(&key);
         Self {
             key,
             stream_options,
             confirming_stream_options: false,
+            merge_users,
+            confirming_merge: false,
             with_effort: true,
         }
     }
@@ -350,10 +356,15 @@ impl ProtocolAdapter for ChatCompletionsAdapter {
         _provider: &ProviderConfig,
         req: &ChatRequest<'_, E>,
     ) -> request::Built {
-        request::chat_completions(req, self.stream_options, self.with_effort)
+        request::chat_completions(req, self.stream_options, self.with_effort, self.merge_users)
     }
 
     fn retry(&mut self, built: &request::Built, err: &AiError, on_event: &mut Emit<'_>) -> bool {
+        if built.adjacent_users && rejects_adjacent_users(err) {
+            self.merge_users = true;
+            self.confirming_merge = true;
+            return true;
+        }
         if built.sent_effort && rejects_effort(err) {
             self.with_effort = false;
             if built.effort.is_some() {
@@ -375,7 +386,7 @@ impl ProtocolAdapter for ChatCompletionsAdapter {
 
     fn finish_stream(
         &self,
-        _built: &request::Built,
+        built: &request::Built,
         result: Result<Assembled, AiError>,
         _request_id: Option<String>,
         _on_event: &mut Emit<'_>,
@@ -385,6 +396,11 @@ impl ProtocolAdapter for ChatCompletionsAdapter {
                 REFUSED_STREAM_OPTIONS.note_refused(&self.key);
             } else if self.stream_options {
                 REFUSED_STREAM_OPTIONS.note_accepted(&self.key);
+            }
+            if self.confirming_merge {
+                REFUSED_ADJACENT_USERS.note_refused(&self.key);
+            } else if built.adjacent_users {
+                REFUSED_ADJACENT_USERS.note_accepted(&self.key);
             }
         }
         result

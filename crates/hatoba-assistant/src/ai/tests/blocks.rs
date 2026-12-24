@@ -132,11 +132,7 @@ async fn a_message_with_a_selection_keeps_the_block_and_is_titled_after_the_type
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
     // The block is meant for the model: the request carries the message as stored.
     let requests = f.requests().await;
-    let user = messages(&requests[0])
-        .iter()
-        .find(|m| m["role"] == "user")
-        .unwrap();
-    assert_eq!(user["content"], manual(text));
+    assert_eq!(last_user_message(&requests[0]), manual(text));
 }
 
 #[tokio::test]
@@ -167,11 +163,7 @@ async fn a_message_with_attachments_as_large_as_the_panel_allows_is_stored_whole
     assert_eq!(stored, manual(&text));
     // The model receives the message as stored.
     let requests = f.requests().await;
-    let user = messages(&requests[0])
-        .iter()
-        .find(|m| m["role"] == "user")
-        .unwrap();
-    assert_eq!(user["content"], stored);
+    assert_eq!(last_user_message(&requests[0]), stored);
 }
 
 #[test]

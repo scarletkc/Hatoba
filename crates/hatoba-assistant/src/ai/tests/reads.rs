@@ -226,13 +226,9 @@ async fn edit_resend_of_first_message_truncates_cache_cleanly() {
 
     let sent = f.requests().await;
     assert_eq!(sent.len(), 1);
-    let messages = sent[0]["messages"].as_array().unwrap();
-    assert_eq!(messages.len(), 2);
-    assert!(
-        messages[1]["content"]
-            .as_str()
-            .unwrap()
-            .contains("brand new start")
+    assert_eq!(
+        user_messages(&sent[0]),
+        sent_apart(&[manual("brand new start")])
     );
 }
 

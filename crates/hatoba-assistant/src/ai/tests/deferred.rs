@@ -198,7 +198,7 @@ async fn a_few_mcp_tools_are_listed_from_the_first_message_on() {
     for request in &requests {
         assert_eq!(prefix(request), prefix(&requests[0]));
     }
-    assert_eq!(user_messages(requests.last().unwrap()), texts);
+    assert_eq!(user_messages(requests.last().unwrap()), sent_apart(&texts));
     f.mcp.shutdown().await;
 }
 
@@ -332,7 +332,7 @@ async fn a_conversation_that_called_mcp_tools_by_their_names_goes_on_with_the_fi
     for request in &requests {
         assert_eq!(tool_names(request), deferred_tools());
     }
-    let replayed = &messages(&requests[0])[2];
+    let replayed = &messages(&requests[0])[3];
     assert_eq!(replayed["provider_note"], "RAW-ONLY");
     assert_eq!(
         replayed["tool_calls"][0]["function"]["name"],
@@ -806,8 +806,8 @@ async fn a_side_question_lists_no_tools_while_a_server_has_yet_to_start() {
 
     let (side, _) = f.side(&conv, "which tools?", None).await;
     side.unwrap();
-    let sent = user_messages(&f.requests().await[1]);
-    assert!(!sent.last().unwrap().contains("<mcp_tools"), "{sent:?}");
+    let sent = last_user_message(&f.requests().await[1]);
+    assert!(!sent.contains("<mcp_tools"), "{sent}");
     f.mcp.shutdown().await;
 }
 
@@ -953,16 +953,11 @@ async fn a_retry_lists_the_tools_and_skills_that_changed_since_the_message() {
     f.exchange(Some(&conv), "again", f.context()).await;
 
     let requests = f.requests().await;
-    assert_eq!(user_messages(&requests[1]), stored, "nothing changed yet");
+    let message = sent_apart(&stored);
+    assert_eq!(user_messages(&requests[1]), message, "nothing changed yet");
     let retried = user_messages(&requests[2]);
-    let [message, lists] = &retried[..] else {
-        panic!("{retried:?}");
-    };
-    assert_eq!(
-        stored,
-        std::slice::from_ref(message),
-        "a retry stores no message"
-    );
+    let (lists, before) = retried.split_last().unwrap();
+    assert_eq!(before, message, "a retry stores no message");
     assert!(lists.starts_with(&listed(1, 5)), "{lists}");
     assert!(
         lists.ends_with(hatoba_ai::tools::skills_block([]).trim_end()),
@@ -974,7 +969,7 @@ async fn a_retry_lists_the_tools_and_skills_that_changed_since_the_message() {
     assert_eq!(next[..sent.len()], sent[..], "the lists keep their place");
     assert_eq!(
         user_messages(&requests[4]),
-        [message.clone(), format!("{lists}\n\nagain")]
+        [message, sent_apart(&[format!("{lists}\n\nagain")])].concat()
     );
     f.mcp.shutdown().await;
 }

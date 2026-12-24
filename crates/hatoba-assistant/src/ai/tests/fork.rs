@@ -167,7 +167,7 @@ async fn a_fork_sends_the_copied_context_and_goes_on_by_itself() {
     let request = f.requests().await.pop().unwrap();
     assert_eq!(
         user_messages(&request),
-        [manual("first").as_str(), "elsewhere"]
+        sent_apart(&[manual("first").as_str(), "elsewhere"])
     );
     assert!(request.to_string().contains("RAW-ONLY"));
     assert!(!request.to_string().contains("Two."));
