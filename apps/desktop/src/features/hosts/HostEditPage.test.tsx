@@ -19,6 +19,7 @@ const mockApi = {
   })),
   host_save: vi.fn(),
   host_delete: vi.fn(),
+  host_show_password: vi.fn(async () => "s3cret pw"),
   ssh_test: vi.fn(),
 };
 
@@ -153,6 +154,26 @@ describe("HostEditPage", () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
     expect(useApp.getState().page).toMatchObject({ kind: "host-edit", hostId: HOST.id });
+  });
+
+  it("shows the saved password when asked, and drops it when it is hidden or replaced", async () => {
+    useVaultData.setState({ hosts: [{ ...HOST, auth_kind: "password", has_password: true }] });
+    mount();
+    const eye = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+    expect(mockApi.host_show_password).not.toHaveBeenCalled();
+
+    await act(async () => eye(t("field.show"))!.click());
+    expect(mockApi.host_show_password).toHaveBeenCalledWith(HOST.id);
+    expect(document.body.textContent).toContain("s3cret pw");
+
+    act(() => eye(t("field.hide"))!.click());
+    expect(document.body.textContent).not.toContain("s3cret pw");
+
+    await act(async () => eye(t("field.show"))!.click());
+    act(() => button(t("hosts.f.replace"))!.click());
+    act(() => button(t("hosts.f.keepSaved"))!.click());
+    expect(document.body.textContent).not.toContain("s3cret pw");
+    expect(document.body.textContent).toContain(t("hosts.f.passwordSaved"));
   });
 
   it("asks for confirmation before deleting", async () => {

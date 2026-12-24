@@ -627,16 +627,31 @@ pub async fn hosts_probe(
 pub async fn host_copy_password(app: AppHandle, id: String) -> AppResult<()> {
     blocking(move || {
         let state = crate::state::state(&app);
-        let password = state.with_unlocked(|v| match find_host(v, &id)?.auth {
-            HostAuth::Password { password } if !password.is_empty() => Ok(password),
-            _ => Err(AppError::invalid(
-                "password",
-                "this host has no saved password",
-            )),
-        })?;
+        let password = state.with_unlocked(|v| saved_password(v, &id))?;
         copy_secret(&app, &state, password)
     })
     .await
+}
+
+/// One of the two commands that send a saved password to the WebView (§3.2): call it only when the
+/// user asks to see the password.
+#[tauri::command]
+#[specta::specta]
+pub async fn host_show_password(state: State<'_, AppState>, id: String) -> AppResult<String> {
+    state
+        .with_unlocked_blocking(move |v| Ok(saved_password(v, &id)?.to_string()))
+        .await
+}
+
+fn saved_password(vault: &Vault, id: &str) -> AppResult<Zeroizing<String>> {
+    match find_host(vault, id)?.auth {
+        HostAuth::Password { password } if !password.is_empty() => Ok(password),
+        _ => Err(no_saved_password()),
+    }
+}
+
+pub(crate) fn no_saved_password() -> AppError {
+    AppError::invalid("password", "this host has no saved password")
 }
 
 pub(crate) fn copy_secret(

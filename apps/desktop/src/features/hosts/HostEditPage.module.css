@@ -110,7 +110,22 @@
   color: var(--fg2);
 }
 
-.savedField i {
+.savedLabel,
+.savedPassword {
+  flex: 1;
+  min-width: 0;
+}
+
+/* One line that scrolls, with its spaces kept, so a long password can be read to its end. */
+.savedPassword {
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: pre;
+  font-family: var(--font-mono);
+  color: var(--fg);
+}
+
+.savedField > i {
   color: var(--green);
   font-size: var(--icon-14);
 }

@@ -123,19 +123,30 @@ pub async fn telnet_host_duplicate(app: AppHandle, id: String) -> AppResult<Teln
 pub async fn telnet_host_copy_password(app: AppHandle, id: String) -> AppResult<()> {
     blocking(move || {
         let state = crate::state::state(&app);
-        let password = state.with_unlocked(|v| {
-            let password = find(v, &id)?.password;
-            if password.is_empty() {
-                return Err(AppError::invalid(
-                    "password",
-                    "this host has no saved password",
-                ));
-            }
-            Ok(password)
-        })?;
+        let password = state.with_unlocked(|v| saved_password(v, &id))?;
         crate::commands::hosts::copy_secret(&app, &state, password)
     })
     .await
+}
+
+/// As `host_show_password`.
+#[tauri::command]
+#[specta::specta]
+pub async fn telnet_host_show_password(
+    state: State<'_, AppState>,
+    id: String,
+) -> AppResult<String> {
+    state
+        .with_unlocked_blocking(move |v| Ok(saved_password(v, &id)?.to_string()))
+        .await
+}
+
+fn saved_password(vault: &Vault, id: &str) -> AppResult<Zeroizing<String>> {
+    let password = find(vault, id)?.password;
+    if password.is_empty() {
+        return Err(crate::commands::hosts::no_saved_password());
+    }
+    Ok(password)
 }
 
 #[tauri::command]

@@ -163,6 +163,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | Ask Each Time | 每次询问 |
 | SSH Agent | SSH Agent |
 | Saved | 已保存 |
+| Show | 显示 |
+| Hide | 隐藏 |
 | Replace | 替换 |
 | Keep Saved Password | 保留已保存的密码 |
 | Choose a key… | 选择密钥… |

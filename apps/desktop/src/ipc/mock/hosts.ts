@@ -21,6 +21,7 @@ type HostsApi = Pick<
   | "host_set_show_stats"
   | "dashboard_set_shown"
   | "host_copy_password"
+  | "host_show_password"
   | "groups_list"
   | "group_save"
   | "group_delete"
@@ -174,6 +175,10 @@ export function createHostsMock(ctx: HostsMockDeps): HostsApi & { placeNewHost(a
       state.groups = state.groups.map((g) => (g.id === itemId ? { ...g, dashboard: shown } : g));
     },
     host_copy_password: async () => {},
+    host_show_password: async () => {
+      needUnlocked();
+      return "correct-horse-battery-staple";
+    },
     groups_list: async () => state.groups.map((g) => ({ ...g })),
     group_save: async (input) => {
       const g: GroupView = {

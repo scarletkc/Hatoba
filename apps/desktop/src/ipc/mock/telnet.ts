@@ -12,6 +12,7 @@ type TelnetApi = Pick<
   | "telnet_host_delete"
   | "telnet_host_duplicate"
   | "telnet_host_copy_password"
+  | "telnet_host_show_password"
   | "telnet_open_target"
   | "telnet_open"
   | "telnet_write"
@@ -97,6 +98,7 @@ export function createTelnetMock(ctx: MockDeps): TelnetApi {
       return copy;
     },
     telnet_host_copy_password: async () => {},
+    telnet_host_show_password: async () => "correct-horse-battery-staple",
     telnet_open_target: async (address, port, _options, onFrame) => {
       const host: TelnetHostView = {
         ...D.TELNET_HOSTS[1],

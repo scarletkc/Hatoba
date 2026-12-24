@@ -13,9 +13,11 @@ import {
   TagInput,
   TextArea,
   TextField,
+  toast,
   type SelectOption,
 } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
+import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
 import { InstructionsField } from "@/features/ai/InstructionsField";
 import { proxySummary } from "@/features/settings/proxyLogic";
@@ -209,6 +211,7 @@ export function PasswordRow({
   keepSaved,
   placeholder,
   savedActions,
+  loadSaved,
   onKeepSaved,
   patch,
 }: {
@@ -219,6 +222,7 @@ export function PasswordRow({
   keepSaved: boolean;
   placeholder: string;
   savedActions?: ReactNode;
+  loadSaved: () => Promise<string>;
   onKeepSaved: () => void;
   patch: Patch<"password">;
 }) {
@@ -228,10 +232,7 @@ export function PasswordRow({
     <FormRow label={t("hosts.f.password")} htmlFor={id} error={error}>
       {showSaved ? (
         <div className={s.savedRow}>
-          <div className={s.savedField}>
-            <Icon name="check-circle" fill />
-            {t("hosts.f.passwordSaved")}
-          </div>
+          <SavedPassword load={loadSaved} />
           <Button
             size="sm"
             onClick={() => {
@@ -259,6 +260,47 @@ export function PasswordRow({
         </div>
       )}
     </FormRow>
+  );
+}
+
+/** Holds the password only while it is shown: hiding it, replacing it, leaving the page and locking all drop it. */
+function SavedPassword({ load }: { load: () => Promise<string> }) {
+  const t = useT();
+  const [password, setPassword] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const shown = password !== null;
+
+  const toggle = async () => {
+    if (shown) return setPassword(null);
+    setLoading(true);
+    try {
+      setPassword(await load());
+    } catch (e) {
+      toast(errorMessage(t, e), "error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className={s.savedField}>
+      {shown ? (
+        <span className={s.savedPassword}>{password}</span>
+      ) : (
+        <>
+          <Icon name="check-circle" fill />
+          <span className={s.savedLabel}>{t("hosts.f.passwordSaved")}</span>
+        </>
+      )}
+      <IconButton
+        small
+        icon={shown ? "eye-slash" : "eye"}
+        size={14}
+        label={shown ? t("field.hide") : t("field.show")}
+        disabled={loading}
+        onClick={() => void toggle()}
+      />
+    </div>
   );
 }
 

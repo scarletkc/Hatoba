@@ -162,6 +162,8 @@ export const AREAS: Area[] = [
           "hosts.auth.ask",
           "hosts.auth.agent",
           "hosts.f.passwordSaved",
+          "field.show",
+          "field.hide",
           "hosts.f.replace",
           "hosts.f.keepSaved",
           "hosts.f.keyPlaceholder",

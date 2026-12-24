@@ -321,6 +321,7 @@ export function HostEditPage({
               showSaved={showSaved}
               keepSaved={form.replacing}
               placeholder={t("hosts.f.passwordPlaceholder")}
+              loadSaved={() => api.host_show_password(host!.id)}
               onKeepSaved={() => patch({ replacing: false, password: "" })}
               patch={patch}
             />

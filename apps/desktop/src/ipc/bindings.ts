@@ -124,6 +124,11 @@ export const commands = {
 	 *  delay (90 s by default; 0 never clears it) if the clipboard still holds it.
 	 */
 	hostCopyPassword: (id: string) => __TAURI_INVOKE<null>("host_copy_password", { id }),
+	/**
+	 *  One of the two commands that send a saved password to the WebView (§3.2): call it only when the
+	 *  user asks to see the password.
+	 */
+	hostShowPassword: (id: string) => __TAURI_INVOKE<string>("host_show_password", { id }),
 	groupsList: () => __TAURI_INVOKE<GroupView[]>("groups_list"),
 	groupSave: (input: GroupInput) => __TAURI_INVOKE<GroupView>("group_save", { input }),
 	groupDelete: (id: string) => __TAURI_INVOKE<null>("group_delete", { id }),
@@ -216,6 +221,8 @@ export const commands = {
 	telnetHostDelete: (id: string) => __TAURI_INVOKE<null>("telnet_host_delete", { id }),
 	telnetHostDuplicate: (id: string) => __TAURI_INVOKE<TelnetHostView>("telnet_host_duplicate", { id }),
 	telnetHostCopyPassword: (id: string) => __TAURI_INVOKE<null>("telnet_host_copy_password", { id }),
+	/**  As `host_show_password`. */
+	telnetHostShowPassword: (id: string) => __TAURI_INVOKE<string>("telnet_host_show_password", { id }),
 	telnetOpen: (hostId: string, options: LocalOpenOptions, channel: Channel<TermFrame>) => __TAURI_INVOKE<string>("telnet_open", { hostId, options, channel }),
 	/**  Through this device's default proxy. The user logs in by hand. */
 	telnetOpenTarget: (address: string, port: number, options: LocalOpenOptions, channel: Channel<TermFrame>) => __TAURI_INVOKE<string>("telnet_open_target", { address, port, options, channel }),

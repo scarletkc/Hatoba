@@ -163,6 +163,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | Ask Each Time | 每次詢問 |
 | SSH Agent | SSH Agent |
 | Saved | 已儲存 |
+| Show | 顯示 |
+| Hide | 隱藏 |
 | Replace | 取代 |
 | Keep Saved Password | 保留已儲存的密碼 |
 | Choose a key… | 選擇金鑰… |
