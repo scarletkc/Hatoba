@@ -486,8 +486,9 @@
   border-radius: var(--radius-xs);
 }
 
-.suggestItemActive {
-  background: var(--fill);
+/* The accent highlight follows ↑, ↓ and the pointer at once, as in a menu: fading, it would leave a trail. */
+:root[data-platform="macos"] :is(.suggestItem, .suggestItem .forget) {
+  transition: none;
 }
 
 .suggestLabel {
