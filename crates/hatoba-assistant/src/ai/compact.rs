@@ -14,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 use super::entries::{Entries, append, cancel_open_calls, find_conversation};
 use super::notes::{list_notes, noted_permission};
 use super::places::conversation_memory_place;
-use super::request::{nothing_to_send, resolve_model, turn_server_id};
+use super::request::{resolve_model, turn_server_id};
 use super::side::{COMPACT, SideRequest, log_side_request_usage, without_tools};
 use super::view::{entry_view, error_kind, error_text};
 use super::{AiEnv, AiManager, OpGuard, Request, Turn, lock, memory, unlocked};
@@ -39,7 +39,7 @@ impl AiManager {
         if stored {
             env.changed();
         }
-        let (op, unanswered) = prepared?;
+        let op = prepared?;
         let server_id = turn_server_id(env, context);
         let compact = {
             let v = unlocked(vault)?;
@@ -58,6 +58,8 @@ impl AiManager {
                 &compact_instruction(instructions),
             )?
         };
+        // The summary lists the tools of the servers, which start while the model writes it.
+        self.0.mcp.warm(vault, context.disabled_mcp_servers.clone());
         let summary = match self.summarize(conversation_id, compact, &op.cancel).await {
             Ok(summary) => summary,
             Err(e) => {
@@ -76,12 +78,7 @@ impl AiManager {
                 "the model returned no summary",
             ));
         };
-        // A retry can still ask for the answer, and goes on from the summary alone.
-        let offer = if unanswered {
-            Some(self.0.mcp.offer(vault, context, &op.cancel).await)
-        } else {
-            None
-        };
+        let offer = self.0.mcp.offer(vault, context, &op.cancel).await;
         let view = {
             let mut v = unlocked(vault)?;
             if op.cancel.is_cancelled() {
@@ -90,14 +87,8 @@ impl AiManager {
                     "compaction was stopped",
                 ));
             }
-            let view = self.store_summary(
-                &mut v,
-                conversation_id,
-                None,
-                context,
-                offer.as_ref(),
-                &summary,
-            )?;
+            let view =
+                self.store_summary(&mut v, conversation_id, None, context, &offer, &summary)?;
             // The summary no longer holds the files the model read or prior stale raw blocks.
             self.0.seen.forget(conversation_id);
             self.forget_no_raw(conversation_id);
@@ -109,14 +100,13 @@ impl AiManager {
         Ok(view)
     }
 
-    /// Also says whether the context still awaits an answer, which a retry then asks for.
     fn prepare_compact(
         &self,
         vault: &SharedVault,
         conversation_id: &str,
         context: &AiTurnContext,
         stored: &mut bool,
-    ) -> AppResult<(OpGuard<'_>, bool)> {
+    ) -> AppResult<OpGuard<'_>> {
         let mut v = unlocked(vault)?;
         let conversation = find_conversation(&v, conversation_id)?;
         if self.is_running(conversation_id) {
@@ -136,8 +126,7 @@ impl AiManager {
         }
         resolve_model(&v, &context.provider_id, &context.model_id)
             .map_err(|message| AppError::invalid("model_id", message))?;
-        let unanswered = !nothing_to_send(&entries.list[from..]);
-        Ok((self.start_compaction(conversation_id), unanswered))
+        Ok(self.start_compaction(conversation_id))
     }
 
     /// An answer that calls tools or has no text is dropped (none of its calls runs or is
@@ -201,14 +190,13 @@ impl AiManager {
     }
 
     /// The conversation counts as compacting from the start, which refuses a side question.
-    /// `offer`: as in [`Self::auto_compact`].
     pub(super) async fn compact_before(
         &self,
         vault: &SharedVault,
         env: &dyn AiEnv,
         conversation_id: &str,
         turn: &Turn,
-        offer: Option<&Arc<Offer>>,
+        offer: &Arc<Offer>,
     ) -> Result<(), CompactFailure> {
         let _compaction = self.start_compaction(conversation_id);
         let compact = {
@@ -234,9 +222,7 @@ impl AiManager {
     }
 
     /// The conversation counts as compacting until the summary is stored, which refuses a side
-    /// question. `offer`: the MCP tools of a turn that goes on from the summary alone, which
-    /// then starts with the lists of them and of the skills; `None` before a message, which has
-    /// the lists itself.
+    /// question.
     pub(super) async fn auto_compact(
         &self,
         vault: &SharedVault,
@@ -244,7 +230,7 @@ impl AiManager {
         conversation_id: &str,
         turn: &Turn,
         compact: SideRequest,
-        offer: Option<&Arc<Offer>>,
+        offer: &Arc<Offer>,
     ) -> Result<(), CompactFailure> {
         let _compaction = self.start_compaction(conversation_id);
         tracing::info!(conversation_id, "AI context nearly full; compacting");
@@ -327,16 +313,16 @@ impl AiManager {
     /// note of the mode the model was told of, which the request puts before the summary's
     /// block: the mode stays that one, also for the rest of a turn compacted between tool
     /// calls. A conversation whose messages never named one gets no note, and its next message
-    /// names the mode. The `memory` note follows it, with the memories as they are now, then,
-    /// with an `offer`, the lists of its MCP tools and of the skills, which a turn that goes on
-    /// from the summary alone needs.
+    /// names the mode. The `memory` note follows it, with the memories as they are now, then the
+    /// lists of the MCP tools in `offer` and of the skills. They are always there, also when a
+    /// message follows, so that they have one place: that message lists only what changed since.
     fn store_summary(
         &self,
         v: &mut Vault,
         conversation_id: &str,
         turn: Option<&Turn>,
         context: &AiTurnContext,
-        offer: Option<&Arc<Offer>>,
+        offer: &Arc<Offer>,
         summary: &str,
     ) -> AppResult<AiEntryView> {
         let mut conversation = find_conversation(v, conversation_id)?;
@@ -344,7 +330,7 @@ impl AiManager {
             Ok(noted_permission(&entries.list))
         })?;
         let place = conversation_memory_place(v, &conversation);
-        let listed = offer.map_or_else(String::new, |offer| list_notes(v, context, &[], offer));
+        let listed = list_notes(v, context, &[], offer);
         let text = format!(
             "{}{}{listed}{summary}",
             noted.map(tools::permission_mode_block).unwrap_or_default(),
@@ -363,19 +349,17 @@ impl AiManager {
         }
         conversation.context_start = Some(entry_id);
         v.put(Some(conversation_id), Item::AiConversation(conversation))?;
-        if let Some(offer) = offer {
-            self.0.mcp.record_offer(conversation_id, Arc::clone(offer));
-        }
+        self.0.mcp.record_offer(conversation_id, Arc::clone(offer));
         Ok(view)
     }
 }
 
 /// The request offers the conversation's tools, so it first asks for text only. The summary
 /// leaves out what the assistant can use: every request offers its tools and states the rest
-/// in its system prompt or in a note after the summary, and a summary written by the fallback
-/// without tools would otherwise tell the requests after it that there are none. It leaves out
-/// the memories too: the summary is stored with them as they are then, and a copy in the summary
-/// would outlive an edit of one.
+/// in its system prompt or in a note, and a summary written by the fallback without tools would
+/// otherwise tell the requests after it that there are none. It leaves out the memories too: the
+/// summary is stored with them as they are then, and a copy in the summary would outlive an edit
+/// of one.
 pub(super) const COMPACT_INSTRUCTION: &str = "Respond with text only. Do not call any tools.\n\n\
      Summarize the conversation so far so that the summary can replace it as the context of the \
      rest of this conversation. Keep everything later work needs: the user's goals and requests, \

@@ -176,7 +176,7 @@ impl AiManager {
                 // request may still fit, and if it does not, the provider's error says so. A
                 // stop meanwhile is checked below.
                 if let Err(CompactFailure::Failed { .. }) = self
-                    .compact_before(vault, env.as_ref(), &id, &turn, None)
+                    .compact_before(vault, env.as_ref(), &id, &turn, &offer)
                     .await
                 {
                     tracing::warn!(conversation_id = %id, "AI message sent without compaction");
@@ -686,7 +686,7 @@ impl AiManager {
                     .offer(&vault, &turn.context, &turn.cancel)
                     .await;
                 manager
-                    .compact_before(&vault, env.as_ref(), &conversation_id, &turn, Some(&offer))
+                    .compact_before(&vault, env.as_ref(), &conversation_id, &turn, &offer)
                     .await
             } else {
                 Ok(())
@@ -841,7 +841,7 @@ impl AiManager {
             SideRequest::compact(&v, &turn.context, request, COMPACT_MID_TURN_INSTRUCTION)
         };
         match self
-            .auto_compact(vault, env, conversation_id, turn, compact, Some(offer))
+            .auto_compact(vault, env, conversation_id, turn, compact, offer)
             .await
         {
             Ok(()) => Ok(()),

@@ -309,6 +309,7 @@ async fn a_new_message_that_would_fill_the_context_is_sent_after_a_compaction() 
     .await;
     // 90% of 1,000 tokens: the first answer used 105, and the long message adds 900 more.
     f.set_context_window(1_000);
+    f.add_skill("nginx", "Debug nginx", &[]);
     let (started, sink) = f.send(None, "first question").await;
     let conv = started.conversation.id;
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
@@ -343,7 +344,11 @@ async fn a_new_message_that_would_fill_the_context_is_sent_after_a_compaction() 
     assert!(next.contains("disk disk"));
     assert!(!next.contains("First answer."));
     let entries = f.entries(&conv);
-    assert!(matches!(&entries[2].body, EntryBody::Summary { .. }));
+    let listed = hatoba_ai::tools::skills_block([("nginx", "Debug nginx")]);
+    let summary = manual(&format!(
+        "{listed}SUMMARY: the user asked a first question."
+    ));
+    assert!(matches!(&entries[2].body, EntryBody::Summary { text } if *text == summary));
     assert!(matches!(&entries[3].body, EntryBody::User { text, .. } if *text == long));
 }
 

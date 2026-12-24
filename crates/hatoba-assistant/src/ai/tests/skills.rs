@@ -55,7 +55,7 @@ async fn the_skills_are_listed_in_messages_and_the_prompt_and_tools_stay_as_they
 }
 
 #[tokio::test]
-async fn a_first_message_lists_the_skills_and_so_does_the_one_after_a_compaction() {
+async fn a_first_message_lists_the_skills_and_so_does_a_summary() {
     let f = Fixture::new(vec![answer("One."), answer("SUMMARY."), answer("Two.")]).await;
     f.add_skill("nginx", "Debug nginx", &[]);
     let (conv, _) = f.exchange(None, "hello", f.context()).await;
@@ -67,12 +67,13 @@ async fn a_first_message_lists_the_skills_and_so_does_the_one_after_a_compaction
     let list = listed(&[("nginx", "Debug nginx")]);
     assert_eq!(
         f.user_texts(&conv),
-        [manual(&format!("{list}hello")), format!("{list}again")]
+        [manual(&format!("{list}hello")), "again".to_owned()]
     );
+    let summary = manual(&format!("{list}SUMMARY."));
     assert!(
         f.entries(&conv)
             .iter()
-            .any(|e| matches!(&e.body, EntryBody::Summary { text } if *text == manual("SUMMARY.")))
+            .any(|e| matches!(&e.body, EntryBody::Summary { text } if *text == summary))
     );
 }
 

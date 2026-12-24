@@ -324,9 +324,11 @@ async fn a_conversation_that_called_mcp_tools_by_their_names_goes_on_with_the_fi
         .await
         .unwrap();
     f.exchange(Some(&conv), "after", f.context()).await;
-    assert!(user_texts(&f, &conv)[3].starts_with(&listed(1, 5)));
+    assert_eq!(user_texts(&f, &conv)[3], "after");
 
     let requests = f.requests().await;
+    let summary = user_messages(requests.last().unwrap()).remove(0);
+    assert!(summary.starts_with(&manual(&listed(1, 5))), "{summary}");
     for request in &requests {
         assert_eq!(tool_names(request), deferred_tools());
     }
@@ -753,7 +755,7 @@ async fn a_retry_after_the_lock_resolves_names_through_the_conversation_tools() 
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_compaction_lists_the_tools_again_and_keeps_the_prefix() {
+async fn a_summary_lists_the_tools_and_keeps_the_prefix() {
     let f = Fixture::new(vec![
         answer("One."),
         answer("SUMMARY: one question."),
@@ -764,6 +766,8 @@ async fn a_compaction_lists_the_tools_again_and_keeps_the_prefix() {
     f.set_context_window(WINDOW);
     let (_files, _big, _mock) = servers(&f).await;
     let (conv, _) = f.exchange(None, "hello", f.context()).await;
+    // As when the server has yet to start: the list still has its tools.
+    f.mcp.stop_all(&f.vault).await;
     f.manager
         .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
         .await
@@ -777,18 +781,18 @@ async fn a_compaction_lists_the_tools_again_and_keeps_the_prefix() {
     assert!(texts[0].starts_with(&note));
     let list = &texts[0][note.len()..texts[0].find("hello").unwrap()];
     assert!(list.starts_with("<mcp_tools servers=\"2\" tools=\"45\">"));
-    assert_eq!(texts[1], format!("{list}again"));
+    assert_eq!(texts[1], "again");
 
     let requests = f.requests().await;
     for request in &requests {
         assert_eq!(prefix(request), prefix(&requests[0]));
     }
-    let side = user_messages(&requests[2]);
-    assert!(
-        side.last().unwrap().starts_with(list),
-        "{}",
-        side.last().unwrap()
-    );
+    for request in &requests[2..] {
+        let sent = user_messages(request);
+        let summary = format!("{note}{list}This conversation continues");
+        assert!(sent[0].starts_with(&summary), "{}", sent[0]);
+        assert!(!sent[1].contains("<mcp_tools"), "{}", sent[1]);
+    }
     f.mcp.shutdown().await;
 }
 

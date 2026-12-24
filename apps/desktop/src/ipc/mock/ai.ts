@@ -316,27 +316,24 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
       if (c?.runningUntil) c.runningUntil = 0;
       stopTurn(id);
     },
-    ai_compact: async (id) => {
+    ai_compact: async (id, context) => {
       const c = need(id);
       if (turns.has(id)) fail("invalid_input", "a turn is running");
       compacting.add(id);
       await delay(1500);
+      const text = await summaryText(
+        c,
+        context,
+        sayZh(
+          `**Summary of the earlier conversation**: ${c.entries.length} entries. The user and the assistant went over this host’s state and finished the checks.`,
+          `**之前的对话摘要**：共 ${c.entries.length} 条记录。用户和助手讨论了这台主机的状态，并完成了相关检查。`,
+          `**之前的對話摘要**：共 ${c.entries.length} 條記錄。使用者和助理討論了這台主機的狀態，並完成了相關檢查。`,
+        ),
+      );
       compacting.delete(id);
       // The summary no longer holds the files the model read.
       files.forgetSeen(id);
-      const entry: AiEntryView = {
-        role: "summary",
-        entry_id: newId(),
-        created_at: Date.now(),
-        text: summaryText(
-          c,
-          sayZh(
-            `**Summary of the earlier conversation**: ${c.entries.length} entries. The user and the assistant went over this host’s state and finished the checks.`,
-            `**之前的对话摘要**：共 ${c.entries.length} 条记录。用户和助手讨论了这台主机的状态，并完成了相关检查。`,
-            `**之前的對話摘要**：共 ${c.entries.length} 條記錄。使用者和助理討論了這台主機的狀態，並完成了相關檢查。`,
-          ),
-        ),
-      };
+      const entry: AiEntryView = { role: "summary", entry_id: newId(), created_at: Date.now(), text };
       c.entries.push(entry);
       c.view = { ...c.view, context_start: entry.entry_id, updated_at: Date.now() };
       return entry;

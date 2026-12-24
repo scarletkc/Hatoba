@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseMessage } from "@/lib/ai/attachments";
 import type { AiProviderView, AiSettingsView, AiTurnContext, AiTurnEvent } from "../types";
 import { createAiMock } from "./ai";
@@ -109,5 +109,25 @@ describe("the lists of MCP tools and skills", () => {
       expect.stringContaining("- files (1 tool): mcp__files__echo"),
       expect.stringContaining("- nginx: Debug nginx"),
     ]);
+  });
+
+  it("starts a summary with them, and the message after it has none", async () => {
+    vi.useFakeTimers();
+    try {
+      const mock = mockWithTools();
+      const sent = mock.ai_send({ conversation_id: null, text: "hello", context: CONTEXT }, () => {});
+      await vi.advanceTimersByTimeAsync(60_000);
+      const id = (await sent).conversation.id;
+      const compacted = mock.ai_compact(id, CONTEXT, null);
+      await vi.advanceTimersByTimeAsync(60_000);
+      const summary = await compacted;
+      expect(listsOf(summary.role === "summary" ? summary.text : "")).toHaveLength(2);
+      const next = mock.ai_send({ conversation_id: id, text: "again", context: CONTEXT }, () => {});
+      await vi.advanceTimersByTimeAsync(60_000);
+      const { user_entry } = await next;
+      expect(user_entry.role === "user" && user_entry.text).toBe("again");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

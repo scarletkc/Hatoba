@@ -155,41 +155,39 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
    */
   async function compactBefore(c: Conv, turn: Turn, text: string): Promise<boolean> {
     if (!(await compactionDue(c, turn, Math.ceil(text.length / 4)))) return !turn.ended;
-    return compactNow(c, turn, false);
+    return compactNow(c, turn);
   }
 
   async function autoCompact(c: Conv, turn: Turn): Promise<boolean> {
     if (!(await compactionDue(c, turn))) return true;
-    return compactNow(c, turn, true);
+    return compactNow(c, turn);
   }
 
-  function summaryText(c: Conv, summary: string, lists = ""): string {
+  /** Like Rust's `store_summary`: a summary always starts with the lists, and a message after it has changes only. */
+  async function summaryText(c: Conv, context: AiTurnContext, summary: string): Promise<string> {
+    const lists = await listNotes([], context);
     const mode = notedPermission(c.entries);
     return (mode ? `${noteBlock({ kind: "permission_mode", mode })}\n\n` : "") + lists + summary;
   }
 
-  /** `goesOn`: the turn goes on from the summary alone, which then starts with the lists, as in Rust. */
-  async function compactNow(c: Conv, turn: Turn, goesOn: boolean): Promise<boolean> {
+  async function compactNow(c: Conv, turn: Turn): Promise<boolean> {
     turn.compacted = true;
     compacting.add(c.view.id);
     const slept = await sleep(turn, 1400);
-    const lists = slept && goesOn ? await listNotes([], turn.context) : "";
-    compacting.delete(c.view.id);
-    if (!slept || turn.ended) return false;
-    const entry: AiEntryView = {
-      role: "summary",
-      entry_id: newId(),
-      created_at: Date.now(),
-      text: summaryText(
+    const text =
+      slept &&
+      (await summaryText(
         c,
+        turn.context,
         sayZh(
           `**Summary of the earlier conversation (compacted automatically)**: ${c.entries.length} entries. The user and the assistant went over this host’s state; the user’s latest request is: “${lastUser(c).text}”`,
           `**之前的对话摘要（自动压缩）**：共 ${c.entries.length} 条记录。用户和助手讨论了这台主机的状态；用户最新的请求是：“${lastUser(c).text}”`,
           `**之前的對話摘要（自動壓縮）**：共 ${c.entries.length} 條記錄。使用者和助理討論了這台主機的狀態；使用者最新的請求是：「${lastUser(c).text}」`,
         ),
-        lists,
-      ),
-    };
+      ));
+    compacting.delete(c.view.id);
+    if (!text || turn.ended) return false;
+    const entry: AiEntryView = { role: "summary", entry_id: newId(), created_at: Date.now(), text };
     c.view = { ...c.view, context_start: entry.entry_id, updated_at: Date.now() };
     store(c, entry);
     return true;
