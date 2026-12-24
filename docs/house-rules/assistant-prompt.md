@@ -24,6 +24,12 @@ Rules for everything the assistant's model reads. Stated only here.
   an error that says what to do instead. A list that changes with the tab or the connection loses
   the prompt cache and the thinking that newer Claude models check against it, and the model loses
   track of what it can do. Codex keeps its shell tools without an environment too.
+- One request format per protocol. Don't add a second way to send a request, or a retry in another
+  format, for the few models or services that refuse what the rest accept: each one is a path to
+  maintain and test. Chat Completions sends a message's notes and what the user sent as two `user`
+  messages. Some Mistral and Gemma chat templates refuse that, and Hatoba doesn't join them (#704).
+  A retry that only leaves out an optional field a service refuses, such as `stream_options`, is
+  fine.
 - Explain only what the request offers. The prompt explained `<mcp_tools>` even when no tools were
   deferred, and models told users that tools were missing (#336).
 - Names and parameters mean what a model expects: `read_terminal` with `lines: 5` returns the last

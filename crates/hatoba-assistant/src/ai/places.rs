@@ -1,8 +1,8 @@
 use hatoba_ai::entry::{AiEntry, EntryBody, EntryPlace, EntryTarget};
+use hatoba_ai::tools::blocks::{HOST_CHANGE, note_attr};
 use hatoba_core::Vault;
 use hatoba_core::model::{AiConversation, AiQuickTarget, Item};
 
-use super::blocks::{HOST_CHANGE, note_attr};
 use super::memory;
 use crate::dto::{AiTurnContext, QuickTarget};
 

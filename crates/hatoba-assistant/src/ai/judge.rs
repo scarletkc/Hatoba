@@ -5,6 +5,7 @@ use hatoba_ai::entry::{AiEntry, AutoVerdict, EntryBody, ToolStatus, pair_results
 use hatoba_ai::judge::{self, JudgeCall, JudgeFailure, JudgeMessage, JudgeState, Verdict};
 use hatoba_ai::mcp::deferred;
 use hatoba_ai::tools;
+use hatoba_ai::tools::blocks::leading_blocks;
 use hatoba_core::Vault;
 use hatoba_core::model::{
     AiConversation, AiModelRef as CoreModelRef, MAX_CUSTOM_INSTRUCTIONS_BYTES,
@@ -13,7 +14,6 @@ use hatoba_core::model::{
 use hatoba_core::sync::SharedVault;
 use serde_json::{Map, Value};
 
-use super::blocks::leading_blocks;
 use super::calls::{calls_of, open_call_at};
 use super::entries::find_conversation;
 use super::job::resolve_call;

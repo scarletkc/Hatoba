@@ -574,6 +574,12 @@ async fn chat_completions_accepts_a_non_streamed_reply() {
     assert_eq!(entry.usage, Some(usage(5, 2)));
 }
 
+/// What Anthropic answers when something before a replayed thinking block changed.
+const BOUND_ELSEWHERE: &str = "messages.1.content.0: Invalid `signature` in `thinking` block. The \
+    block is bound to a different conversation. Remove the block, or set \
+    `thinking.block_binding.prefix_mismatch_behavior` to \"drop_block\". That setting requires the \
+    `thinking-binding-controls-2026-08-01` value in the `anthropic-beta` header.";
+
 fn thinking_entry() -> AssistantEntry {
     let (assembled, _) = assemble(AnthropicStream::new(false), ANTHROPIC_TOOL, 4096);
     let a = assembled.unwrap();
@@ -1115,6 +1121,7 @@ fn retry_conditions() {
         400,
         "messages.1.content.0: Invalid `signature` in `thinking` block"
     )));
+    assert!(rejects_only_replayed_raw(&http(400, BOUND_ELSEWHERE)));
     for message in [
         "thinking.display: Input should be 'summarized' or 'omitted'",
         "Unexpected value(s) `thinking-display-updates-2026-08-18` for the `anthropic-beta` header",
@@ -1255,6 +1262,145 @@ fn missing_late_orphaned_and_reused_results_still_make_a_valid_request() {
     );
     assert_eq!(cc["messages"][3]["content"], "one");
     assert!(cc.get("stream_options").is_none());
+}
+
+/// A user entry as each protocol sends it: Anthropic's text blocks of one message, and the `user`
+/// messages of Responses and Chat Completions.
+fn sent_user_parts(text: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let entries = [AiEntry::user(0, text)];
+    let model = ModelSpec::new("m");
+    let req = request(&model, &entries, &[]);
+    let texts = |parts: &Value, field: &str| -> Vec<String> {
+        let parts = parts.as_array().unwrap().iter();
+        parts
+            .map(|part| part[field].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let anthropic = request::anthropic(&req, true, true, true).body;
+    let messages = anthropic["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 1, "one message: {anthropic}");
+    assert_eq!(messages[0]["role"], "user");
+    let responses = request::responses(&req, true, true, None).body;
+    for item in responses["input"].as_array().unwrap() {
+        assert_eq!(
+            (&item["type"], &item["role"]),
+            (&json!("message"), &json!("user"))
+        );
+    }
+    let mut chat = request::chat_completions(&req, true, true).body;
+    let chat = chat["messages"].as_array_mut().unwrap().split_off(1);
+    (
+        texts(&messages[0]["content"], "text"),
+        texts(&responses["input"], "content"),
+        texts(&Value::Array(chat), "content"),
+    )
+}
+
+#[test]
+fn notes_go_apart_from_what_the_user_sent() {
+    use crate::tools::{PermissionMode, permission_mode_block, skills_block, terminal_state_block};
+    let mode = permission_mode_block(PermissionMode::Auto);
+    let screen = terminal_state_block("web-1", false, "$ uptime");
+    let skills = skills_block([("nginx", "Configure nginx")]);
+    let notes = format!("{mode}{screen}{skills}");
+    let notes = notes.as_str();
+    let file = "<file name=\"a.log\" lines=\"1\">\nx\n</file>\n\n";
+    // Hatoba 0.7.3 to 0.9.2 wrote it.
+    let servers = "<mcp_change available=\"1\" unavailable=\"0\">\n- GitHub\n</mcp_change>\n\n";
+    for (name, notes, sent) in [
+        ("notes and typed text", notes, "Why?".to_owned()),
+        (
+            "notes, an attachment and typed text",
+            notes,
+            format!("{file}Why?"),
+        ),
+        ("a note of an older version", servers, "Why?".to_owned()),
+        ("only notes", notes, String::new()),
+        // As the lists of a retry are.
+        (
+            "only notes, without the blank line",
+            skills.trim_end(),
+            String::new(),
+        ),
+        ("typed text", "", "Why?".to_owned()),
+        ("an attachment and typed text", "", format!("{file}Why?")),
+        (
+            "a note typed after an attachment",
+            notes,
+            format!("{file}{mode}Why?"),
+        ),
+        ("a second note of a kind", notes, format!("{mode}Why?")),
+        ("a note typed after text", notes, format!("Why?\n\n{mode}")),
+        (
+            "a note Hatoba does not write",
+            "",
+            "<memory>\nx\n</memory>\n\nWhy?".to_owned(),
+        ),
+    ] {
+        let text = format!("{notes}{sent}");
+        let apart: Vec<String> = [notes, sent.as_str()]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(
+            sent_user_parts(&text),
+            (apart.clone(), apart.clone(), apart),
+            "{name}"
+        );
+    }
+    // A blank part is not sent.
+    let (anthropic, responses, chat) = sent_user_parts(&format!("{notes} \n"));
+    assert_eq!(anthropic, [notes]);
+    assert_eq!(responses, [notes]);
+    assert_eq!(chat, [notes]);
+}
+
+#[test]
+fn only_a_user_entry_is_sent_in_parts() {
+    use crate::tools::{PermissionMode, permission_mode_block};
+    let mode = permission_mode_block(PermissionMode::Auto);
+    let user = format!("{mode}Why?");
+    let entries = vec![
+        AiEntry::summary(0, format!("{mode}We cleaned /tmp.")),
+        AiEntry::user(0, &user),
+        assistant_with(&[("a", "{}")], ""),
+        AiEntry::tool(0, "a", ToolStatus::Ok, &user),
+        AiEntry::user(0, &user),
+    ];
+    let model = ModelSpec::new("m");
+    let tools = terminal_tools();
+    let summary = request::summary_text(&format!("{mode}We cleaned /tmp."));
+    let body = request::anthropic(&request(&model, &entries, &tools), true, true, true).body;
+    let block = |text: &str| json!({"type": "text", "text": text});
+    assert_eq!(
+        body["messages"][0]["content"],
+        json!([block(&summary), block(&mode), block("Why?")])
+    );
+    assert_eq!(
+        body["messages"][2]["content"],
+        json!([
+            {"type": "tool_result", "tool_use_id": "a", "content": user},
+            block(&mode),
+            block("Why?")
+        ]),
+        "the results stay first"
+    );
+    // Without tools the result is a user message too, and stays whole.
+    let result = format!("[Tool result: run_command (id: a), status: ok]\n{user}");
+    let req = request(&model, &entries, &[]);
+    let responses = request::responses(&req, true, true, None).body;
+    let chat = request::chat_completions(&req, true, true).body;
+    for sent in [&responses["input"], &chat["messages"]] {
+        let sent: Vec<&str> = sent
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["role"] == "user")
+            .map(|item| item["content"].as_str().unwrap())
+            .collect();
+        assert_eq!(sent, [&summary, &mode, "Why?", &result, &mode, "Why?"]);
+    }
 }
 
 #[test]
@@ -3116,8 +3262,7 @@ async fn replayed_thinking_that_no_longer_binds_keeps_progress_updates() {
         .and(body_string_contains(r#""type":"thinking""#))
         .respond_with(ResponseTemplate::new(400).set_body_json(json!({
             "type": "error",
-            "error": {"type": "invalid_request_error",
-                      "message": "messages.1.content.0: Invalid `signature` in `thinking` block"}
+            "error": {"type": "invalid_request_error", "message": BOUND_ELSEWHERE}
         })))
         .with_priority(1)
         .mount(&server)
