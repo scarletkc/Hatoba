@@ -58,6 +58,8 @@ async fn a_tool_call_waits_for_its_result_and_the_next_request_carries_it() {
         input_tokens: 90,
         output_tokens: 12,
         estimated: false,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
     }));
     assert!(events.contains(&AiTurnEvent::Text {
         delta: "Disk usage is fine.".into()

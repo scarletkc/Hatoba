@@ -163,16 +163,20 @@ impl ChatCompletionsStream {
             return Err(stream_error(chunk));
         }
         if let Some(usage) = chunk.get("usage").filter(|u| u.is_object()) {
+            let prompt_detail = |key: &str| {
+                usage
+                    .get("prompt_tokens_details")
+                    .and_then(|details| details.get(key))
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0)
+            };
             self.usage = Some(Usage {
                 input_tokens: first_u64(usage, &["prompt_tokens", "input_tokens"]).unwrap_or(0),
                 output_tokens: first_u64(usage, &["completion_tokens", "output_tokens"])
                     .unwrap_or(0),
                 estimated: false,
-                cache_read_tokens: usage
-                    .pointer("/prompt_tokens_details/cached_tokens")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0),
-                cache_write_tokens: 0,
+                cache_read_tokens: prompt_detail("cached_tokens"),
+                cache_write_tokens: prompt_detail("cache_write_tokens"),
             });
         }
         let Some(choices) = chunk.get("choices").and_then(Value::as_array) else {

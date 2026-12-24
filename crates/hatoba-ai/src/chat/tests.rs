@@ -441,6 +441,22 @@ async fn chat_completions_estimates_usage_when_none_is_sent() {
     assert_eq!(server.received_requests().await.unwrap().len(), 1);
 }
 
+#[test]
+fn chat_completions_reads_cache_writes() {
+    let chunk = json!({"choices": [], "usage": {
+        "prompt_tokens": 5647, "completion_tokens": 89,
+        "prompt_tokens_details": {"cached_tokens": 4096, "cache_write_tokens": 1530}}});
+    let stream = format!(
+        "data: {}\n\ndata: {chunk}\n\ndata: [DONE]\n\n",
+        json!({"choices": [{"index": 0, "delta": {"content": "Hi"}, "finish_reason": "stop"}]}),
+    );
+    let (result, _) = assemble(ChatCompletionsStream::new(), &stream, 4096);
+    assert_eq!(
+        result.unwrap().usage,
+        Some(cached_usage(5647, 89, 4096, 1530))
+    );
+}
+
 #[tokio::test]
 async fn chat_completions_cut_off_and_declined_responses() {
     for (fixture, finish, expected_usage) in [

@@ -140,7 +140,13 @@ export function reduceTurnEvent(s: TurnSnapshot, ev: AiTurnEvent): TurnSnapshot 
               ? { ...live, toolCalls: [...live.toolCalls, { id: ev.id, name: ev.name, arguments: ev.arguments }] }
               : {
                   ...live,
-                  usage: { input_tokens: ev.input_tokens, output_tokens: ev.output_tokens, estimated: ev.estimated },
+                  usage: {
+                    input_tokens: ev.input_tokens,
+                    output_tokens: ev.output_tokens,
+                    estimated: ev.estimated,
+                    cache_read_tokens: ev.cache_read_tokens,
+                    cache_write_tokens: ev.cache_write_tokens,
+                  },
                 };
       return { ...s, turn: { ...turn, phase: "streaming", live: next, retry: null } };
     }

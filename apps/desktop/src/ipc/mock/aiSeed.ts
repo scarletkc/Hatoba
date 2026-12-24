@@ -53,7 +53,13 @@ export function createAiSeed(ctx: AiMockCtx) {
         reasoning: null,
         tool_calls: [],
         finish: "stop",
-        usage: { input_tokens: 3200, output_tokens: 240, estimated: false },
+        usage: {
+          input_tokens: 3200,
+          output_tokens: 240,
+          estimated: false,
+          cache_read_tokens: 0,
+          cache_write_tokens: 3100,
+        },
         ...opts,
       };
       replyTerminal.set(entry.entry_id, true);
@@ -158,7 +164,13 @@ export function createAiSeed(ctx: AiMockCtx) {
             ),
             {
               reasoning: sayZh("The log points at the upstream.", "日志说明问题在上游。", "日誌說明問題在上游。"),
-              usage: { input_tokens: 5400, output_tokens: 310, estimated: false },
+              usage: {
+                input_tokens: 5400,
+                output_tokens: 310,
+                estimated: false,
+                cache_read_tokens: 3100,
+                cache_write_tokens: 2200,
+              },
             },
           ),
         ];
@@ -188,7 +200,15 @@ export function createAiSeed(ctx: AiMockCtx) {
             "先确认哪些表膨胀最严重……（很长的分析）",
             "先確認哪些表膨脹最嚴重……（很長的分析）",
           ),
-          { usage: { input_tokens: 21_000, output_tokens: 3_100, estimated: false } },
+          {
+            usage: {
+              input_tokens: 21_000,
+              output_tokens: 3_100,
+              estimated: false,
+              cache_read_tokens: 0,
+              cache_write_tokens: 0,
+            },
+          },
         ),
         user(
           at(4 * MIN),
@@ -199,7 +219,13 @@ export function createAiSeed(ctx: AiMockCtx) {
           QWEN,
           sayZh("Per-table advice… (long)", "按表给出的建议……（很长）", "按表給出的建議……（很長）"),
           {
-            usage: { input_tokens: 29_500, output_tokens: 4_200, estimated: false },
+            usage: {
+              input_tokens: 29_500,
+              output_tokens: 4_200,
+              estimated: false,
+              cache_read_tokens: 24000,
+              cache_write_tokens: 0,
+            },
           },
         ),
       ],
@@ -235,7 +261,13 @@ export function createAiSeed(ctx: AiMockCtx) {
           "可以，但現在是業務尖峰，建議等到 02:00 以後。",
         ),
         {
-          usage: { input_tokens: 32_800, output_tokens: 160, estimated: false },
+          usage: {
+            input_tokens: 32_800,
+            output_tokens: 160,
+            estimated: false,
+            cache_read_tokens: 2400,
+            cache_write_tokens: 0,
+          },
         },
       ),
     );
@@ -313,7 +345,13 @@ export function createAiSeed(ctx: AiMockCtx) {
               "日誌已壓縮到 500M，釋放了 1.2G。Docker 清理在終端機中斷連線時停止了，重新連線後可以再試。",
             ),
             {
-              usage: { input_tokens: 2100, output_tokens: 90, estimated: true },
+              usage: {
+                input_tokens: 2100,
+                output_tokens: 90,
+                estimated: true,
+                cache_read_tokens: 0,
+                cache_write_tokens: 0,
+              },
             },
           ),
         ];
@@ -337,7 +375,13 @@ export function createAiSeed(ctx: AiMockCtx) {
             "`vcgencmd measure_temp` 顯示 52.1°C，在正常範圍內。",
           ),
           {
-            usage: { input_tokens: 1800, output_tokens: 60, estimated: false },
+            usage: {
+              input_tokens: 1800,
+              output_tokens: 60,
+              estimated: false,
+              cache_read_tokens: 0,
+              cache_write_tokens: 0,
+            },
           },
         ),
       ],
@@ -377,7 +421,13 @@ export function createAiSeed(ctx: AiMockCtx) {
       reasoning: null,
       tool_calls: [],
       finish: "stop",
-      usage: { input_tokens: 4100, output_tokens: 40, estimated: false },
+      usage: {
+        input_tokens: 4100,
+        output_tokens: 40,
+        estimated: false,
+        cache_read_tokens: 3600,
+        cache_write_tokens: 400,
+      },
     };
     replyTerminal.set(entry.entry_id, true);
     c.entries.push(entry);

@@ -1199,7 +1199,7 @@ export type AiTurnEvent =
 /**  Of a request of the turn, or of the compaction before it. Nothing of a response came yet. */
 { kind: "retrying"; retry: AiRetry } | { kind: "text"; delta: string } | { kind: "reasoning"; delta: string } | 
 /**  The model started thinking, also when no reasoning text comes with it. */
-{ kind: "thinking" } | { kind: "tool_call"; id: string; name: string; arguments: string } | { kind: "usage"; input_tokens: number; output_tokens: number; estimated: boolean } | 
+{ kind: "thinking" } | { kind: "tool_call"; id: string; name: string; arguments: string } | { kind: "usage"; input_tokens: number; output_tokens: number; estimated: boolean; cache_read_tokens: number; cache_write_tokens: number } | 
 /**  An entry was stored: the assistant response, a tool result, or a cancelled result. */
 { kind: "entry"; entry: AiEntryView } | 
 /**
@@ -1222,9 +1222,13 @@ export type AiTurnEvent =
 { kind: "effort_ignored" } | { kind: "turn_ended"; reason: AiTurnEndReason };
 
 export type AiUsage = {
+	/**  Cached ones included. */
 	input_tokens: number,
 	output_tokens: number,
 	estimated: boolean,
+	/**  Input tokens the provider's prompt cache served. */
+	cache_read_tokens: number,
+	cache_write_tokens: number,
 };
 
 /**  Every command rejects with this shape. `detail` is technical English text, safe to show. */
