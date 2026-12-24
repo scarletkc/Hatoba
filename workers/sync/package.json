@@ -1,6 +1,6 @@
 {
   "name": "@hatoba/sync-worker",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "private": true,
   "description": "End-to-end encrypted sync Worker for Hatoba (Cloudflare Workers + D1)",
   "license": "MIT",
@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
-    "hono": "^4.13.16"
+    "hono": "^4.13.28"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.4.0",
