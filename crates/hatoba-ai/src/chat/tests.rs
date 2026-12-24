@@ -794,61 +794,81 @@ fn signed_thinking_goes_to_another_model_that_thinks() {
     assert_eq!(replayed("claude-opus-5-6", &unsigned, None), (false, false));
 }
 
-/// Whatever the refusal says, the conversation goes on, at its level.
+/// Refuses the requests whose body holds `part`.
+async fn refusing(protocol: Protocol, part: &str, status: u16, message: &str) -> MockServer {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(body_string_contains(part))
+        .respond_with(error_response(protocol, status, message))
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .respond_with(sse(if protocol == Protocol::Anthropic {
+            ANTHROPIC_TOOL
+        } else {
+            RESPONSES_TEXT
+        }))
+        .mount(&server)
+        .await;
+    server
+}
+
+/// What only a request that replays [`sealed_history`]'s reasoning holds.
+fn sealed_part(protocol: Protocol) -> &'static str {
+    if protocol == Protocol::Anthropic {
+        r#""signature":"#
+    } else {
+        r#""encrypted_content":"#
+    }
+}
+
+fn sealed_history(protocol: Protocol, model: &str) -> Vec<AiEntry> {
+    let raw = if protocol == Protocol::Anthropic {
+        thinking_entry().raw
+    } else {
+        json!([
+            {"id": "rs_a", "type": "reasoning", "summary": [], "encrypted_content": "enc"},
+            {"id": "msg_a", "type": "message", "role": "assistant", "status": "completed",
+             "content": [{"type": "output_text", "text": "42%.", "annotations": []}]}
+        ])
+    };
+    vec![
+        AiEntry::user(1, "Is the disk full?"),
+        assistant_entry(model, "42%.", vec![], raw),
+        AiEntry::user(3, "And the memory?"),
+    ]
+}
+
+async fn replays(server: &MockServer, protocol: Protocol) -> Vec<bool> {
+    bodies(server)
+        .await
+        .iter()
+        .map(|body| body.to_string().contains(sealed_part(protocol)))
+        .collect()
+}
+
+/// Whatever the refusal says, the conversation goes on, at its level and with its progress updates.
 #[tokio::test]
-async fn refused_earlier_reasoning_is_left_out_and_the_level_stays() {
+async fn refused_earlier_reasoning_is_left_out_and_the_rest_stays() {
     use Protocol::{Anthropic, Responses};
+    let undecryptable = "The encrypted content for item rs_a could not be verified.";
+    let opus = "claude-opus-5-6";
     for (protocol, from, to, status, message) in [
-        (Anthropic, "claude-opus-5-6", "claude-sonnet-5", 422, "bad"),
+        (Anthropic, opus, "claude-opus-5-5@vague", 422, "bad"),
         (
             Anthropic,
-            "claude-opus-5-6",
-            "claude-sonnet-5",
+            opus,
+            "claude-opus-5-5@bound",
             400,
             BOUND_ELSEWHERE,
         ),
         (Responses, "gpt-5.1", "gpt-5.6", 400, "Invalid 'input'."),
-        (
-            Responses,
-            "gpt-5.1",
-            "gpt-5.1",
-            400,
-            "The encrypted content for item rs_a could not be verified.",
-        ),
+        (Responses, "gpt-5.1", "gpt-5.1", 400, undecryptable),
     ] {
-        let sealed = match protocol {
-            Anthropic => r#""signature":"#,
-            _ => r#""encrypted_content":"#,
-        };
-        let server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(body_string_contains(sealed))
-            .respond_with(error_response(protocol, status, message))
-            .with_priority(1)
-            .mount(&server)
-            .await;
-        Mock::given(method("POST"))
-            .respond_with(sse(if protocol == Anthropic {
-                ANTHROPIC_TOOL
-            } else {
-                RESPONSES_TEXT
-            }))
-            .mount(&server)
-            .await;
+        let server = refusing(protocol, sealed_part(protocol), status, message).await;
         let p = provider(&server, protocol);
-        let raw = match protocol {
-            Anthropic => thinking_entry().raw,
-            _ => json!([
-                {"id": "rs_a", "type": "reasoning", "summary": [], "encrypted_content": "enc"},
-                {"id": "msg_a", "type": "message", "role": "assistant", "status": "completed",
-                 "content": [{"type": "output_text", "text": "42%.", "annotations": []}]}
-            ]),
-        };
-        let entries = vec![
-            AiEntry::user(1, "Is the disk full?"),
-            assistant_entry(from, "42%.", vec![], raw),
-            AiEntry::user(3, "And the memory?"),
-        ];
+        let entries = sealed_history(protocol, from);
         let model = ModelSpec::new(to);
         let tools = terminal_tools();
         let req = with_effort(request(&model, &entries, &tools), Some(High));
@@ -864,19 +884,48 @@ async fn refused_earlier_reasoning_is_left_out_and_the_level_stays() {
         result.unwrap();
         assert!(!events.contains(&StreamEvent::RawIgnored), "{message}");
 
+        assert_eq!(
+            replays(&server, protocol).await,
+            [true, false, false],
+            "{message}"
+        );
         let sent = bodies(&server).await;
-        let replayed: Vec<bool> = sent
-            .iter()
-            .map(|body| body.to_string().contains(sealed))
-            .collect();
-        assert_eq!(replayed, [true, false, false], "{message}");
-        let level = match protocol {
-            Anthropic => "/output_config/effort",
-            _ => "/reasoning/effort",
-        };
-        for body in &sent {
-            assert_eq!(body.pointer(level), Some(&json!("high")), "{message}");
+        for option in ["thinking", "output_config", "reasoning", "include"] {
+            for body in &sent {
+                assert_eq!(body.get(option), sent[0].get(option), "{message}");
+            }
         }
+    }
+}
+
+/// The conversation's later requests would leave the reasoning out for nothing.
+#[tokio::test]
+async fn a_refused_option_that_reads_like_refused_reasoning_keeps_the_reasoning() {
+    use Protocol::{Anthropic, Responses};
+    let include = "Encrypted content is not supported with this model.";
+    for (protocol, from, to, part, message) in [
+        (
+            Anthropic,
+            "claude-opus-5-6",
+            "claude-opus-5-5@vague-updates",
+            r#""display":"updates""#,
+            "bad",
+        ),
+        (Responses, "gpt-5.1", "gpt-5.1", r#""include":"#, include),
+    ] {
+        let server = refusing(protocol, part, 400, message).await;
+        let entries = sealed_history(protocol, from);
+        let model = ModelSpec::new(to);
+        let tools = terminal_tools();
+        let req = with_effort(request(&model, &entries, &tools), Some(High));
+        let (result, events) = run(&provider(&server, protocol), &req).await;
+        result.unwrap();
+        assert!(!events.contains(&StreamEvent::RawIgnored), "{message}");
+        assert_eq!(
+            replays(&server, protocol).await,
+            [true, false, true],
+            "{message}"
+        );
     }
 }
 

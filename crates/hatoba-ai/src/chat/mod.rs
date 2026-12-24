@@ -16,8 +16,10 @@
 //!   with any 4xx but one about the key, the URL, the size or the rate is sent once more with every
 //!   assistant entry rebuilt from its fields, since a gateway can refuse what Anthropic and OpenAI
 //!   sort out themselves. So is a Responses request that replayed any reasoning, when the error
-//!   names reasoning but no level. [`StreamEvent::RawIgnored`] then says so, and the conversation's
-//!   later requests replay only what came after ([`ChatRequest::raw_from`]).
+//!   names reasoning but no level. When that retry is refused too and an option (the progress
+//!   updates, or the reasoning fields) is left out next, the entries go back in, since the option
+//!   can be all that was refused. [`StreamEvent::RawIgnored`] says that they stayed out, and the
+//!   conversation's later requests replay only what came after ([`ChatRequest::raw_from`]).
 //! - Responses: `store: false` (no `previous_response_id`, nothing kept on the provider). Only
 //!   `response.completed` and `response.incomplete` end a response; `response.failed` and `error`
 //!   events are errors. A request refused with a 4xx about reasoning summaries is sent once more
@@ -438,10 +440,18 @@ pub(crate) fn rejects_only_replayed_raw(err: &AiError) -> bool {
     let AiError::Http { message, .. } = err else {
         return false;
     };
-    let message = message.to_ascii_lowercase();
     rejects_replayed_raw(err)
-        && (message.contains("bound to a different conversation")
-            || !(rejects_effort(err) || message.contains("beta")))
+        && (message
+            .to_ascii_lowercase()
+            .contains("bound to a different conversation")
+            || !names_thinking_option(err))
+}
+
+pub(crate) fn names_thinking_option(err: &AiError) -> bool {
+    let AiError::Http { message, .. } = err else {
+        return false;
+    };
+    rejects_effort(err) || message.to_ascii_lowercase().contains("beta")
 }
 
 async fn post(

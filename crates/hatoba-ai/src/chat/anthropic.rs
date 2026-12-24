@@ -14,8 +14,8 @@ use super::openai::merge_field;
 use super::request;
 use super::{
     Assembled, Assembler, ChatRequest, Emit, ProtocolAdapter, RefusalKey, RefusalMemory,
-    StreamEvent, may_refuse_a_part, rejects_effort, rejects_only_replayed_raw,
-    rejects_replayed_raw,
+    StreamEvent, may_refuse_a_part, names_thinking_option, rejects_effort,
+    rejects_only_replayed_raw, rejects_replayed_raw,
 };
 use crate::entry::{Finish, ToolCall, Usage};
 use crate::error::AiError;
@@ -474,13 +474,18 @@ impl ProtocolAdapter for AnthropicAdapter {
         self.confirming = false;
         // Replayed thinking that no longer binds (after the system prompt or the tools changed,
         // say) is no refusal of the display: rebuilding the entries keeps the progress updates.
-        if built.replayed.raw && rejects_only_replayed_raw(err) {
+        // Another model's blocks also go first when the error names nothing.
+        if built.replayed.raw && rejects_only_replayed_raw(err)
+            || built.replayed.other_models && may_refuse_a_part(err) && !names_thinking_option(err)
+        {
             log_retry(err, "replayed blocks");
             self.allow_raw = false;
             return true;
         }
         if built.beta.is_some() && may_refuse_a_part(err) {
             log_retry(err, "progress updates");
+            // Refused without the earlier replies' blocks too, so those may be fine.
+            self.allow_raw = true;
             self.with_updates = false;
             self.confirming = true;
             return true;

@@ -593,6 +593,8 @@ impl ProtocolAdapter for ResponsesAdapter {
             return true;
         }
         if built.sent_effort && rejects_reasoning(err) {
+            // Refused without the earlier replies' reasoning too, so that may be fine.
+            self.allow_raw = true;
             self.with_effort = false;
             if built.effort.is_some() {
                 on_event(StreamEvent::EffortIgnored);
