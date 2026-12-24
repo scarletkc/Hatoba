@@ -242,7 +242,7 @@ export const AREAS: Area[] = [
       },
       "references/command-line.md": {
         "Opening hosts": ["settings.cli"],
-        "Other programs": [
+        "Coding agents and scripts": [
           "settings.cliAccess",
           "settings.cliAccess.skill",
           "settings.about.copyCommand",

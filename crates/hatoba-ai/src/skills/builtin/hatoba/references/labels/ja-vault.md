@@ -158,7 +158,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Quit Anyway | このまま終了 |
 | Notify when the AI assistant finishes or needs approval | AI アシスタントの完了や確認待ちを通知 |
 | Use the hatoba command in terminals | ターミナルで hatoba コマンドを使う |
-| Let other programs use saved hosts | 他のプログラムに保存済みのホストを使わせる |
+| Let coding agents and scripts use saved hosts | コーディングエージェントやスクリプトに保存済みのホストを使わせる |
 | Recent use | 最近の利用 |
 | Details | 詳細 |
 | Refresh interval | 更新間隔 |

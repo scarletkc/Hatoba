@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 
 /// The name of the switch in Settings → General, as the English interface writes it.
-pub const SWITCH: &str = "Let other programs use saved hosts";
+pub const SWITCH: &str = "Let coding agents and scripts use saved hosts";
 
 pub const HELP: &str = "\
 hatoba: use the hosts saved in Hatoba from the command line
@@ -89,7 +89,7 @@ wrong or out of date, save it again or delete it instead of adding another.
 Where a memory differs from the host's ai_notes, follow those.
 
 Hatoba has to be running and unlocked, with Settings > General >
-\"Let other programs use saved hosts\" on.
+\"Let coding agents and scripts use saved hosts\" on.
 ";
 
 #[derive(Debug, PartialEq, Eq)]
