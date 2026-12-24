@@ -34,7 +34,7 @@ const left = (edit_id: string, host_id: string): RemoteEditView => ({
 });
 
 it("shows a saved host the files left by a quick connection to its address", () => {
-  const saved = { id: "h1", address: "web.example", port: 22, username: "deploy" } as HostView;
+  const saved = { id: "h1", address: "WEB.example", port: 22, username: "deploy" } as HostView;
   useVaultData.setState({ hosts: [saved, { ...saved, id: "h2", username: "root" }] });
   const items = [
     left("own.conf", "h1"),

@@ -187,6 +187,11 @@ export function sameTarget(a: TypedTarget | QuickTarget, b: TypedTarget | QuickT
   return bare(a.address) === bare(b.address) && a.port === b.port && a.username === b.username;
 }
 
+/** Names a quick connection where a saved host has its id: one name for all that `sameTarget` takes as one. */
+export function quickHostId(target: QuickTarget): string {
+  return formatTarget({ ...target, address: bare(target.address) });
+}
+
 /** Without a user, the one saved host at that address and port, if there is only one. */
 export function savedHostFor(hosts: HostView[], target: TypedTarget | QuickTarget): HostView | undefined {
   const address = bare(target.address);
