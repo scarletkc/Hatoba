@@ -27,6 +27,7 @@ pub mod search;
 pub mod skills;
 #[cfg(any(test, feature = "test-util"))]
 pub mod test_support;
+pub mod tokens;
 pub mod tools;
 pub mod web;
 

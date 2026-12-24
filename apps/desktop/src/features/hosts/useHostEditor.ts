@@ -6,7 +6,8 @@ import { useApp } from "@/app/store";
 import { useT } from "@/i18n";
 import { toAppError } from "@/ipc/api";
 import type { ProxyMode, ProxyView, TelnetHostView } from "@/ipc/types";
-import { byteCount, HOST_NOTES_MAX_BYTES } from "@/lib/ai/instructions";
+import { HOST_NOTES_MAX_BYTES } from "@/lib/ai/instructions";
+import { byteCount } from "@/lib/bytes";
 import type { HostDraft } from "@/lib/hostDraft";
 import { useHostsUi } from "./ui";
 

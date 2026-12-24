@@ -65,7 +65,7 @@ Each message sent while a connected session is attached also shows the assistant
 
 ## Does it fit the model?
 
-The input area counts the message with its attachments (about 4 characters per token). When the message would bring the conversation past 80% of the model's context window, a note says "With this message the conversation uses about N% of the model’s context. Past 90%, it is compacted before sending." Past 90%, Hatoba compacts the earlier conversation before the request. A message larger than the whole window cannot be sent, because compacting cannot shrink it: the note says "This message is about N tokens, more than the model’s context window… Remove attachments or choose a model with a larger context.", and Send is disabled. The check needs the model's **Context** window to be set (`references/ai-settings.md`).
+The input area counts the message with its attachments (about 4 characters per token in English, fewer than 2 in Chinese or Japanese). When the message would bring the conversation past 80% of the model's context window, a note says "With this message the conversation uses about N% of the model’s context. Past 90%, it is compacted before sending." Past 90%, Hatoba compacts the earlier conversation before the request. A message larger than the whole window cannot be sent, because compacting cannot shrink it: the note says "This message is about N tokens, more than the model’s context window… Remove attachments or choose a model with a larger context.", and Send is disabled. The check needs the model's **Context** window to be set (`references/ai-settings.md`).
 
 Other labels: **The message is larger than the model’s context window**.
 
