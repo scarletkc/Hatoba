@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -271,16 +272,18 @@ function Popover({
     const el = ref.current;
     // A pressed button is selecting text, such as a server's error.
     if (!el || e.buttons) return;
-    setByKeys(false);
     const at = items(el).find((x) => x.closest(`.${s.item}, .${s.row}`)?.contains(e.target as Node));
     if (at !== document.activeElement) at?.focus({ preventScroll: true });
+    // Last, because moving the focus runs onFocus.
+    setByKeys(false);
   };
+  // Not only ↑ and ↓ move it: → and Enter open a list, whose first row takes the focus.
+  const onFocus = (e: ReactFocusEvent<HTMLDivElement>) => setByKeys(e.target.matches(":focus-visible"));
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const el = ref.current;
     if (!el || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
     e.preventDefault();
-    setByKeys(true);
     const list = items(el);
     const at = list.indexOf(document.activeElement as HTMLElement);
     const next = e.key === "ArrowDown" ? at + 1 : at <= 0 ? list.length - 1 : at - 1;
@@ -297,6 +300,7 @@ function Popover({
       className={cx(s.popover, byKeys && s.byKeys, overlayStyles.popIn)}
       style={pos}
       onKeyDown={onKeyDown}
+      onFocus={onFocus}
       onMouseMove={onMouseMove}
     >
       {children(onClose)}

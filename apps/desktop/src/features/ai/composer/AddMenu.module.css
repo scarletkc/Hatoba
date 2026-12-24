@@ -80,7 +80,7 @@
   outline: none;
 }
 
-/* While the arrow keys move the highlight, the row under a resting pointer has none. */
+/* While the keys move the highlight, the row under a resting pointer has none. */
 .byKeys :is(.item, .row):hover:not(:focus-visible) {
   background: transparent;
 }
