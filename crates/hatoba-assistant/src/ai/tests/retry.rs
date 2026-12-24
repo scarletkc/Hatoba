@@ -44,6 +44,7 @@ fn cut_off_conversation(f: &Fixture) -> String {
     append(&mut v, &conv, &AiEntry::user(1, "check the disk")).unwrap();
     let cut_off = AssistantEntry {
         text: "The disk is 4".into(),
+        finish: Finish::Length,
         interrupted: true,
         ..AssistantEntry::default()
     };
@@ -90,7 +91,7 @@ async fn an_overloaded_provider_is_asked_again_within_the_turn() {
 }
 
 #[tokio::test]
-async fn a_stop_or_the_lock_ends_the_wait() {
+async fn a_stop_or_the_lock_ends_the_wait_and_keeps_that_it_was_stopped() {
     for lock_vault in [false, true] {
         let f = Fixture::new(vec![overloaded(), answer("Too late.")]).await;
         let (started, sink) = f.send(None, "hi").await;
@@ -113,9 +114,10 @@ async fn a_stop_or_the_lock_ends_the_wait() {
         }
         let entries = f.entries(&conv);
         assert_eq!(entries.len(), 2);
-        assert!(
-            matches!(&entries[1].body, EntryBody::Assistant(a) if a.text.is_empty() && a.interrupted)
-        );
+        assert!(matches!(
+            &entries[1].body,
+            EntryBody::Assistant(a) if a.text.is_empty() && a.interrupted && a.finish == Finish::Stop
+        ));
         assert_eq!(f.requests().await.len(), 1);
     }
 }
@@ -154,6 +156,16 @@ async fn a_reply_that_breaks_off_is_kept_until_a_retry_asks_for_it_again() {
     assert_eq!(entries.len(), 2);
     assert!(
         matches!(&entries[1].body, EntryBody::Assistant(a) if a.text == "The disk is 4" && a.interrupted)
+    );
+    assert!(
+        matches!(
+            sink.entries().as_slice(),
+            [AiEntryView::Assistant {
+                finish: AiFinish::Length,
+                ..
+            }]
+        ),
+        "the panel tells it from a stop"
     );
     let (entry_id, _) = f.stored(&conv).remove(1);
 
@@ -541,7 +553,9 @@ async fn a_whole_call_of_a_reply_that_breaks_off_does_not_run() {
     );
     assert_eq!(sink.errors(), [(Some(529), "Overloaded".to_owned())]);
     let entries = f.entries(&conv);
-    assert!(matches!(&entries[1].body, EntryBody::Assistant(a) if a.interrupted));
+    assert!(
+        matches!(&entries[1].body, EntryBody::Assistant(a) if a.interrupted && a.finish == Finish::Length)
+    );
     assert!(matches!(
         &entries[2].body,
         EntryBody::Tool { tool_call_id, status: ToolStatus::Cancelled, .. } if tool_call_id == "toolu_1"

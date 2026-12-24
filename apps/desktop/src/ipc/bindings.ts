@@ -691,8 +691,8 @@ export type AiEffort = "low" | "medium" | "high" | "xhigh" | "max";
 /**  Without the provider's raw message (§13.7). */
 export type AiEntryView = { role: "user"; entry_id: string; created_at: number; text: string } | { role: "assistant"; entry_id: string; created_at: number; provider_id: string; model_id: string; text: string; reasoning: string | null; tool_calls: AiToolCall[]; finish: AiFinish; usage: AiUsage | null; 
 /**
- *  The user stopped it while it streamed, or its request failed; it has neither text nor
- *  calls when it was stopped before any had arrived.
+ *  The user stopped it while it streamed, or its request failed, which has the finish
+ *  `length`. A stopped one has neither text nor calls when none had arrived.
  */
 interrupted: boolean } | { role: "tool"; entry_id: string; created_at: number; tool_call_id: string; status: AiToolStatus; content: string; 
 /**  What the judge of Auto mode decided about the call, when Auto decided it. */
