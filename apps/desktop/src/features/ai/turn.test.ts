@@ -32,7 +32,7 @@ const assistant: AiEntryView = {
     { id: "c2", name: "read_terminal", arguments: "{}" },
   ],
   finish: "tool_calls",
-  usage: { input_tokens: 10, output_tokens: 5, estimated: false },
+  usage: { input_tokens: 10, output_tokens: 5, estimated: false, cache_read_tokens: 8, cache_write_tokens: 1 },
 };
 
 describe("reduceTurnEvent", () => {
@@ -44,7 +44,14 @@ describe("reduceTurnEvent", () => {
       { kind: "text", delta: "Checking " },
       { kind: "text", delta: "the disk." },
       { kind: "tool_call", id: "c1", name: "run_command", arguments: '{"command":"df -h"}' },
-      { kind: "usage", input_tokens: 10, output_tokens: 5, estimated: false },
+      {
+        kind: "usage",
+        input_tokens: 10,
+        output_tokens: 5,
+        estimated: false,
+        cache_read_tokens: 8,
+        cache_write_tokens: 1,
+      },
     ]);
     expect(s.turn?.phase).toBe("streaming");
     expect(s.turn?.live).toEqual({
@@ -53,7 +60,7 @@ describe("reduceTurnEvent", () => {
       bytes: 44,
       thinking: false,
       toolCalls: [{ id: "c1", name: "run_command", arguments: '{"command":"df -h"}' }],
-      usage: { input_tokens: 10, output_tokens: 5, estimated: false },
+      usage: { input_tokens: 10, output_tokens: 5, estimated: false, cache_read_tokens: 8, cache_write_tokens: 1 },
     });
 
     const stored = run(

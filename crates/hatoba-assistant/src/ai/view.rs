@@ -66,6 +66,8 @@ pub fn entry_view(entry_id: &str, entry: &AiEntry) -> AiEntryView {
                 input_tokens: u.input_tokens,
                 output_tokens: u.output_tokens,
                 estimated: u.estimated,
+                cache_read_tokens: u.cache_read_tokens,
+                cache_write_tokens: u.cache_write_tokens,
             }),
         },
         EntryBody::Tool {
@@ -103,6 +105,8 @@ pub(super) fn stream_event(event: StreamEvent) -> Option<AiTurnEvent> {
             input_tokens: usage.input_tokens,
             output_tokens: usage.output_tokens,
             estimated: usage.estimated,
+            cache_read_tokens: usage.cache_read_tokens,
+            cache_write_tokens: usage.cache_write_tokens,
         },
         StreamEvent::EffortIgnored => AiTurnEvent::EffortIgnored,
         StreamEvent::RawIgnored => return None,

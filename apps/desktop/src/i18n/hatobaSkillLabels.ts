@@ -1323,6 +1323,8 @@ export const AREAS: Area[] = [
         ],
         "Context and compaction": [
           "ai.meter",
+          "ai.meter.cache",
+          "ai.meter.cache.none",
           "ai.compact.menu",
           "ai.outsideContext",
           "aiSettings.models.col.context",

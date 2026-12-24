@@ -153,7 +153,13 @@ function makeEntries(rounds: number): AiEntryView[] {
         },
       ],
       finish: "tool_calls",
-      usage: { input_tokens: 1000 + i * 200, output_tokens: 100, estimated: false },
+      usage: {
+        input_tokens: 1000 + i * 200,
+        output_tokens: 100,
+        estimated: false,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
+      },
     });
     list.push({
       role: "tool",
@@ -174,7 +180,13 @@ function makeEntries(rounds: number): AiEntryView[] {
       reasoning: null,
       tool_calls: [],
       finish: "stop",
-      usage: { input_tokens: 1200 + i * 200, output_tokens: 150, estimated: false },
+      usage: {
+        input_tokens: 1200 + i * 200,
+        output_tokens: 150,
+        estimated: false,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
+      },
     });
   }
   return list;
