@@ -1,5 +1,6 @@
 //! Sending a failed request again, for turns, Compact requests and side questions alike. The
-//! suggested next message and Auto's judge don't use it: nobody waits minutes for those.
+//! suggested next message, a generated title and Auto's judge don't use it: nobody waits minutes
+//! for those.
 
 use std::borrow::Borrow;
 use std::time::Duration;

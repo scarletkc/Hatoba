@@ -41,7 +41,7 @@ import {
 } from "../turn";
 import { extraId } from "./attach";
 import { aiErrorMessage, turnContext, unlocked } from "./context";
-import { generateTitle, loadHistory } from "./conversations";
+import { generateTitle, loadHistory, retryFailedTitle } from "./conversations";
 import { fileChangeDiff } from "./fileChanges";
 import { giveBackQueued, joinFits, putBack, putBackDraft, putBackNewDraft, queueMessage, takeInput } from "./queued";
 import { revertChange, reverting, revertSession } from "./reverts";
@@ -71,6 +71,7 @@ async function afterTurn(slotId: string, reason: AiTurnEndReason, stoppedByUser:
   if (useAi.getState().history) void loadHistory();
   const convId = getSlot(slotId).conversationId;
   if (reason === "stopped") await reloadSlot(slotId);
+  else if (convId && reason !== "error") retryFailedTitle(convId, context);
   // The conversation may have moved meanwhile (Connect to host); its queued message moved with it.
   const target = (convId && slotOf(convId)) || slotId;
   const continues = sendsQueued(reason, stoppedByUser) && !!getSlot(target).queued;

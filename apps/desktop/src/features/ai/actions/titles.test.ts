@@ -6,10 +6,12 @@ import type {
   AiSendInput,
   AiSendStarted,
   AiTurnContext,
+  AiTurnEndReason,
+  AiTurnEvent,
 } from "@/ipc/types";
 
 const ipc = vi.hoisted(() => ({
-  send: vi.fn<(input: AiSendInput) => Promise<AiSendStarted>>(),
+  send: vi.fn<(input: AiSendInput, onEvent: (event: AiTurnEvent) => void) => Promise<AiSendStarted>>(),
   title: vi.fn<(conversationId: string, context: AiTurnContext) => Promise<AiConversationView | null>>(),
 }));
 vi.mock("@/ipc/api", async (importActual) => ({
@@ -19,6 +21,8 @@ vi.mock("@/ipc/api", async (importActual) => ({
     ai_retry: () => Promise.resolve(),
     ai_conversation_generate_title: ipc.title,
     ai_stop: () => Promise.resolve(),
+    ai_conversation_get: () => Promise.reject(new Error("not read here")),
+    notification_show: () => Promise.resolve(),
   },
 }));
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
@@ -118,6 +122,43 @@ describe("generated titles", () => {
     expect(ipc.title).toHaveBeenCalledExactlyOnceWith("c1", expect.objectContaining({ screen: null }));
     expect(getSlot(HOME_SLOT).conversation?.title).toBe("Site outage");
   });
+
+  const exchange = async (text: string, reason: AiTurnEndReason) => {
+    expect(await sendMessage(HOME_SLOT, text)).toBe(true);
+    await flush();
+    ipc.send.mock.lastCall![1]({ kind: "turn_ended", reason });
+    await flush();
+  };
+
+  it("that failed are asked for once more when the message, which goes again by itself, has its answer", async () => {
+    ipc.title.mockRejectedValueOnce({ kind: "ai", message: "overloaded" });
+    await exchange(view.title, "completed");
+    expect(ipc.title).toHaveBeenCalledTimes(2);
+    expect(ipc.title).toHaveBeenLastCalledWith("c1", expect.objectContaining({ screen: null }));
+    expect(getSlot(HOME_SLOT).conversation?.title).toBe("Site outage");
+
+    await exchange("and now?", "completed");
+    expect(ipc.title).toHaveBeenCalledTimes(2);
+  });
+
+  it("that failed again are left alone", async () => {
+    ipc.title.mockRejectedValue({ kind: "ai", message: "no such model" });
+    await exchange(view.title, "completed");
+    await exchange("and now?", "completed");
+    expect(ipc.title).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["error", "stopped"] as const)(
+    "that failed wait for an answer when the turn ends with %s",
+    async (reason) => {
+      ipc.title.mockRejectedValueOnce({ kind: "ai", message: "overloaded" });
+      await exchange(view.title, reason);
+      expect(ipc.title).toHaveBeenCalledOnce();
+
+      await exchange("and now?", "completed");
+      expect(ipc.title).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it("are not asked for with the setting off", async () => {
     useApp.setState({ prefs: { ...DEFAULT_PREFS, ai_generate_titles: false } });
