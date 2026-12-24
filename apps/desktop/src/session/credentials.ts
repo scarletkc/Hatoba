@@ -79,7 +79,7 @@ export async function withHostCredentials<T>(
         continue;
       }
       // Cancel in a question of the server's, such as a two-factor code, ends the attempt this way.
-      return { ok: false, cancelled: err.code === "ssh" && err.ssh_kind === "cancelled", error: err };
+      return { ok: false, cancelled: err.code === "cancelled", error: err };
     }
   }
 }
