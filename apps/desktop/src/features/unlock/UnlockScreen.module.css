@@ -111,6 +111,7 @@
 .reveal {
   width: auto;
   height: auto;
+  padding: 0;
   color: var(--fg2);
   font-size: var(--icon-14);
 }

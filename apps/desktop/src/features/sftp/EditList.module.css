@@ -43,11 +43,6 @@
 }
 
 .name {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.name {
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;

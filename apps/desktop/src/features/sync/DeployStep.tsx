@@ -445,7 +445,7 @@ function ReviewPhase({
           </Field>
         )}
 
-        <div className={s.wrangler}>
+        <div className={s.commands}>
           <DisclosureButton
             open={form.namesOpen}
             caretFirst
