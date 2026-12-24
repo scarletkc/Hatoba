@@ -103,6 +103,12 @@ beforeEach(() => {
   });
 });
 
+const acts: [string, () => Promise<unknown>][] = [
+  ["a message", () => sendMessage(HOME_SLOT, "Why?")],
+  ["an edited message", () => editAndResend(HOME_SLOT, message.entry_id, "Why now?")],
+  ["a retry", () => retryTurn(HOME_SLOT)],
+];
+
 describe("a conversation's permission mode", () => {
   it.each<[string, () => void]>([
     ["never touched", () => {}],
@@ -133,11 +139,17 @@ describe("a conversation's permission mode", () => {
     expect(mode()).toBe("bypass");
   });
 
-  it.each<[string, () => Promise<unknown>]>([
-    ["a message", () => sendMessage(HOME_SLOT, "Why?")],
-    ["an edited message", () => editAndResend(HOME_SLOT, message.entry_id, "Why now?")],
-    ["a retry", () => retryTurn(HOME_SLOT)],
-  ])("follows the default in one from an earlier run until %s goes out", async (_name, act) => {
+  it.each(acts)("still follows the default in one from an earlier run when %s was not sent", async (_name, act) => {
+    await openConversation(HOME_SLOT, "new");
+    ipc.fail = true;
+    await act();
+    setDefault("bypass");
+    expect(mode()).toBe("bypass");
+    await reopen("new");
+    expect(mode()).toBe("bypass");
+  });
+
+  it.each(acts)("follows the default in one from an earlier run until %s goes out", async (_name, act) => {
     await openConversation(HOME_SLOT, "new");
     setDefault("bypass");
     expect(mode()).toBe("bypass");

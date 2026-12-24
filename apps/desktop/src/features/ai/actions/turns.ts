@@ -200,10 +200,10 @@ export async function retryTurn(slotId: string) {
   // mode its messages named, or in manual approval when they named none.
   const runner = new TurnRunner(slotId, id, context, afterTurn, notedPermission(slot.entries) ?? "manual");
   runners.set(slotId, runner);
-  keepSlotMode(slotId, context.permission_mode);
   patchSlot(slotId, { turn: newTurn(), outcome: null, effortIgnored: false });
   try {
     await api.ai_retry(id, context, runner.onEvent);
+    if (!runner.gone) keepSlotMode(runner.slotId, context.permission_mode);
   } catch (e) {
     runner.dispose();
     settleFailedStart(id);
@@ -268,7 +268,6 @@ export async function editAndResend(slotId: string, entryId: string, text: strin
 
   const runner = new TurnRunner(slotId, id, context, afterTurn);
   runners.set(slotId, runner);
-  keepSlotMode(slotId, context.permission_mode);
   // Rust keeps the notes of the message it replaces, so its dividers stay while it is sent; the screen and the
   // permission mode it works out again (§13.5).
   const original = now.entries.find((e) => e.entry_id === entryId);
@@ -296,6 +295,7 @@ export async function editAndResend(slotId: string, entryId: string, text: strin
       conversation: withContext(s, started.conversation),
       entries: placeUserEntry(s.entries, started.user_entry),
     }));
+    keepSlotMode(runner.slotId, context.permission_mode);
     return true;
   } catch (e) {
     runner.dispose();
