@@ -1,17 +1,4 @@
 /* Lock and Settings, at the sidebar's foot. */
 .barButton {
-  width: 28px;
   height: 28px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--fg2);
-}
-
-.barButton:hover {
-  background: var(--fill);
 }

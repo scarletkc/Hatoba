@@ -9,6 +9,7 @@ import {
   Icon,
   IconButton,
   PopupSelect,
+  RowButton,
   Switch,
   TextArea,
   TextField,
@@ -227,9 +228,8 @@ export function MemorySection({ enabled, settled }: { enabled: MemorySwitch | nu
           <div className={cx(layoutStyles.group, a.clip)}>
             {group.map((memory) => (
               <div key={memory.id} className={cx(s.row, off && s.off)}>
-                <button
-                  type="button"
-                  className={s.main}
+                <RowButton
+                  top
                   title={t("aiSettings.memory.edit", { name: memory.name })}
                   onClick={() => setEditing({ memory })}
                 >
@@ -243,7 +243,7 @@ export function MemorySection({ enabled, settled }: { enabled: MemorySwitch | nu
                     </span>
                     <span className={s.description}>{memory.description || memory.content}</span>
                   </span>
-                </button>
+                </RowButton>
                 <div className={s.actions}>
                   <IconButton
                     icon="trash"

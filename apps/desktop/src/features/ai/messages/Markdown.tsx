@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { DisclosureCaret, Icon, Tooltip, controlStyles, toast } from "@hatoba/ui";
+import { Button, DisclosureButton, Icon, Tooltip, controlStyles, toast } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
@@ -185,9 +185,13 @@ const CodeBlock = memo(function CodeBlock({
         )}
       </pre>
       <Tooltip label={t(copied ? "btn.copied" : "btn.copy")}>
-        <button type="button" className={s.copy} aria-label={t("btn.copy")} onClick={() => void copy()}>
-          <Icon name={copied ? "check" : "copy"} size={14} />
-        </button>
+        <Button
+          size="xs"
+          icon={copied ? "check" : "copy"}
+          className={s.copy}
+          aria-label={t("btn.copy")}
+          onClick={() => void copy()}
+        />
       </Tooltip>
     </div>
   );
@@ -197,10 +201,9 @@ function Details({ summary, initial, children }: { summary: string; initial: boo
   const [open, setOpen] = useState(initial);
   return (
     <div className={s.details}>
-      <button type="button" className={s.summary} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      <DisclosureButton open={open} className={s.summary} onClick={() => setOpen((v) => !v)}>
         {summary}
-        <DisclosureCaret open={open} size={12} />
-      </button>
+      </DisclosureButton>
       {open && <div className={cx(s.detailsBody, controlStyles.reveal)}>{children}</div>}
     </div>
   );

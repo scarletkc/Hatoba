@@ -140,20 +140,23 @@
 }
 
 .pickerRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
   width: 100%;
   min-height: 26px;
   padding: 2px 8px;
-  border: 0;
   border-radius: var(--radius-xs);
-  background: transparent;
-  text-align: left;
 }
 
 .pickerRow:hover {
   background: var(--fill);
+}
+
+/* The checkbox's label, which holds the model's name, id and limit. */
+.pickerRow > :last-child {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
 }
 
 .pickerName {
@@ -185,12 +188,6 @@
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   color: var(--fg2);
-}
-
-/* The checkbox of the shared control, ticked. */
-.boxOn {
-  background: var(--accent);
-  box-shadow: none;
 }
 
 .pickerRowOn .pickerName {

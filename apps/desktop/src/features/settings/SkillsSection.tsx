@@ -6,6 +6,7 @@ import {
   Icon,
   IconButton,
   Menu,
+  RowButton,
   Switch,
   confirm,
   layoutStyles,
@@ -243,7 +244,7 @@ function BuiltinRow({
   const view = t("aiSettings.skills.builtin.view", { name: skill.name });
   return (
     <div className={cx(s.row, !enabled && s.off)}>
-      <button type="button" className={s.main} title={view} onClick={onView}>
+      <RowButton top title={view} onClick={onView}>
         <span className={s.icon} aria-hidden>
           <Icon name="book-open-text" />
         </span>
@@ -255,7 +256,7 @@ function BuiltinRow({
           <span className={s.description}>{skill.description}</span>
           <span className={s.meta}>{t("aiSettings.skills.fileCount", { n: skill.files.length + 1 })}</span>
         </span>
-      </button>
+      </RowButton>
       <div className={s.actions}>
         <Switch
           checked={enabled}
@@ -285,12 +286,7 @@ function SkillRow({
   const t = useT();
   return (
     <div className={cx(s.row, !skill.enabled && s.off)}>
-      <button
-        type="button"
-        className={s.main}
-        title={t("aiSettings.skills.edit", { name: skill.name })}
-        onClick={onEdit}
-      >
+      <RowButton top title={t("aiSettings.skills.edit", { name: skill.name })} onClick={onEdit}>
         <span className={s.icon} aria-hidden>
           <Icon name="book-open-text" />
         </span>
@@ -307,7 +303,7 @@ function SkillRow({
             <span className={s.reservedNote}>{t("aiSettings.skills.reservedNote")}</span>
           )}
         </span>
-      </button>
+      </RowButton>
       <div className={s.actions}>
         <Switch
           checked={skill.enabled}

@@ -5,16 +5,8 @@
 
 .button {
   position: relative;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 26px;
   height: 24px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--fg2);
 }
 
 /* The + button, while a server the conversation uses has failed. */
@@ -29,9 +21,8 @@
   box-shadow: 0 0 0 1.5px var(--field);
 }
 
-.button:hover,
-.buttonOpen {
-  background: var(--fill);
+.button:hover:not(:disabled),
+.button[aria-expanded="true"] {
   color: var(--fg);
 }
 

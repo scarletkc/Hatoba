@@ -54,8 +54,15 @@ export function pickPageFiles(options: { multiple?: boolean; accept?: string } =
     input.type = "file";
     input.multiple = !!options.multiple;
     input.accept = options.accept ?? "";
-    input.onchange = () => resolve(Array.from(input.files ?? []));
-    input.oncancel = () => resolve([]);
+    // In the page while its picker is open: WebKit may collect an input that is in no document, and its files with it.
+    input.hidden = true;
+    const done = (files: File[]) => {
+      input.remove();
+      resolve(files);
+    };
+    input.onchange = () => done(Array.from(input.files ?? []));
+    input.oncancel = () => done([]);
+    document.body.append(input);
     input.click();
   });
 }

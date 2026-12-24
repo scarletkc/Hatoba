@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
   Button,
+  Checkbox,
   ErrorText,
   FormRow,
   FormSheet,
@@ -17,7 +18,6 @@ import {
   StatusLine,
   TextField,
   WarningText,
-  controlStyles,
   isImeEvent,
   toast,
   useMenu,
@@ -737,19 +737,16 @@ function ModelPicker({
         {shown.map((m) => {
           const on = picked.has(m.id);
           return (
-            <button
+            <Checkbox
               key={m.id}
-              type="button"
-              role="checkbox"
-              aria-checked={on}
+              checked={on}
               className={cx(s.pickerRow, on && s.pickerRowOn)}
-              onClick={() => onToggle(m)}
+              onChange={() => onToggle(m)}
             >
-              <span className={cx(controlStyles.checkboxBox, on && s.boxOn)}>{on && <Icon name="check" />}</span>
               <span className={s.pickerName}>{m.name || m.id}</span>
               {m.name && m.name !== m.id && <span className={s.pickerId}>{m.id}</span>}
               <span className={s.pickerLimit}>{formatTokenCount(m.context_window)}</span>
-            </button>
+            </Checkbox>
           );
         })}
         {matches.length > shown.length && (

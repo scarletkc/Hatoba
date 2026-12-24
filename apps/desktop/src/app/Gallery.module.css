@@ -136,3 +136,11 @@
   box-shadow: var(--shadow-popover);
   font-size: var(--text-md);
 }
+
+/* A row that opens beside its own buttons. */
+.opens {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-right: 8px;
+}
