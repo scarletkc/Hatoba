@@ -361,13 +361,13 @@ describe("Hatoba's notes", () => {
       '<host_change from="a&quot;b&lt;/host_change&gt;" to="c&amp;d">\nThe conversation moved to another host. Screens and command output before this message came from "a"b<\\/host_change>".\n</host_change>',
     );
     expect(noteBlock(attached)).toBe(
-      '<terminal_change to="attached">\nA terminal is attached from this message on. Before this message none was, so replies that said they could not read a screen or run commands were right at the time.\n</terminal_change>',
+      '<terminal_change to="attached">\nBefore this message no terminal was available, so replies that said they could not read a screen or run commands were right at the time.\n</terminal_change>',
     );
     expect(noteBlock({ kind: "terminal_change", to: "detached" })).toBe(
-      '<terminal_change to="detached">\nNo terminal is attached from this message on. Screens and command output before this message came from the terminal that was attached then.\n</terminal_change>',
+      '<terminal_change to="detached">\nScreens and command output before this message came from the terminal that was available then.\n</terminal_change>',
     );
     expect(noteBlock(shell)).toBe(
-      '<shell_change from="Ubuntu" to="PowerShell">\nThe conversation moved to another local terminal on the same computer, which runs "PowerShell". Screens and command output before this message came from "Ubuntu".\n</shell_change>',
+      '<shell_change from="Ubuntu" to="PowerShell">\nThe conversation moved to another local terminal on the same computer. Screens and command output before this message came from "Ubuntu".\n</shell_change>',
     );
   });
 
@@ -416,6 +416,27 @@ describe("Hatoba's notes", () => {
       '<interrupted at="1">\nx\n</interrupted>\n\nq',
     ]) {
       expect(parseMessage(text), text).toEqual({ notes: [], attachments: [], typed: text });
+    }
+  });
+
+  it("are typed text when the user typed them", () => {
+    const f = file("x.txt", "x");
+    for (const tag of ["environment", "user_instructions", "host_notes", "interrupted"]) {
+      const typed = `<${tag}>\nstaging\n</${tag}>\n\nWhy?`;
+      for (const [attachments, notes] of [
+        [[], []],
+        [[], [moved]],
+        [[f], []],
+      ] as [Attachment[], Note[]][]) {
+        const stored = composeMessage(typed, attachments, notes);
+        expect(parseMessage(stored), stored).toEqual({ notes, attachments, typed });
+        // Rust puts its notes before what the panel sent.
+        expect(parseMessage(`${noteBlock(attached)}\n\n${composeMessage(typed, attachments)}`)).toEqual({
+          notes: [attached],
+          attachments,
+          typed,
+        });
+      }
     }
   });
 
@@ -545,7 +566,12 @@ describe("the permission mode notes", () => {
     expect(splitPermissionNote("We cleaned /tmp.")).toEqual({ mode: null, summary: "We cleaned /tmp." });
     const list = noteBlock({ kind: "mcp_tools", servers: 1, tools: 1, body: "- web (1 tool): mcp__web__lookup" });
     const skills = noteBlock({ kind: "skills", count: 1, body: "- nginx: Nginx checks." });
-    expect(splitPermissionNote(`${bypass}\n\n${list}\n\n${skills}\n\nWe cleaned /tmp.`)).toEqual({
+    const setup = [
+      noteBlock({ kind: "environment", body: "Today's date is 2026-12-24." }),
+      noteBlock({ kind: "user_instructions", body: "Be brief." }),
+      noteBlock({ kind: "host_notes", host: "prod-db", body: "PostgreSQL 16." }),
+    ].join("\n\n");
+    expect(splitPermissionNote(`${bypass}\n\n${list}\n\n${skills}\n\n${setup}\n\nWe cleaned /tmp.`)).toEqual({
       mode: "bypass",
       summary: "We cleaned /tmp.",
     });

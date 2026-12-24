@@ -153,8 +153,9 @@ fn notes(out: &mut String, found: &Found<'_>, tool: &str) {
     let problems = problems(found.stderr);
     if problems.denied > 0 {
         out.push_str(&format!(
-            "[{} could not be read: permission denied. {tool} never uses sudo; to search them, \
-             use send_input to run the search with sudo in the terminal's shell.]\n",
+            "[{} could not be read: permission denied. {tool} uses no sudo or elevation; to search \
+             them, use send_input to run the search in the terminal's shell, with sudo where the \
+             host has it.]\n",
             count(problems.denied, "file or directory", "files or directories")
         ));
     }

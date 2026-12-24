@@ -20,7 +20,7 @@ import {
   useOverlaysLocked,
   windowSurface,
 } from "@hatoba/ui";
-import { useTabs } from "@/app/tabs";
+import { isDeviceTab, useTabs } from "@/app/tabs";
 import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { AiHostListing, AiSkillCommand } from "@/ipc/types";
@@ -119,11 +119,11 @@ export function useCommandMenu({
   // A device on Telnet or a serial port has no files to list.
   const device = useTabs((st) => {
     const tab = st.tabs.find((x) => x.id === slotId);
-    return !!tab && (!!tab.telnet || !!tab.serial);
+    return !!tab && isDeviceTab(tab);
   });
   const session = useTabs((st) => {
     const tab = st.tabs.find((x) => x.id === slotId);
-    return tab?.status === "connected" && !tab.telnet && !tab.serial ? (tab.sessionId ?? null) : null;
+    return tab?.status === "connected" && !isDeviceTab(tab) ? (tab.sessionId ?? null) : null;
   });
   const skills = useSkills((st) => st.skills);
   const servers = useMcp((st) => st.servers);

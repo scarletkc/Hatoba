@@ -252,14 +252,14 @@ pub struct AiTurnContext {
     /// conversation recorded, while there is neither a host nor a target. The next message moves
     /// the conversation to that computer.
     pub local: Option<AiLocalTab>,
-    /// A connected terminal tab is attached; `false` offers no terminal tools.
+    /// A terminal tab is attached, connected or not.
     pub tab: bool,
-    /// Set on a Telnet or serial tab: the terminal tools are only `read_terminal` and
-    /// `send_input`.
+    /// Set on a Telnet or serial tab, where of the terminal tools only `read_terminal` and
+    /// `send_input` work.
     #[serde(default)]
     pub device: Option<AiDeviceLink>,
-    /// The tab's SSH session while it is connected, whose server's identification string the
-    /// system prompt states.
+    /// The tab's session while it is connected. The `environment` note says when an attached tab
+    /// has none, and names an SSH session's server by its identification string.
     pub session_id: Option<String>,
     /// MCP servers switched off for this conversation.
     pub disabled_mcp_servers: Vec<String>,
@@ -270,6 +270,14 @@ pub struct AiTurnContext {
     /// connected and **Send Terminal Screen** is on for the conversation. Only a stored message
     /// (and an idle side question) shows it, in a `terminal_state` note.
     pub screen: Option<AiScreen>,
+}
+
+impl AiTurnContext {
+    /// Whether the terminal tools have a terminal to work in.
+    #[must_use]
+    pub fn connected(&self) -> bool {
+        self.tab && self.session_id.is_some()
+    }
 }
 
 /// How the tab reaches a device that has no shell for the tools to run in.
@@ -295,7 +303,7 @@ pub struct AiLocalTab {
     /// tab conversation recorded.
     pub device: String,
     /// The tab's shell, for a local tab: its name as the shell picker shows it in English, and
-    /// its kind, which decides how the tools run and what the system prompt says of them.
+    /// its kind, which decides how the tools run and what the model is told of them.
     pub shell: Option<String>,
     pub kind: Option<LocalShellKind>,
 }

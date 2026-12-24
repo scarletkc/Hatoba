@@ -1,0 +1,8 @@
+---
+source: crates/hatoba-ai/tests/tools_snapshots.rs
+expression: "user_instructions_block(\"Answer in English.\\nI use zsh; write <placeholders> for values.\")"
+---
+<user_instructions>
+Answer in English.
+I use zsh; write <placeholders> for values.
+</user_instructions>

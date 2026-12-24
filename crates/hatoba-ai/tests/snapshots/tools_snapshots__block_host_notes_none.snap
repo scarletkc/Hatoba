@@ -1,0 +1,7 @@
+---
+source: crates/hatoba-ai/tests/tools_snapshots.rs
+expression: "host_notes_block(Some(\"prod-db\"), \"\")"
+---
+<host_notes>
+There are no host notes from this message on. Earlier ones no longer apply.
+</host_notes>

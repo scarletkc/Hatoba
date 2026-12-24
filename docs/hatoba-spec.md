@@ -499,14 +499,14 @@ A local terminal session runs a shell of this computer next to the SSH sessions,
 - Telnet hosts are items of their own (§5.1), and the editor says that Telnet is not encrypted.
 - On port 23 the client opens the option negotiation, as PuTTY does; on another port it waits for the server, as the `telnet` command does, so a service such as SMTP gets no Telnet commands. An option is answered only when its state changes, so negotiation never loops (RFC 854).
 - The saved user name and password are typed only at a matching prompt that ends the output, each once. Typing stops once the password is typed, after the user's own Enter, two minutes after connecting, or on lock, so a later `su`, `enable`, or `sudo` never gets the password. A prompt that comes back after a wrong password is left to the user.
-- The AI assistant has only `read_terminal` and `send_input` in a Telnet session, as Telnet has no exec channel or file access.
+- Of the AI assistant's tools for the session, only `read_terminal` and `send_input` work in a Telnet session, as Telnet has no exec channel or file access.
 
 ### 7.7 Serial
 
 - Serial hosts are items of their own (§5.1). Their line settings sync, and the port stays on the device, because the same adapter is `COM3` on one computer and `/dev/ttyUSB0` on another. A device without a port for a host asks for one at the first connection, and keeps it.
 - A port is opened for Hatoba alone, so neither a second session nor another program opened later takes part of the output. On Linux and macOS, a program that already has the port open is noticed only when it locked the port. Opening turns DTR and RTS on, as terminal programs do, since many devices send nothing until they see DTR.
 - A break lasts 400 ms, as PuTTY's does: longer than one character at any usual rate, which a device would otherwise read it as.
-- The AI assistant has only `read_terminal` and `send_input`, as in a Telnet session.
+- Of the AI assistant's tools for the session, only `read_terminal` and `send_input` work, as in a Telnet session.
 
 ---
 

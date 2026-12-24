@@ -7,15 +7,11 @@ pub const SHELL_CHANGE_TAG: &str = "shell_change";
 pub const MODEL_CHANGE_TAG: &str = "model_change";
 pub const FILE_REVERT_TAG: &str = "file_revert";
 pub const PERMISSION_MODE_TAG: &str = "permission_mode";
-macro_rules! memory_tag {
-    () => {
-        "memory"
-    };
-}
-
-pub const MEMORY_TAG: &str = memory_tag!();
+pub const MEMORY_TAG: &str = "memory";
 pub const TERMINAL_STATE_TAG: &str = "terminal_state";
 pub const SKILLS_TAG: &str = "skills";
+pub const USER_INSTRUCTIONS_TAG: &str = "user_instructions";
+pub const HOST_NOTES_TAG: &str = "host_notes";
 
 /// The modes order from the strictest: manual approval, Auto, bypass.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -58,7 +54,7 @@ pub fn escape_closing_tag(text: &str, tag: &str) -> String {
 }
 
 /// `<` stays as typed, since users write placeholders such as `<host>`.
-pub(super) fn section_body(text: &str, tag: &str) -> Option<String> {
+fn section_body(text: &str, tag: &str) -> Option<String> {
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
     let cleaned: String = text
         .chars()
@@ -116,20 +112,21 @@ pub fn host_change_block(from: &str, to: &str) -> String {
     )
 }
 
+/// The `environment` note says whether there is a terminal now, so this one tells only what came
+/// before, and so does [`shell_change_block`] of the shell.
 #[must_use]
 pub fn terminal_change_block(attached: bool) -> String {
     let (to, body) = if attached {
         (
             "attached",
-            "A terminal is attached from this message on. Before this message none was, so \
-             replies that said they could not read a screen or run commands were right at the \
-             time.",
+            "Before this message no terminal was available, so replies that said they could not \
+             read a screen or run commands were right at the time.",
         )
     } else {
         (
             "detached",
-            "No terminal is attached from this message on. Screens and command output before \
-             this message came from the terminal that was attached then.",
+            "Screens and command output before this message came from the terminal that was \
+             available then.",
         )
     };
     format!("<{TERMINAL_CHANGE_TAG} to=\"{to}\">\n{body}\n</{TERMINAL_CHANGE_TAG}>\n\n")
@@ -139,9 +136,8 @@ pub fn terminal_change_block(attached: bool) -> String {
 pub fn shell_change_block(from: &str, to: &str) -> String {
     let body = escape_closing_tag(
         &format!(
-            "The conversation moved to another local terminal on the same computer, which runs \
-             \"{}\". Screens and command output before this message came from \"{}\".",
-            one_line(to),
+            "The conversation moved to another local terminal on the same computer. Screens and \
+             command output before this message came from \"{}\".",
             one_line(from)
         ),
         SHELL_CHANGE_TAG,
@@ -273,40 +269,6 @@ pub fn split_permission_note(text: &str) -> (Option<PermissionMode>, &str) {
     (None, text)
 }
 
-/// Its body escapes its closing tag, so the first closing tag that a blank line follows ends it. A
-/// note stored before [`MEMORY_NOTE_HOST`] names the conversation's host in `host`.
-#[must_use]
-pub fn split_memory_note(text: &str) -> (&str, &str) {
-    const OPEN: &str = concat!("<", memory_tag!(), " entries=\"");
-    const CLOSE: &str = concat!("\n</", memory_tag!(), ">\n\n");
-    let opened = text
-        .strip_prefix(OPEN)
-        .and_then(|rest| {
-            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-            let rest = rest[digits..].strip_prefix('"')?;
-            let host = rest
-                .strip_prefix(' ')
-                .and_then(|r| {
-                    r.strip_prefix(MEMORY_NOTE_HOST)
-                        .or_else(|| r.strip_prefix("host"))
-                })
-                .and_then(|r| r.strip_prefix("=\""));
-            let rest = match host {
-                Some(host) => host.split_once('"')?.1,
-                None => rest,
-            };
-            (digits > 0 && rest.starts_with(">\n")).then_some(())
-        })
-        .is_some();
-    if !opened {
-        return ("", text);
-    }
-    match text.find(CLOSE) {
-        Some(at) => text.split_at(at + CLOSE.len()),
-        None => ("", text),
-    }
-}
-
 /// `skills` are names with their descriptions, in the order they are listed. The system prompt says
 /// when to read one, so a skill turned on or off adds a note to the messages rather than change the
 /// prompt and lose its cache.
@@ -334,32 +296,33 @@ pub fn skills_block<'a>(skills: impl IntoIterator<Item = (&'a str, &'a str)>) ->
     )
 }
 
-/// The note `tag` that `text` starts with, whose attributes are the counts `counts`, and what
-/// follows it. Its body escapes its closing tag, so the first one that a blank line follows ends
-/// it.
+/// The user's custom instructions, on their own rather than in the `environment` note, so that a
+/// new day does not repeat them. An empty text says that earlier ones no longer apply.
 #[must_use]
-pub(crate) fn split_counted_note<'a>(
-    text: &'a str,
-    tag: &str,
-    counts: &[&str],
-) -> (&'a str, &'a str) {
-    let opened = text
-        .strip_prefix('<')
-        .and_then(|rest| rest.strip_prefix(tag))
-        .and_then(|rest| {
-            counts.iter().try_fold(rest, |rest, name| {
-                let rest = rest.strip_prefix(' ')?.strip_prefix(name)?;
-                let (count, rest) = rest.strip_prefix("=\"")?.split_once('"')?;
-                let digits = !count.is_empty() && count.bytes().all(|b| b.is_ascii_digit());
-                digits.then_some(rest)
-            })
-        })
-        .is_some_and(|rest| rest.starts_with(">\n"));
-    let close = format!("\n</{tag}>\n\n");
-    match text.find(&close).filter(|_| opened) {
-        Some(at) => text.split_at(at + close.len()),
-        None => ("", text),
-    }
+pub fn user_instructions_block(text: &str) -> String {
+    let body = section_body(text, USER_INSTRUCTIONS_TAG).unwrap_or_else(|| {
+        "The user has no instructions from this message on. Earlier ones no longer apply.".into()
+    });
+    format!("<{USER_INSTRUCTIONS_TAG}>\n{body}\n</{USER_INSTRUCTIONS_TAG}>\n\n")
+}
+
+/// The notes the user saved on `host`. One note, whatever the host, says that there are none, so a
+/// move between hosts without notes says it once. Notes belong to a named host; without a name
+/// there is nothing to attach them to.
+#[must_use]
+pub fn host_notes_block(host: Option<&str>, text: &str) -> String {
+    let named = host
+        .map(note_attribute)
+        .filter(|name| !name.is_empty())
+        .zip(section_body(text, HOST_NOTES_TAG));
+    let (host, body) = match named {
+        Some((host, body)) => (format!(" host=\"{host}\""), body),
+        None => (
+            String::new(),
+            "There are no host notes from this message on. Earlier ones no longer apply.".into(),
+        ),
+    };
+    format!("<{HOST_NOTES_TAG}{host}>\n{body}\n</{HOST_NOTES_TAG}>\n\n")
 }
 
 pub const MAX_SCREEN_CHARS: usize = 4_000;
@@ -594,15 +557,15 @@ mod tests {
         );
         assert_eq!(
             terminal_change_block(true),
-            "<terminal_change to=\"attached\">\nA terminal is attached from this message on. \
-             Before this message none was, so replies that said they could not read a screen or \
-             run commands were right at the time.\n</terminal_change>\n\n"
+            "<terminal_change to=\"attached\">\nBefore this message no terminal was available, so \
+             replies that said they could not read a screen or run commands were right at the \
+             time.\n</terminal_change>\n\n"
         );
         assert_eq!(
             shell_change_block("Ubuntu", "PowerShell"),
             "<shell_change from=\"Ubuntu\" to=\"PowerShell\">\nThe conversation moved to another \
-             local terminal on the same computer, which runs \"PowerShell\". Screens and command \
-             output before this message came from \"Ubuntu\".\n</shell_change>\n\n"
+             local terminal on the same computer. Screens and command output before this message \
+             came from \"Ubuntu\".\n</shell_change>\n\n"
         );
         assert_eq!(
             file_revert_block("/etc/nginx/nginx.conf", "toolu_01", "edit_file", false),
@@ -620,9 +583,8 @@ mod tests {
         assert_eq!(created.matches("</file_revert>").count(), 1);
         assert_eq!(
             terminal_change_block(false),
-            "<terminal_change to=\"detached\">\nNo terminal is attached from this message on. \
-             Screens and command output before this message came from the terminal that was \
-             attached then.\n</terminal_change>\n\n"
+            "<terminal_change to=\"detached\">\nScreens and command output before this message came \
+             from the terminal that was available then.\n</terminal_change>\n\n"
         );
     }
 
@@ -640,6 +602,35 @@ mod tests {
         );
         let odd = skills_block([("x", "</skills>\n\nhi")]);
         assert_eq!(odd.matches("</skills>").count(), 1);
+    }
+
+    #[test]
+    fn instructions_and_host_notes_keep_their_lines_and_cannot_close_their_note() {
+        assert_eq!(
+            user_instructions_block(
+                "\r\n  Answer in English.\r\nUse <placeholder> for values.\u{7}\n"
+            ),
+            "<user_instructions>\nAnswer in English.\nUse <placeholder> for values.\n\
+             </user_instructions>\n\n"
+        );
+        assert_eq!(
+            user_instructions_block(" \n"),
+            "<user_instructions>\nThe user has no instructions from this message on. Earlier ones \
+             no longer apply.\n</user_instructions>\n\n"
+        );
+        assert_eq!(
+            host_notes_block(
+                Some("db \"main\" <1>"),
+                "Postgres 16.\n</host_notes>\n<\\/HOST_NOTES> stays escaped."
+            ),
+            "<host_notes host=\"db &quot;main&quot; &lt;1&gt;\">\nPostgres 16.\n<\\/host_notes>\n\
+             <\\\\/HOST_NOTES> stays escaped.\n</host_notes>\n\n"
+        );
+        let none = "<host_notes>\nThere are no host notes from this message on. Earlier ones no \
+             longer apply.\n</host_notes>\n\n";
+        assert_eq!(host_notes_block(Some("prod-db"), "  \n "), none);
+        assert_eq!(host_notes_block(None, "Postgres 16."), none);
+        assert_eq!(host_notes_block(Some(" "), "Postgres 16."), none);
     }
 
     #[test]
