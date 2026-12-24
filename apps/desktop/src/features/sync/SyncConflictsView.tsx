@@ -22,6 +22,7 @@ import type {
 } from "@/ipc/types";
 import { AUTO_COMPACT_LIMIT_AUTO } from "@/lib/ai/meter";
 import { SERIAL_ICON, TELNET_ICON } from "@/lib/OsIcon";
+import { cx } from "@/lib/cx";
 import { schemeFor } from "@/session/schemes";
 import { formatTokenCount } from "@/features/settings/aiLogic";
 import { KIND_LABEL } from "@/features/settings/proxyLogic";
@@ -267,8 +268,7 @@ function shown(t: T, field: ConflictFieldName, value: ConflictValue | null, dele
 
 function FieldRow({ c, field }: { c: ConflictView; field: ConflictView["fields"][number] }) {
   const t = useT();
-  const cell = (v: Shown) =>
-    `${s.diffValue} ${MONO_FIELDS.has(field.field) ? s.mono : ""} ${v.dim ? s.dim : ""} selectable`;
+  const cell = (v: Shown) => cx(s.diffValue, MONO_FIELDS.has(field.field) && s.mono, v.dim && s.dim, "selectable");
   const local = shown(t, field.field, field.local, c.local_deleted);
   const remote = shown(t, field.field, field.remote, c.remote_deleted);
   return (
@@ -279,7 +279,7 @@ function FieldRow({ c, field }: { c: ConflictView; field: ConflictView["fields"]
       </span>
       {/* A row comes only for a difference, so two sides that read the same differ in what they don't show. */}
       {local.text === remote.text ? (
-        <span className={`${s.diffValue} ${s.diffUnseen} ${s.dim}`}>{t("sync.cf.unseen")}</span>
+        <span className={cx(s.diffValue, s.diffUnseen, s.dim)}>{t("sync.cf.unseen")}</span>
       ) : (
         <>
           <span className={cell(local)}>{local.text}</span>
@@ -382,7 +382,7 @@ export function SyncConflictsView({ onClose }: { onClose: () => void }) {
         <Button onClick={onClose}>{t("btn.later")}</Button>
       </PageHeader>
       <div className={s.scroll}>
-        <div className={`${s.column} ${s.columnTight}`}>
+        <div className={cx(s.column, s.columnTight)}>
           <div className={s.header}>
             <StatusTile icon="warning-circle" color="var(--orange)" />
             <div className={s.headerText}>

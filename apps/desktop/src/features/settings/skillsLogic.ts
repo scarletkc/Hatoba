@@ -1,4 +1,5 @@
 import type { SkillDetail, SkillFileView, SkillInput, SkillIssue, SkillView } from "@/ipc/types";
+import { byteCount } from "@/lib/bytes";
 
 export const SKILL_NAME_MAX = 64;
 export const SKILL_DESCRIPTION_MAX = 1024;
@@ -56,9 +57,6 @@ export function suggestSkillName(name: string, taken: readonly string[]): string
 /** As the backend counts them (code points), without surrounding whitespace. */
 export const descriptionLength = (text: string): number => Array.from(text.trim()).length;
 
-const encoder = new TextEncoder();
-export const byteLength = (text: string): number => encoder.encode(text).length;
-
 /**
  * Null when it is not a safe relative path: a `..` part, a root, a drive (`C:`), a control character,
  * or beyond the depth and length limits.
@@ -76,7 +74,7 @@ export function normalizeSkillPath(raw: string): string | null {
   }
   if (parts.length === 0 || parts.length > MAX_PATH_DEPTH) return null;
   const path = parts.join("/");
-  return byteLength(path) <= MAX_PATH_BYTES ? path : null;
+  return byteCount(path) <= MAX_PATH_BYTES ? path : null;
 }
 
 export interface SkillFileDraft {
@@ -140,13 +138,13 @@ export function validateSkill(draft: SkillDraft, takenNames: readonly string[] =
     const key = path.toLowerCase();
     if (seen.has(key)) return "path_duplicate";
     seen.add(key);
-    return byteLength(f.content) > SKILL_FILE_MAX_BYTES ? "too_large" : null;
+    return byteCount(f.content) > SKILL_FILE_MAX_BYTES ? "too_large" : null;
   });
-  const total = byteLength(draft.body) + draft.files.reduce((sum, f) => sum + byteLength(f.content), 0);
+  const total = byteCount(draft.body) + draft.files.reduce((sum, f) => sum + byteCount(f.content), 0);
   return {
     name: skillNameProblem(draft.name, takenNames),
     description: length === 0 ? "empty" : length > SKILL_DESCRIPTION_MAX ? "too_long" : null,
-    body: byteLength(draft.body) > SKILL_FILE_MAX_BYTES ? "too_large" : null,
+    body: byteCount(draft.body) > SKILL_FILE_MAX_BYTES ? "too_large" : null,
     files,
     tooManyFiles: draft.files.length + 1 > SKILL_MAX_FILES,
     tooLarge: total > SKILL_MAX_TOTAL_BYTES,

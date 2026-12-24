@@ -18,22 +18,13 @@ import { useT, type MessageKey } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { McpImportPreview, McpServerView } from "@/ipc/types";
 import { cx } from "@/lib/cx";
+import { pickPageFiles } from "@/lib/native";
 import { transportSummary } from "./mcpLogic";
 import s from "./McpSection.module.css";
 
-function readJsonFile(): Promise<string | null> {
-  return new Promise((resolve, reject) => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".json,.jsonc,application/json";
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) return resolve(null);
-      file.text().then(resolve, reject);
-    };
-    input.oncancel = () => resolve(null);
-    input.click();
-  });
+async function readJsonFile(): Promise<string | null> {
+  const [file] = await pickPageFiles({ accept: ".json,.jsonc,application/json" });
+  return file ? file.text() : null;
 }
 
 /**

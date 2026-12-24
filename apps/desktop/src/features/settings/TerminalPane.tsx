@@ -140,7 +140,7 @@ export function TerminalPane({ settings, updateTerminal }: PaneProps) {
         </div>
         <div>
           <span className={s.dim}>deploy@prod-api-tokyo:~$ </span>
-          <span className={`${s.cursor} ${s[term.cursor_style]}`}>&nbsp;</span>
+          <span className={cx(s.cursor, s[term.cursor_style])}>&nbsp;</span>
         </div>
       </div>
 

@@ -16,7 +16,6 @@ import type { AiEntryView, AiFileChange, AiToolCall } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { forkConversation } from "../actions/conversations";
 import { editAndResend } from "../actions/turns";
-import { splitPermissionNote } from "@/lib/ai/attachments";
 import type { CallView, ToolEntry } from "../calls/ToolBlock";
 import type { HostInfo } from "../calls/hostInfo";
 import { forkPoints } from "@/lib/ai/fork";
@@ -36,7 +35,7 @@ import { AssistantMessage, LiveMessage } from "./AssistantMessage";
 import { useFollowBottom } from "./followBottom";
 import { replies as findReplies } from "./replies";
 import { SideBubble } from "./SideBubble";
-import { startingLists } from "./startingLists";
+import { startingLists, startingSetup } from "./startingLists";
 import { SummaryBlock } from "./SummaryBlock";
 import { TurnStatus } from "./TurnStatus";
 import { UserMessage } from "./UserMessage";
@@ -147,6 +146,7 @@ export const MessageList = memo(function MessageList({
   const stopped = useMemo(() => endsStopped(entries), [entries]);
   const firstUser = useMemo(() => entries.find((e) => e.role === "user")?.entry_id, [entries]);
   const starting = useMemo(() => startingLists(entries), [entries]);
+  const setup = useMemo(() => startingSetup(entries), [entries]);
   const changes = useMemo(
     () => new Map(fileChanges.map((c) => [`${c.response_id}:${c.tool_call_id}`, c])),
     [fileChanges],
@@ -244,6 +244,7 @@ export const MessageList = memo(function MessageList({
                 pending={pending}
                 first={entry.entry_id === firstUser}
                 startsLists={starting.has(entry.entry_id)}
+                startsSetup={setup.has(entry.entry_id)}
                 onResend={canEdit && !pending ? handleResend : undefined}
                 onFork={canFork && forkable.has(entry.entry_id) ? handleFork : undefined}
                 untracked={untrackedFor}
@@ -282,7 +283,7 @@ export const MessageList = memo(function MessageList({
             break;
           }
           case "summary":
-            body = <SummaryBlock text={splitPermissionNote(entry.text).summary} flash={flashed} />;
+            body = <SummaryBlock stored={entry.text} flash={flashed} />;
             break;
           case "tool":
             return null;

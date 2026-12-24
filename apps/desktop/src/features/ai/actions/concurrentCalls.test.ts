@@ -247,6 +247,54 @@ afterEach(() => {
   resetForLock();
 });
 
+describe("calls that the session cannot run", () => {
+  const off = { status: "disconnected", sessionId: null } as const;
+  const device = {
+    hostId: null,
+    target: null,
+    title: "core-sw",
+    id: TAB,
+    status: "connected",
+    sessionId: "d1",
+  } as const;
+  const telnet = { hostId: null, address: "10.0.0.2", port: 23 };
+  const DISCONNECTED = "The session is disconnected";
+  const DEVICE = "only read_terminal and send_input work";
+  const SESSIONS: [name: string, tabs: SessionTab[], error: string, reads: boolean][] = [
+    ["without a session", [], "No session is open", false],
+    ["while the session is disconnected", [{ ...tab, ...off }], DISCONNECTED, false],
+    ["in a session that never connected", [{ ...tab, ...off, status: "failed" }], DISCONNECTED, false],
+    ["over Telnet", [{ ...device, telnet }], DEVICE, true],
+    ["over a serial port", [{ ...device, serial: { hostId: "h1" } }], DEVICE, true],
+  ];
+
+  it.each(
+    SESSIONS.flatMap(([name, ...rest]) =>
+      (["manual", "auto", "bypass"] as const).map((mode) => [name, mode, ...rest] as const),
+    ),
+  )("fail at once %s in %s mode, without asking or judging", async (_, mode, tabs, error, reads) => {
+    ipc.judge.mockReturnValue(new Promise(() => {}));
+    useTabs.setState({ tabs });
+    await respond(mode, [
+      read("call_1"),
+      call("call_2", "run_command", { command: "reboot" }),
+      call("call_3", "write_file", { path: "/etc/motd", content: "hi" }),
+      call("call_4", "read_terminal", {}),
+      call("call_5", "fetch_url", { url: "https://example.com" }),
+    ]);
+    await until(() => ipc.result.mock.calls.length === 4);
+    const failed = (id: string) => [id, "error", expect.stringContaining(error)];
+    expect(ipc.result.mock.calls.map(([, id, result]) => [id, result.status, result.content])).toEqual([
+      failed("call_1"),
+      failed("call_2"),
+      failed("call_3"),
+      reads ? ["call_4", "ok", expect.stringContaining("up 3 days")] : failed("call_4"),
+    ]);
+    expect(ipc.judge.mock.calls.map((c) => c[1])).toEqual(mode === "auto" ? ["call_5"] : []);
+    expect(ran()).toEqual(mode === "bypass" ? ["call_5"] : []);
+  });
+});
+
 describe("calls that only read run together", () => {
   it("runs a run of read-only calls at once, and a call that asks alone, after them and before the rest", async () => {
     await respond("manual", [

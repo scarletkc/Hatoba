@@ -110,7 +110,7 @@ async fn a_move_to_another_host_and_a_switch_of_model_are_noted_once() {
 
 #[tokio::test]
 async fn a_quick_connection_takes_the_conversation_off_its_host() {
-    use hatoba_ai::tools::host_change_block;
+    use hatoba_ai::tools::{host_change_block, host_notes_block};
 
     let f = Fixture::new(vec![answer("One."), answer("Two.")]).await;
     let prod = f.add_host("prod-db", "Primary.");
@@ -131,17 +131,23 @@ async fn a_quick_connection_takes_the_conversation_off_its_host() {
     assert_eq!(
         f.user_texts(&conv),
         [
-            manual("first"),
-            format!("{}second", host_change_block("prod-db", "root@10.0.0.9:22"))
+            manual(&format!(
+                "{}first",
+                host_notes_block(Some("prod-db"), "Primary.")
+            )),
+            format!(
+                "{}{}second",
+                host_change_block("prod-db", "root@10.0.0.9:22"),
+                host_notes_block(None, "")
+            )
         ]
     );
     assert_eq!(f.detail(&conv).conversation.host_id, None);
-    let system = system_of(&f.requests().await[1]);
+    let sent = f.environment_sent(1).await;
     assert!(
-        system.contains("connected to the host \"root@10.0.0.9:22\" as the user \"root\""),
-        "{system}"
+        sent.contains("over SSH to the host \"root@10.0.0.9:22\" as the user \"root\""),
+        "{sent}"
     );
-    assert!(!system.contains("<host_notes"), "{system}");
 }
 
 #[tokio::test]
@@ -217,10 +223,10 @@ async fn the_home_tab_names_the_target_its_conversation_is_on() {
         f.recorded_place(&conv),
         (None, Some("root@10.0.0.9:22".to_owned()))
     );
-    let system = system_of(&f.requests().await[1]);
+    let sent = f.environment_sent(1).await;
     assert!(
-        system.contains("This conversation is about the host \"root@10.0.0.9:22\"."),
-        "{system}"
+        sent.contains("This conversation is about the host \"root@10.0.0.9:22\"."),
+        "{sent}"
     );
 }
 
@@ -655,25 +661,23 @@ async fn a_change_at_a_retry_is_not_noted_and_the_next_message_compares_with_its
     ])
     .await;
     let vmiss = f.add_host("VMISS", "");
-    let connected = AiTurnContext {
+    let attached = AiTurnContext {
         host_id: Some(vmiss),
         ..f.context()
     };
-    let disconnected = AiTurnContext {
+    let away = AiTurnContext {
         tab: false,
-        ..connected.clone()
+        ..attached.clone()
     };
-    let (conv, _) = f.exchange(None, "one", connected.clone()).await;
-    let (_, failed) = f.exchange(Some(&conv), "two", disconnected.clone()).await;
+    let (conv, _) = f.exchange(None, "one", attached.clone()).await;
+    let (_, failed) = f.exchange(Some(&conv), "two", away.clone()).await;
     assert_eq!(failed, AiTurnEndReason::Error);
-    let (_, failed) = f
-        .exchange(Some(&conv), "two again", disconnected.clone())
-        .await;
+    let (_, failed) = f.exchange(Some(&conv), "two again", away.clone()).await;
     assert_eq!(failed, AiTurnEndReason::Error);
-    let sink = f.retry(&conv, connected.clone()).unwrap();
+    let sink = f.retry(&conv, attached.clone()).unwrap();
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
     f.idle(&conv).await;
-    f.exchange(Some(&conv), "three", connected).await;
+    f.exchange(Some(&conv), "three", attached).await;
     let detached = format!("{}two", terminal_change_block(false));
     assert_eq!(
         f.user_texts(&conv),
@@ -690,22 +694,11 @@ async fn a_change_at_a_retry_is_not_noted_and_the_next_message_compares_with_its
     );
 
     let again = f.user_ids(&conv)[2].clone();
-    f.edit_with(&conv, &again, "two, edited", disconnected)
-        .await;
+    f.edit_with(&conv, &again, "two, edited", away).await;
     assert_eq!(
         f.user_texts(&conv),
         [manual("one"), detached, "two, edited".to_owned()]
     );
-}
-
-fn tool_description(body: &Value, name: &str) -> String {
-    body["tools"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|t| t["function"]["name"] == name)
-        .map(|t| t["function"]["description"].as_str().unwrap().to_owned())
-        .unwrap_or_default()
 }
 
 #[tokio::test]
@@ -714,7 +707,7 @@ async fn a_local_tab_moves_the_conversation_to_its_computer() {
     use hatoba_ai::tools::{host_change_block, terminal_change_block};
 
     let f = Fixture::new((0..4).map(|i| answer(&format!("Answer {i}."))).collect()).await;
-    let prod = f.add_host("prod-db", "Primary.");
+    let prod = f.add_host("prod-db", "");
     let on_prod = AiTurnContext {
         host_id: Some(prod.clone()),
         ..f.context()
@@ -756,26 +749,18 @@ async fn a_local_tab_moves_the_conversation_to_its_computer() {
         ]
     );
 
-    let requests = f.requests().await;
-    let local = system_of(&requests[1]);
+    let local = f.environment_sent(1).await;
     assert!(
         local.contains("local terminal on the user's own computer \"DEMO-PC\""),
         "{local}"
     );
-    assert!(local.contains("It runs PowerShell"), "{local}");
-    assert!(local.contains("Windows paths"), "{local}");
+    assert!(local.contains("which runs PowerShell"), "{local}");
     assert!(!local.contains("SSH server"), "{local}");
-    assert!(
-        tool_description(&requests[1], "run_command").contains("on this computer"),
-        "{}",
-        tool_description(&requests[1], "run_command")
-    );
-    let home = system_of(&requests[2]);
+    let home = f.environment_sent(2).await;
     assert!(
         home.contains("This conversation is about the host \"DEMO-PC (local terminal)\"."),
         "{home}"
     );
-    assert!(tool_description(&requests[3], "run_command").contains("SSH connection"));
 }
 
 #[tokio::test]
@@ -800,8 +785,8 @@ async fn another_computers_local_tab_is_a_move() {
             host_change_block("DEMO-PC (local terminal)", "LAPTOP (local terminal)")
         )
     );
-    let system = system_of(&f.requests().await[1]);
-    assert!(system.contains("Ubuntu is a WSL distribution"), "{system}");
+    let sent = f.environment_sent(1).await;
+    assert!(sent.contains("Ubuntu is a WSL distribution"), "{sent}");
 }
 
 #[tokio::test]

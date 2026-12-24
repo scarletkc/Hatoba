@@ -78,21 +78,17 @@ async fn memories_start_the_first_message_and_each_summary() {
         after.contains("<entry name=\"sudo\" scope=\"host\" host=\"web-1\" updated=\"20"),
         "{after}"
     );
-    assert_eq!(text, &manual(&format!("{after}SUMMARY: noted doas.")));
+    assert_eq!(
+        without_environment(text),
+        manual(&format!("{after}SUMMARY: noted doas."))
+    );
 
     let (_, sink) = f.send_with(Some(&conv), "next question", on_web).await;
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
     f.idle(&conv).await;
     assert_eq!(f.user_texts(&conv)[1], "next question");
     let requests = f.requests().await;
-    let continued = messages(requests.last().unwrap())
-        .iter()
-        .find_map(|m| {
-            m["content"]
-                .as_str()
-                .filter(|c| c.contains("This conversation continues"))
-        })
-        .unwrap();
+    let continued = user_messages(requests.last().unwrap()).remove(0);
     assert!(
         continued.starts_with(&manual(&format!("{after}This conversation continues"))),
         "{continued}"

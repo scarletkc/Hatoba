@@ -56,6 +56,16 @@ python -m unittest discover -s packaging/microsoft-store   # The Microsoft Store
 
 [§12 of the architecture and requirements](hatoba-spec.md#12-testing) lists what is checked by hand before a release.
 
+### Sync sequences
+
+`sync::tests::sequences` in `hatoba-core` runs random edits, deletions, syncs and lost answers on two devices, and checks that they end up equal without losing a version (§6.4). Its seed is fixed, so CI tries the same sequences every time. After changing the sync engine, the store or the conflict rules, try others:
+
+```sh
+PROPTEST_RNG_SEED=1 PROPTEST_CASES=4000 cargo test -p hatoba-core --lib sync::tests::sequences
+```
+
+A failure prints the shortest sequence that still fails. Add it to `sync/tests.rs` as a test of its own along with the fix.
+
 ### SSH integration tests
 
 These tests start a throwaway local `sshd` and need the OpenSSH server installed. They are skipped unless `HATOBA_SSH_IT=1` is set. The test harness needs `/run/sshd`, the privilege separation directory of Linux OpenSSH, so run them on Linux; CI runs them only in the `rust-linux` job.
@@ -243,6 +253,8 @@ pnpm duplicates     # jscpd: fails on copied code in Rust, TypeScript and JavaSc
 ```
 
 Move copied code into one shared function or component. Where two copies must stay apart, such as two formats that change separately, wrap one in `jscpd:ignore-start` and `jscpd:ignore-end` comments and say why next to them.
+
+ESLint also reports a raw control where `@hatoba/ui` has one, and a file dialog, clipboard or link call outside the shared function for it. The raw controls that were there before the rule are counted per file in `apps/desktop/eslint-suppressions.json`. After you replace one, run `pnpm --filter @hatoba/desktop lint --prune-suppressions`. Don't raise a count for new code.
 
 ## Troubleshooting
 

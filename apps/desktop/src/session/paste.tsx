@@ -1,5 +1,6 @@
 import { WordBreaks, confirm, overlayStyles } from "@hatoba/ui";
 import { t } from "@/i18n";
+import { cx } from "@/lib/cx";
 import s from "./paste.module.css";
 
 const PREVIEW_LINES = 6;
@@ -20,7 +21,7 @@ export function confirmMultilinePaste(text: string): Promise<boolean> {
         <div className={overlayStyles.dialogText}>
           <WordBreaks>{t("terminal.paste.body", { n: lines.length })}</WordBreaks>
         </div>
-        <pre className={`${s.preview} selectable`}>
+        <pre className={cx(s.preview, "selectable")}>
           {shown.join("\n")}
           {hidden > 0 && <span className={s.more}>{`\n${t("terminal.paste.more", { n: hidden })}`}</span>}
         </pre>

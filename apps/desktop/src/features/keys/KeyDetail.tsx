@@ -4,6 +4,7 @@ import { useApp } from "@/app/store";
 import { useHostProbe } from "@/features/hosts/useHostProbe";
 import { formatDate, formatRelative, useT } from "@/i18n";
 import type { HostView, KeyView } from "@/ipc/types";
+import { cx } from "@/lib/cx";
 import { keyAlgoName } from "./keyUtils";
 import s from "./KeysPage.module.css";
 
@@ -49,7 +50,7 @@ export function PublicKeyBlock({ publicKey, onCopy }: { publicKey: string; onCop
           {t("btn.copy")}
         </LinkButton>
       </div>
-      <div className={`${s.publicKey} selectable`}>{publicKey}</div>
+      <div className={cx(s.publicKey, "selectable")}>{publicKey}</div>
     </div>
   );
 }
@@ -96,7 +97,7 @@ export function KeyDetail({
 
         <div className={s.facts}>
           <span className={s.factLabel}>{t("keys.detail.fingerprint")}</span>
-          <span className={`${s.fingerprint} selectable`}>{keyView.fingerprint}</span>
+          <span className={cx(s.fingerprint, "selectable")}>{keyView.fingerprint}</span>
           <span className={s.factLabel}>{t("keys.detail.created")}</span>
           <span>{formatDate(keyView.created_at)}</span>
           {lastUsedHost && (
