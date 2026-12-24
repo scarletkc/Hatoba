@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use hatoba_ai::entry::{
     AiEntry, AssistantEntry, EntryBody, EntryPlace, Finish, ToolCall, ToolStatus,
 };
+use hatoba_ai::tools::blocks::split_notes;
 use hatoba_core::model::{
     AiConversation, AiEffort as CoreEffort, AiMessage, AiModel, AiProtocol, AiProvider, Item,
     SETTINGS_ID, SearchKind, SearchProvider, Skill, SkillFile,
@@ -22,7 +23,6 @@ use wiremock::matchers::{body_partial_json, method, path, query_param};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 use zeroize::Zeroizing;
 
-use super::blocks::leading_blocks;
 use super::calls::EDIT_NOTE;
 use super::calls::open_call;
 use super::compact::{COMPACT_INSTRUCTION, COMPACT_MID_TURN_INSTRUCTION};
@@ -969,14 +969,24 @@ fn side_message(question: &str) -> String {
     format!("{SIDE_QUESTION_INSTRUCTION}\n\n<side_question>\n{question}\n</side_question>")
 }
 
+/// The text of the message a request ends with, whose notes went in a message of their own.
 fn last_user_message(body: &Value) -> String {
-    messages(body)
+    let messages = messages(body);
+    let before = messages.iter().rposition(|m| m["role"] != "user");
+    messages[before.map_or(0, |i| i + 1)..]
         .iter()
-        .rev()
-        .find(|m| m["role"] == "user")
-        .and_then(|m| m["content"].as_str())
-        .unwrap()
-        .to_owned()
+        .map(|m| m["content"].as_str().unwrap())
+        .collect()
+}
+
+/// Stored texts as the `user` messages of a request, each text's notes in one of their own.
+fn sent_apart<T: AsRef<str>>(texts: &[T]) -> Vec<String> {
+    texts
+        .iter()
+        .flat_map(|text| <[&str; 2]>::from(split_notes(text.as_ref())))
+        .filter(|part| !part.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 impl Fixture {

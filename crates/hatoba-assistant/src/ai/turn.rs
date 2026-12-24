@@ -6,11 +6,11 @@ use hatoba_ai::entry::{
     AiEntry, AssistantEntry, EntryBody, EntryPlace, Finish, ToolCall, ToolStatus,
     fix_up_missing_results,
 };
+use hatoba_ai::tools::blocks::{HOST_CHANGE, note_attr};
 use hatoba_core::Vault;
 use hatoba_core::model::{AiConversation, Item};
 use hatoba_core::sync::SharedVault;
 
-use super::blocks::{HOST_CHANGE, note_attr};
 use super::compact::{
     COMPACT_MID_TURN_INSTRUCTION, CompactFailure, compaction_before, compaction_due,
 };

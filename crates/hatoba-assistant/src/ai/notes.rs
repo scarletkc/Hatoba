@@ -3,15 +3,15 @@ use std::sync::Arc;
 
 use hatoba_ai::entry::{AiEntry, EntryBody};
 use hatoba_ai::mcp::{MCP_PREFIX, deferred};
-use hatoba_ai::tools::{self, PermissionMode};
-use hatoba_core::model::{AiConversation, Item};
-use hatoba_core::{SnapshotState, Vault};
-
-use super::blocks::{
+use hatoba_ai::tools::blocks::{
     FILE_REVERT, HOST_CHANGE, INTERRUPTED, MCP_CHANGE, MCP_TOOLS, MEMORY, MODEL_CHANGE,
     PERMISSION_MODE, SHELL_CHANGE, SKILLS, TERMINAL_CHANGE, TERMINAL_STATE, attribute_text,
     has_note, leading_block, leading_blocks, note_attr, note_block,
 };
+use hatoba_ai::tools::{self, PermissionMode};
+use hatoba_core::model::{AiConversation, Item};
+use hatoba_core::{SnapshotState, Vault};
+
 use super::entries::Entries;
 use super::places::{
     conversation_memory_place, conversation_place_name, memory_place, moved_from, moves_to,
