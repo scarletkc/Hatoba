@@ -1,4 +1,5 @@
 import { percentOf, type StatsReading } from "@/features/terminal/stats";
+import { nameCollator } from "@/i18n";
 import type { GroupView, HostView, MountView } from "@/ipc/types";
 import type { HostPhase, HostReadout } from "./readings";
 
@@ -113,7 +114,7 @@ export function sortForDashboard<T extends Pick<HostView, "id" | "name">>(
 ): T[] {
   if (sort === "list") return hosts;
   if (sort === "name") {
-    const collator = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
+    const collator = nameCollator(locale);
     return [...hosts].sort((a, b) => collator.compare(a.name, b.name));
   }
   if (sort === "status") {

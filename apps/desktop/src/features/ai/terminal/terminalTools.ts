@@ -14,12 +14,15 @@ export interface ToolOutcome {
 const QUIET_MS = 1000;
 const POLL_MS = 100;
 
-export const NO_TAB = "No terminal is attached to this conversation, so terminal tools cannot run.";
+export const NO_TAB =
+  "No session is open in this conversation, so the tool did not run. Ask the user to open one, then try again.";
 export const DISCONNECTED = "The session is disconnected. Ask the user to reconnect it, then try again.";
+export const DEVICE_ONLY_TERMINAL =
+  "The session is a device's command line over Telnet or a serial port, where only read_terminal and send_input work, so the tool did not run. Use send_input to work in that command line.";
 
-export function terminalInUse(title: string): string {
+export function terminalInUse(title: string, device: boolean): string {
   const other = title ? `another conversation in this session ("${title}")` : "another conversation in this session";
-  return `The terminal is in use by ${other}, whose turn typed into it and is still running, so send_input cannot type into it until that turn ends. Commands that need no interaction can still run with run_command. Otherwise tell the user, and try again after that turn ends.`;
+  return `The terminal is in use by ${other}, whose turn typed into it and is still running, so send_input cannot type into it until that turn ends. ${device ? "Tell" : "Commands that need no interaction can still run with run_command. Otherwise tell"} the user, and try again after that turn ends.`;
 }
 
 function screenText(session: LiveSession, lines: number | null): ScreenText {

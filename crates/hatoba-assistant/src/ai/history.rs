@@ -2,7 +2,8 @@ use std::borrow::Cow;
 
 use hatoba_ai::entry::EntryBody;
 use hatoba_ai::tools::blocks::{
-    MCP_CHANGE, MCP_TOOLS, MEMORY, PERMISSION_MODE, SKILLS, TERMINAL_STATE, note_block,
+    ENVIRONMENT, HOST_NOTES, MCP_CHANGE, MCP_TOOLS, MEMORY, PERMISSION_MODE, SKILLS,
+    TERMINAL_STATE, USER_INSTRUCTIONS, note_block,
 };
 use hatoba_core::sync::SharedVault;
 
@@ -60,8 +61,8 @@ pub fn search(vault: &SharedVault, query: &str) -> AppResult<Vec<AiSearchHit>> {
     Ok(hits)
 }
 
-/// The screen a message showed is the host's text, not the conversation's, and the other notes left
-/// out are Hatoba's, whose memories and lists the panel doesn't show.
+/// The screen a message showed is the host's text, not the conversation's, and the panel doesn't
+/// show what the other notes left out say.
 fn searched(text: &str) -> Cow<'_, str> {
     let mut text = Cow::Borrowed(text);
     for tag in [
@@ -71,6 +72,9 @@ fn searched(text: &str) -> Cow<'_, str> {
         MCP_TOOLS,
         MCP_CHANGE,
         SKILLS,
+        ENVIRONMENT,
+        USER_INSTRUCTIONS,
+        HOST_NOTES,
     ] {
         if let Some(block) = note_block(&text, tag) {
             text = Cow::Owned(text.replacen(block, "", 1));

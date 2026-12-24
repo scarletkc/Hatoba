@@ -12,7 +12,7 @@ import { useShallow } from "zustand/react/shallow";
 import { Button, EmptyState, Icon, IconButton, LinkButton, Spinner } from "@hatoba/ui";
 import { useAllHosts } from "@/app/data";
 import { useApp } from "@/app/store";
-import { tabHostId, useTabs, type SessionTab } from "@/app/tabs";
+import { isDeviceTab, tabHostId, useTabs, type SessionTab } from "@/app/tabs";
 import { useT } from "@/i18n";
 import type { AnyHostView } from "@/ipc/types";
 import { cx } from "@/lib/cx";
@@ -333,7 +333,7 @@ function EmptyConversation({ tab, host }: { tab: SessionTab | undefined; host: A
           ? t("ai.empty.title", { host: tab.local ? t("terminal.local.thisComputer") : (host?.name ?? tab.title) })
           : t("ai.empty.homeTitle")
       }
-      body={t(!tab ? "ai.empty.homeBody" : tab.telnet || tab.serial ? "ai.empty.deviceBody" : "ai.empty.body")}
+      body={t(!tab ? "ai.empty.homeBody" : isDeviceTab(tab) ? "ai.empty.deviceBody" : "ai.empty.body")}
     />
   );
 }

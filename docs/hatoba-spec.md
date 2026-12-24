@@ -365,7 +365,8 @@ When the caller's session no longer exists by the time the transaction runs, for
 1. Default rule: decrypt both versions and keep the one with the newer `updated_at` in the plaintext (last writer wins).
 2. **Key items (`type = "key"`) are never dropped silently.** The losing version is saved as a new item, with a localized conflict-copy suffix added to its name.
 3. When one side deletes an item and the other modifies it, the modification wins (the item comes back), to avoid accidental deletion. A copy that was only queued again when sync was set up (§6.6) is not a modification, so a deletion made in the cloud vault stands. A tombstone that a device uploaded as one (revision 1) is not such a deletion: nothing shows that it is newer than the copy.
-4. Every automatic resolution is written to the local conflict log, and the sync status page lets the user review each one: keep the automatic result, or restore the other version.
+4. The server can return the very version this device sent in a push whose answer never arrived, at the revision that push made. That is no conflict: what was edited or deleted here since then replaces it. Until this device syncs again, though, the version counts as an unpushed modification, so if another device has pulled it and deleted it meanwhile, rule 3 brings the item back.
+5. Every automatic resolution is written to the local conflict log, and the sync status page lets the user review each one: keep the automatic result, or restore the other version.
 
 The settings item resolves as a whole, so an edit to it saves only the fields it changes over the stored settings, and values a sync pull brought in meanwhile stay.
 
@@ -499,14 +500,14 @@ A local terminal session runs a shell of this computer next to the SSH sessions,
 - Telnet hosts are items of their own (§5.1), and the editor says that Telnet is not encrypted.
 - On port 23 the client opens the option negotiation, as PuTTY does; on another port it waits for the server, as the `telnet` command does, so a service such as SMTP gets no Telnet commands. An option is answered only when its state changes, so negotiation never loops (RFC 854).
 - The saved user name and password are typed only at a matching prompt that ends the output, each once. Typing stops once the password is typed, after the user's own Enter, two minutes after connecting, or on lock, so a later `su`, `enable`, or `sudo` never gets the password. A prompt that comes back after a wrong password is left to the user.
-- The AI assistant has only `read_terminal` and `send_input` in a Telnet session, as Telnet has no exec channel or file access.
+- Of the AI assistant's tools for the session, only `read_terminal` and `send_input` work in a Telnet session, as Telnet has no exec channel or file access.
 
 ### 7.7 Serial
 
 - Serial hosts are items of their own (§5.1). Their line settings sync, and the port stays on the device, because the same adapter is `COM3` on one computer and `/dev/ttyUSB0` on another. A device without a port for a host asks for one at the first connection, and keeps it.
 - A port is opened for Hatoba alone, so neither a second session nor another program opened later takes part of the output. On Linux and macOS, a program that already has the port open is noticed only when it locked the port. Opening turns DTR and RTS on, as terminal programs do, since many devices send nothing until they see DTR.
 - A break lasts 400 ms, as PuTTY's does: longer than one character at any usual rate, which a device would otherwise read it as.
-- The AI assistant has only `read_terminal` and `send_input`, as in a Telnet session.
+- Of the AI assistant's tools for the session, only `read_terminal` and `send_input` work, as in a Telnet session.
 
 ---
 

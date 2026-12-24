@@ -1,0 +1,9 @@
+---
+source: crates/hatoba-ai/tests/tools_snapshots.rs
+expression: "environment_block(&Environment\n{\n    date: \"2026-12-24\", host_name: Some(\"prod-db\"), host_user: Some(\"ops\"),\n    session,\n})"
+---
+<environment>
+Today's date is 2026-12-24.
+A session is open over Telnet to the host "prod-db".
+It is a device's command line, without an exec channel or file access, so read_terminal and send_input work, and run_command, read_file, edit_file, write_file, grep and glob fail. Work in that command line, and log in there when it asks.
+</environment>

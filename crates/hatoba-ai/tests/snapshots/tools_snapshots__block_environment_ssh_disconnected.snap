@@ -1,0 +1,8 @@
+---
+source: crates/hatoba-ai/tests/tools_snapshots.rs
+expression: "environment_block(&Environment\n{\n    date: \"2026-12-24\", host_name: Some(\"prod-db\"), host_user: Some(\"ops\"),\n    session,\n})"
+---
+<environment>
+Today's date is 2026-12-24.
+This conversation's session is over SSH to the host "prod-db" as the user "ops", but it is not connected now, so read_terminal, send_input, run_command, read_file, edit_file, write_file, grep and glob fail until the user reconnects it.
+</environment>

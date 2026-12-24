@@ -13,10 +13,10 @@ import {
   useMenu,
 } from "@hatoba/ui";
 import { useT } from "@/i18n";
-import { api, isTauri } from "@/ipc/api";
+import { api } from "@/ipc/api";
 import type { BuiltinSkillView, SkillView } from "@/ipc/types";
 import { cx } from "@/lib/cx";
-import { pickSavePath } from "@/lib/native";
+import { pickOpenPath, pickSavePath } from "@/lib/native";
 import { aiErrorMessage } from "./aiShared";
 import { BuiltinSkillDialog } from "./BuiltinSkillDialog";
 import { useFreshReads } from "./freshReads";
@@ -31,15 +31,12 @@ import s from "./SkillsSection.module.css";
 const BROWSER_FOLDER = "~/skills/docker-compose";
 const BROWSER_ZIP = "~/Downloads/nginx-ops.zip";
 
-async function pickSource(kind: "folder" | "zip", title: string): Promise<string | null> {
-  if (!isTauri()) return kind === "folder" ? BROWSER_FOLDER : BROWSER_ZIP;
-  const { open } = await import("@tauri-apps/plugin-dialog");
-  const picked = await open(
+function pickSource(kind: "folder" | "zip", title: string): Promise<string | null> {
+  return pickOpenPath(
     kind === "folder"
-      ? { directory: true, multiple: false, title }
-      : { directory: false, multiple: false, title, filters: [{ name: "Zip", extensions: ["zip"] }] },
+      ? { directory: true, title, demo: BROWSER_FOLDER }
+      : { filter: { name: "Zip", extensions: ["zip"] }, title, demo: BROWSER_ZIP },
   );
-  return typeof picked === "string" ? picked : null;
 }
 
 export interface BuiltinSwitch {

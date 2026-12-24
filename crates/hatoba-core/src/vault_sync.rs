@@ -282,8 +282,14 @@ impl Vault {
         self.store.dirty_ids()
     }
 
-    pub(crate) fn item_rows_by_ids(&self, ids: &[&str]) -> Result<Vec<ItemRow>> {
-        self.store.item_rows_by_ids(ids)
+    /// The rows of `ids` that still have something to push, recorded as sent.
+    pub(crate) fn take_rows_to_push(&mut self, ids: &[&str]) -> Result<Vec<ItemRow>> {
+        self.store.transaction(|tx| {
+            let mut rows = tx.item_rows_by_ids(ids)?;
+            rows.retain(|r| r.dirty);
+            tx.mark_sent(&rows)?;
+            Ok(rows)
+        })
     }
 
     /// Whether any pending local change is an AI conversation, message part, or deletion that

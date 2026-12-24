@@ -421,6 +421,16 @@ fn apply_remote(
         }
         return Ok(Disposition::UpToDate);
     }
+    // This device's own push, whose answer never arrived. What was edited or deleted here since
+    // then builds on that version, so it is no conflict. At a later revision it is not that push:
+    // a device restored from a backup uploaded the same envelope again.
+    if let Some(envelope) = remote.envelope.as_deref().filter(|_| !remote.deleted)
+        && remote.revision == local.revision + 1
+        && tx.was_sent(&remote.id, envelope)?
+    {
+        tx.mark_pushed(&remote.id, remote.revision, Some(envelope))?;
+        return Ok(Disposition::LocalKept);
+    }
     // A copy that was only queued again holds no edit of this device's for the deletion to lose
     // to (§6.4): it goes, as it would have on a device that had stayed connected. That holds for
     // a deletion of a version this remote held. A tombstone still at revision 1 was uploaded as
@@ -612,10 +622,7 @@ async fn push_all(
         for id_chunk in ids.chunks(max_items) {
             let chunk: Vec<ItemRow> = with_vault(vault, cancel, |v| {
                 let refs: Vec<&str> = id_chunk.iter().map(String::as_str).collect();
-                Ok(v.item_rows_by_ids(&refs)?
-                    .into_iter()
-                    .filter(|r| r.dirty)
-                    .collect())
+                v.take_rows_to_push(&refs)
             })?;
             if chunk.is_empty() {
                 continue;

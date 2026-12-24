@@ -203,7 +203,7 @@ export function TestConnection({
               </Chip>
             )}
           </StatusLine>
-          {detail && <span className={`${s.testDetail} selectable`}>{detail}</span>}
+          {detail && <span className={cx(s.testDetail, "selectable")}>{detail}</span>}
         </div>
       )}
     </div>
