@@ -6,6 +6,7 @@ import {
   Icon,
   IconButton,
   PopupSelect,
+  RowButton,
   confirm,
   layoutStyles,
   toast,
@@ -126,12 +127,7 @@ export function ProxiesPane() {
           )}
           {proxies.map((p) => (
             <div key={p.id} className={s.row}>
-              <button
-                type="button"
-                className={s.main}
-                title={t("settings.proxy.edit", { name: p.name })}
-                onClick={() => setDialog({ proxy: p })}
-              >
+              <RowButton title={t("settings.proxy.edit", { name: p.name })} onClick={() => setDialog({ proxy: p })}>
                 <span className={s.icon} aria-hidden>
                   <Icon name="globe" />
                 </span>
@@ -151,7 +147,7 @@ export function ProxiesPane() {
                   </span>
                 </span>
                 <Icon name="caret-right" className={s.caret} />
-              </button>
+              </RowButton>
               <IconButton
                 icon="trash"
                 label={t("settings.proxy.delete", { name: p.name })}

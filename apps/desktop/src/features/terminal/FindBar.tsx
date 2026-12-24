@@ -38,6 +38,7 @@ export function FindBar({ session, onClose }: { session: LiveSession; onClose():
 
   return (
     <div className={s.bar} role="search">
+      {/* eslint-disable-next-line no-restricted-syntax -- the bar around it is the field */}
       <input
         ref={inputRef}
         className={cx(s.input, none && s.inputNone)}

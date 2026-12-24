@@ -109,41 +109,32 @@
 }
 
 .reveal {
-  flex: none;
-  border: 0;
-  padding: 0;
-  background: none;
+  width: auto;
+  height: auto;
   color: var(--fg2);
   font-size: var(--icon-14);
-  display: inline-flex;
 }
 
 .reveal:hover:not(:disabled) {
+  background: none;
   color: var(--fg);
-}
-
-.reveal:disabled {
-  color: var(--fg3);
 }
 
 .go {
   width: 24px;
   height: 24px;
-  flex: none;
-  border: 0;
   border-radius: 50%;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   background: var(--accent);
   color: var(--fg-on-accent);
   font-size: var(--icon-14);
 }
 
+.go:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
 .go:disabled {
   background: var(--fill2);
-  color: var(--fg3);
 }
 
 .shake {

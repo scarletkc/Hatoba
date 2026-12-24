@@ -49,18 +49,7 @@
 }
 
 .close {
-  display: inline-flex;
-  border: 0;
-  padding: 2px;
-  border-radius: var(--radius-xs);
-  background: none;
   color: var(--fg2);
-  font-size: var(--icon-14);
-}
-
-.close:hover {
-  background: var(--fill);
-  color: var(--fg);
 }
 
 .body {

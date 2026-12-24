@@ -15,6 +15,7 @@ import {
   Icon,
   IconButton,
   LinkButton,
+  NameField,
   Spinner,
   confirm,
   isImeEvent,
@@ -612,10 +613,11 @@ export function SftpPanel({ tabId, sessionId, hostId, hostName, active }: Props)
           <div className={s.row}>
             <span className={s.nameCell}>
               <Icon name="folder-simple" fill size={16} color="var(--accent)" />
-              <NameInput
+              <NameField
                 initial={t("sftp.newFolderName")}
-                selectAll
-                onCommit={(v, byKey) => void createFolder(v, byKey)}
+                label={t("sftp.nameLabel")}
+                className={s.nameInput}
+                onSave={(v, byKey) => void createFolder(v, byKey)}
                 onCancel={() => setCreating(false)}
                 returnFocus={rowActions.focusList}
               />
@@ -686,7 +688,9 @@ const FileRow = memo(function FileRow({
   renaming: boolean;
   actions: RowActions;
 }) {
+  const t = useT();
   const icon = fileIcon(entry);
+  const dot = entry.name.lastIndexOf(".");
   return (
     <div
       role="option"
@@ -703,9 +707,12 @@ const FileRow = memo(function FileRow({
       <span className={s.nameCell}>
         <Icon name={icon.name} fill={icon.fill} size={16} color={icon.color} />
         {renaming ? (
-          <NameInput
+          <NameField
             initial={entry.name}
-            onCommit={(v) => actions.rename(entry, v)}
+            label={t("sftp.nameLabel")}
+            selectTo={dot > 0 ? dot : undefined}
+            className={s.nameInput}
+            onSave={(v) => actions.rename(entry, v)}
             onCancel={actions.cancelRename}
             returnFocus={actions.focusList}
           />
@@ -760,9 +767,9 @@ function Breadcrumbs({ path, onOpen }: { path: string; onOpen(path: string): voi
         {name}
       </span>
     ) : (
-      <button key={i} type="button" className={s.crumb} onClick={() => onOpen(to)} data-drop={to}>
+      <LinkButton key={i} tone="plain" className={s.crumb} onClick={() => onOpen(to)} data-drop={to}>
         {name}
-      </button>
+      </LinkButton>
     );
   };
 
@@ -778,76 +785,12 @@ function Breadcrumbs({ path, onOpen }: { path: string; onOpen(path: string): voi
           (names.length === 0 ? (
             <span className={s.crumbHere}>/</span>
           ) : (
-            <button type="button" className={s.crumb} onClick={() => onOpen("/")} data-drop="/">
+            <LinkButton tone="plain" className={s.crumb} onClick={() => onOpen("/")} data-drop="/">
               /
-            </button>
+            </LinkButton>
           ))}
         {names.flatMap((name, i) => [...(i > 0 ? [<span key={`/${i}`}>/</span>] : []), crumb(name, i)])}
       </span>
     </span>
-  );
-}
-
-function NameInput({
-  initial,
-  selectAll,
-  onCommit,
-  onCancel,
-  returnFocus,
-}: {
-  initial: string;
-  selectAll?: boolean;
-  /** `byKey` when Enter commits it, rather than the focus leaving it. */
-  onCommit(value: string, byKey: boolean): void;
-  onCancel(): void;
-  /** Takes the focus when Enter or Escape closes the field, which would otherwise drop it to the page. */
-  returnFocus(): void;
-}) {
-  const t = useT();
-  const ref = useRef<HTMLInputElement>(null);
-  const finished = useRef(false);
-  const [value, setValue] = useState(initial);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.focus();
-    const dot = initial.lastIndexOf(".");
-    el.setSelectionRange(0, selectAll || dot <= 0 ? initial.length : dot);
-  }, [initial, selectAll]);
-
-  const finish = (commit: boolean, byKey: boolean) => {
-    if (finished.current) return;
-    finished.current = true;
-    if (commit) onCommit(value, byKey);
-    else onCancel();
-    // After `finished` is set, so the blur this causes doesn't commit what Escape cancelled.
-    if (byKey) returnFocus();
-  };
-
-  return (
-    <input
-      ref={ref}
-      className={s.nameInput}
-      value={value}
-      aria-label={t("sftp.nameLabel")}
-      spellCheck={false}
-      autoComplete="off"
-      onChange={(e) => setValue(e.target.value)}
-      onClick={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => e.stopPropagation()}
-      onBlur={() => finish(true, false)}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.key === "Enter") {
-          if (isImeEvent(e)) return;
-          e.preventDefault();
-          finish(true, true);
-        } else if (e.key === "Escape") {
-          e.preventDefault();
-          finish(false, true);
-        }
-      }}
-    />
   );
 }

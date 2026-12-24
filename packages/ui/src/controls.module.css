@@ -135,6 +135,19 @@
   color: var(--fg2);
 }
 
+/* Text that also does something: only the pointer over it tells it from the text around it. */
+.linkPlain {
+  border-radius: var(--radius-xs);
+  color: var(--fg2);
+  font: inherit;
+}
+
+.linkPlain:hover:not(:disabled) {
+  background: var(--fill);
+  color: var(--fg);
+  text-decoration: none;
+}
+
 .iconButton {
   width: 28px;
   height: 26px;
@@ -172,6 +185,48 @@
 .iconButtonActive,
 .iconButtonActive:hover:not(:disabled) {
   background: var(--fill2);
+}
+
+/* Filter above a list */
+.filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--fill);
+  color: var(--fg);
+  font-size: var(--text-sm);
+}
+
+.filter:hover,
+.filter[aria-expanded="true"] {
+  background: var(--fill2);
+}
+
+.filter i {
+  font-size: var(--icon-14);
+  color: var(--fg2);
+}
+
+.filterOn {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.filterOn:hover,
+.filterOn[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.filterOn i {
+  color: var(--accent);
+}
+
+.filter .filterCaret {
+  font-size: var(--icon-12);
 }
 
 /* Text fields */
@@ -265,6 +320,22 @@
 
 .textarea:focus {
   box-shadow: var(--focus-ring);
+}
+
+/* Naming something in its own row */
+.nameField,
+.nameField:focus-visible {
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--field);
+  box-shadow: var(--focus-ring);
+  color: var(--fg);
+  font-size: var(--text-md);
+  outline: none;
 }
 
 /* Segmented control. It keeps the width of its segments, in a grid cell or a flex column alike. */
@@ -445,6 +516,43 @@
   transform: none;
 }
 
+/* Radio button */
+.radio {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.radioMark {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--fieldline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.radioMarkOn {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+.radioMarkOn::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fg-on-accent);
+}
+
 /* Popup button (design: button with caret-up-down) */
 .popup {
   display: inline-flex;
@@ -511,6 +619,26 @@
 
 .disclosureCaretOpen {
   transform: rotate(90deg);
+}
+
+/* Its hover fill reaches past the label, which lines up with the text under it. */
+.disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 22px;
+  padding: 0 7px 0 5px;
+  margin-left: -5px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--fg2);
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+.disclosure:hover {
+  background: var(--fill);
 }
 
 .reveal {

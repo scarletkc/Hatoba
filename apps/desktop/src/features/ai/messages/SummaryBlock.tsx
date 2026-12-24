@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from "react";
-import { Card, DisclosureCaret, Icon, controlStyles } from "@hatoba/ui";
+import { Card, DisclosureButton, controlStyles } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { Markdown } from "./Markdown";
@@ -13,11 +13,9 @@ export const SummaryBlock = memo(function SummaryBlock({ text, flash }: { text: 
   }, [flash]);
   return (
     <Card className={cx(s.summary, flash && s.flash)}>
-      <button type="button" className={s.summaryHead} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <Icon name="arrows-in-line-vertical" size={14} />
-        <span>{t("ai.summary")}</span>
-        <DisclosureCaret open={open} size={12} />
-      </button>
+      <DisclosureButton open={open} icon="arrows-in-line-vertical" onClick={() => setOpen((v) => !v)}>
+        {t("ai.summary")}
+      </DisclosureButton>
       {open && (
         <div className={cx(s.summaryBody, controlStyles.reveal)}>
           <Markdown text={text} />

@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ButtonHTMLAttributes,
   type MouseEvent as ReactMouseEvent,
   type ReactElement,
   type ReactNode,
@@ -670,6 +671,21 @@ export function ContextMenu({ menu, entries }: { menu: ReturnType<typeof useMenu
   return menu.anchor && <Menu anchor={menu.anchor} entries={entries} onClose={menu.close} minWidth={168} />;
 }
 
+/** A command in a popover that isn't a `Menu`: it looks as a menu's row does, and the pointer highlights it as one. */
+export function PopoverItem({
+  icon,
+  className,
+  children,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { icon: string }) {
+  return (
+    <button type="button" className={cx(o.menuItem, o.popoverItem, className)} {...rest}>
+      <Icon name={icon} className={o.menuIcon} />
+      {children}
+    </button>
+  );
+}
+
 export interface SelectOption<V> {
   value: V;
   label: string;
@@ -1082,8 +1098,10 @@ export function FormSheet({
   subtitle,
   width,
   busy,
+  disabled,
   submitLabel,
   closeOnBackdrop,
+  whileLocked,
   className,
   onSubmit,
   onClose,
@@ -1093,8 +1111,11 @@ export function FormSheet({
   subtitle?: ReactNode;
   width?: number;
   busy?: boolean;
+  /** Not filled in yet, so neither its action nor Enter submits it. */
+  disabled?: boolean;
   submitLabel: ReactNode;
   closeOnBackdrop?: boolean;
+  whileLocked?: boolean;
   /** The form's class. */
   className?: string;
   onSubmit: () => void;
@@ -1107,7 +1128,8 @@ export function FormSheet({
       width={width}
       onClose={busy ? undefined : onClose}
       closeOnBackdrop={closeOnBackdrop}
-      footer={<SheetActions label={submitLabel} busy={busy} form={formId} onCancel={onClose} />}
+      whileLocked={whileLocked}
+      footer={<SheetActions label={submitLabel} busy={busy} disabled={disabled} form={formId} onCancel={onClose} />}
     >
       <SheetHeader title={title} subtitle={subtitle} />
       <form

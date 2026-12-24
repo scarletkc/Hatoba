@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction 
 import {
   Button,
   Callout,
-  DisclosureCaret,
+  DisclosureButton,
   ErrorText,
   HintText,
   Icon,
@@ -446,15 +446,14 @@ function ReviewPhase({
         )}
 
         <div className={s.wrangler}>
-          <button
-            type="button"
+          <DisclosureButton
+            open={form.namesOpen}
+            caretFirst
             className={s.disclosure}
-            aria-expanded={form.namesOpen}
             onClick={() => set((f) => ({ ...f, namesOpen: !f.namesOpen }))}
           >
-            <DisclosureCaret open={form.namesOpen} />
             {t("sync.dep.names")}
-          </button>
+          </DisclosureButton>
           {form.namesOpen && (
             <div className={cx(s.fields, controlStyles.reveal)}>
               {nameField("worker", "workerName", workerId, t("sync.dep.workerName"))}

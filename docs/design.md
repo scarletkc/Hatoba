@@ -35,16 +35,22 @@ then asks for.
 | --- | --- |
 | A command | `Button`: `primary` for the one main action, `danger` for one that deletes |
 | A command shown as an icon | `IconButton` |
-| A quiet command inside text or a row | `LinkButton` |
+| A quiet command inside text or a row | `LinkButton`; `plain` for text that also does something, such as a version that copies itself |
+| A command in a popover, under what the popover shows | `PopoverItem` |
+| The header of something it shows and hides | `DisclosureButton`; `DisclosureCaret` in a header of your own |
 | One choice from a few, all visible | `Segmented` |
+| One choice from a few that takes a line or two each, in a form | `Radio` |
 | One choice from many | `PopupSelect`, or `PopupButton` with a menu of your own when it holds more than one plain list |
 | A typed value with usual ones to pick from | `ComboField` |
 | One choice from a few that each need a sentence, such as the first step of a setup | `OptionCards` of `OptionCard`s |
 | On or off | `Switch` for a setting that applies at once, `Checkbox` for a choice a form submits |
+| What a list above shows, such as only favorites | `FilterButton` |
 | Actions on a row or a view | `Menu` and `useMenu`, or `ContextMenu` on right-click |
 | A settings page | `PageHeader`, then `Section` and `Group` of `Row`s |
 | A form field with its label and error | `FormRow` around `TextField` or `TextArea` |
 | A list of things | `ListRow`, with `EmptyState` when there are none |
+| The part of a row that opens it, beside the row's own buttons and switches | `RowButton` |
+| A new name for something, typed in its own row | `NameField` |
 | A task that needs a form | `FormSheet`, or `Sheet` with `SheetHeader` and `SheetActions` |
 | A question before a step that can't be undone | `confirm()` |
 | A dialog with its own actions | `Dialog`, with a `DialogList` of the things it is about |

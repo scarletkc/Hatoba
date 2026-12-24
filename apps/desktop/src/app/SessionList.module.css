@@ -35,24 +35,11 @@
 .add {
   width: 24px;
   height: 24px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
   color: var(--fg2);
-  font-size: var(--icon-16);
 }
 
-.add:hover {
-  background: var(--fill);
-  color: var(--fg);
-}
-
+.add:hover:not(:disabled),
 .add[aria-expanded="true"] {
-  background: var(--fill2);
   color: var(--fg);
 }
 

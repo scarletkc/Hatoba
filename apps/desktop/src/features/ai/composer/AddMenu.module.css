@@ -5,15 +5,8 @@
 
 .button {
   position: relative;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 26px;
   height: 24px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
   color: var(--fg2);
 }
 
@@ -29,8 +22,8 @@
   box-shadow: 0 0 0 1.5px var(--field);
 }
 
-.button:hover,
-.buttonOpen {
+.button:hover:not(:disabled),
+.button[aria-expanded="true"] {
   background: var(--fill);
   color: var(--fg);
 }

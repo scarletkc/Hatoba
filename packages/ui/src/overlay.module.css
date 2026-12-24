@@ -65,11 +65,13 @@
 /* One highlight, from the pointer or the arrow keys alike (Menu's focus), never one of each. Windows' and Linux's own
    menus mark it with a neutral fill, macOS's with the accent color. */
 .menuItemFocused:not(:disabled),
+.popoverItem:hover:not(:disabled),
 .completionActive {
   background: var(--fill);
 }
 
 :root[data-platform="macos"] .menuItemFocused:not(:disabled),
+:root[data-platform="macos"] .popoverItem:hover:not(:disabled),
 :root[data-platform="macos"] .completionActive {
   background: var(--accent);
   color: var(--fg-on-accent);
@@ -88,6 +90,7 @@
 :root[data-platform="macos"] .menuItemFocused:not(:disabled) .menuHint,
 :root[data-platform="macos"] .menuItemFocused:not(:disabled) .menuShortcut,
 :root[data-platform="macos"] .menuItemFocused:not(:disabled) .menuIcon,
+:root[data-platform="macos"] .popoverItem:hover:not(:disabled) .menuIcon,
 :root[data-platform="macos"] .menuItemFocused .menuCaret {
   color: var(--fg-on-accent);
 }
@@ -99,6 +102,11 @@
 /* The row whose submenu is open while the keys or the pointer are in the submenu. */
 .menuItemOpen {
   background: var(--fill);
+}
+
+/* No check marks in a popover, so its label starts where the popover's own text does. */
+.popoverItem {
+  padding-left: 10px;
 }
 
 .menuCaret {

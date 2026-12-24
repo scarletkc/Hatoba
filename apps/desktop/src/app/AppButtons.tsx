@@ -1,4 +1,4 @@
-import { Icon, Tooltip } from "@hatoba/ui";
+import { IconButton } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { shortcutLabel } from "@/lib/platform";
 import { useApp } from "./store";
@@ -10,16 +10,20 @@ export function AppButtons() {
   const platform = useApp((st) => st.info.platform);
   return (
     <>
-      <Tooltip label={t("sidebar.lock")} shortcut={shortcutLabel(platform, "Ctrl+Shift+L", "⌘L")}>
-        <button type="button" className={s.barButton} onClick={() => void useApp.getState().lock()}>
-          <Icon name="lock-simple" size={16} />
-        </button>
-      </Tooltip>
-      <Tooltip label={t("sidebar.settings")} shortcut={shortcutLabel(platform, "Ctrl+,", "⌘,")}>
-        <button type="button" className={s.barButton} onClick={() => useApp.getState().openSettings(true)}>
-          <Icon name="gear-six" size={16} />
-        </button>
-      </Tooltip>
+      <IconButton
+        icon="lock-simple"
+        label={t("sidebar.lock")}
+        shortcut={shortcutLabel(platform, "Ctrl+Shift+L", "⌘L")}
+        className={s.barButton}
+        onClick={() => void useApp.getState().lock()}
+      />
+      <IconButton
+        icon="gear-six"
+        label={t("sidebar.settings")}
+        shortcut={shortcutLabel(platform, "Ctrl+,", "⌘,")}
+        className={s.barButton}
+        onClick={() => useApp.getState().openSettings(true)}
+      />
     </>
   );
 }

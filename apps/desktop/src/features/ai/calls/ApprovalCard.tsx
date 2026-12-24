@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from "react";
-import { Button, Chip, ErrorText, HintText, Icon, LinkButton, isImeEvent } from "@hatoba/ui";
+import { Button, Chip, ErrorText, HintText, Icon, LinkButton, TextArea, TextField, isImeEvent } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import type { AiToolCall, McpToolInfo } from "@/ipc/types";
 import { cx } from "@/lib/cx";
@@ -200,11 +200,10 @@ export function ApprovalCard({
           }}
         >
           {kind === "fetch_url" ? (
-            <input
-              className={s.input}
+            <TextField
+              mono
               value={draft.main}
               aria-label={t("ai.approval.url")}
-              spellCheck={false}
               onChange={(e) => setDraft({ ...draft, main: e.target.value })}
               autoFocus
             />
@@ -215,8 +214,8 @@ export function ApprovalCard({
                   {kind === "edit_file" ? t("ai.approval.newString") : t("ai.approval.content")}
                 </div>
               )}
-              <textarea
-                className={cx(s.input, s.textarea)}
+              <TextArea
+                className={s.textarea}
                 value={draft.main}
                 aria-label={
                   kind === "send_input"
@@ -229,7 +228,6 @@ export function ApprovalCard({
                           ? t("ai.approval.content")
                           : t("ai.call.input")
                 }
-                spellCheck={false}
                 rows={Math.min(fileChange ? 14 : 8, Math.max(2, draft.main.split("\n").length))}
                 onChange={(e) => {
                   setInvalid(false);
@@ -246,12 +244,12 @@ export function ApprovalCard({
           {kind === "run_command" && (
             <label className={s.inline}>
               {t("ai.approval.workdir")}
-              <input
-                className={cx(s.input, s.dirInput)}
+              <TextField
+                mono
+                fieldClassName={s.dirInput}
                 value={draft.dir}
                 aria-label={t("ai.approval.workdir")}
                 placeholder={t("ai.approval.homeDir")}
-                spellCheck={false}
                 onChange={(e) => setDraft({ ...draft, dir: e.target.value })}
               />
             </label>
@@ -259,8 +257,9 @@ export function ApprovalCard({
           {kind === "run_command" && (
             <label className={s.inline}>
               {t("ai.approval.timeout")}
-              <input
-                className={cx(s.input, s.number)}
+              <TextField
+                mono
+                fieldClassName={s.number}
                 type="number"
                 min={1}
                 max={600}
@@ -282,8 +281,9 @@ export function ApprovalCard({
               )}
               <label className={s.inline}>
                 {t("ai.approval.wait")}
-                <input
-                  className={cx(s.input, s.number)}
+                <TextField
+                  mono
+                  fieldClassName={s.number}
                   type="number"
                   min={1}
                   max={120}
@@ -343,10 +343,10 @@ export function ApprovalCard({
 
       {question !== null && mode === "view" && (
         <div className={s.rejectRow}>
-          <input
-            className={s.input}
+          <TextField
             value={question}
             aria-label={t("ai.side.question")}
+            spellCheck
             onChange={(e) => setQuestion(e.target.value)}
             onFocus={(e) => e.currentTarget.select()}
             onKeyDown={(e) => {
@@ -373,11 +373,11 @@ export function ApprovalCard({
 
       {mode === "reject" ? (
         <div className={s.rejectRow}>
-          <input
-            className={s.input}
+          <TextField
             value={reason}
             placeholder={t("ai.approval.reasonPlaceholder")}
             aria-label={t("ai.approval.reason")}
+            spellCheck
             onChange={(e) => setReason(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !isImeEvent(e)) {

@@ -1,15 +1,5 @@
-import { useCallback, useState, type FormEvent } from "react";
-import {
-  Button,
-  Dialog,
-  ErrorText,
-  FooterSpacer,
-  Sheet,
-  SheetActions,
-  SheetHeader,
-  TextField,
-  toast,
-} from "@hatoba/ui";
+import { useCallback, useId, useState } from "react";
+import { Button, Dialog, ErrorText, FooterSpacer, FormSheet, Sheet, SheetHeader, TextField, toast } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
 import { NewPasswordFields, useNewPassword } from "@/features/onboarding/PasswordStrength";
@@ -52,6 +42,7 @@ export function VerifyPasswordDialog({
   onClose: () => void;
 }) {
   const t = useT();
+  const formId = useId();
   const { password, setPassword, busy, error, setError, submit } = usePasswordForm(async (entered, clear) => {
     await onVerify(entered);
     clear();
@@ -69,13 +60,14 @@ export function VerifyPasswordDialog({
           <Button onClick={onClose} disabled={busy}>
             {t("btn.cancel")}
           </Button>
-          <Button variant="primary" busy={busy} disabled={!password} onClick={() => void submit()}>
+          <Button variant="primary" type="submit" form={formId} busy={busy} disabled={!password}>
             {t("settings.verify.submit")}
           </Button>
         </>
       }
     >
       <form
+        id={formId}
         className={s.verify}
         onSubmit={(e) => {
           e.preventDefault();
@@ -99,7 +91,6 @@ export function VerifyPasswordDialog({
         <div className={s.errorSlot} role="alert">
           {error}
         </div>
-        <button type="submit" hidden />
       </form>
     </Dialog>
   );
@@ -116,8 +107,7 @@ export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
 
   const canSubmit = !!current && pw.valid && !busy;
 
-  const submit = async (e?: FormEvent) => {
-    e?.preventDefault();
+  const submit = async () => {
     if (!canSubmit) return;
     setBusy(true);
     setCurrentError(null);
@@ -134,52 +124,46 @@ export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Sheet
+    <FormSheet
+      title={t("settings.change.title")}
+      subtitle={syncOn ? t("sync.password.body") : undefined}
       width={480}
-      onClose={busy ? undefined : onClose}
+      busy={busy}
+      disabled={!canSubmit}
+      submitLabel={t("settings.change.submit")}
       closeOnBackdrop={false}
-      footer={
-        <SheetActions
-          label={t("settings.change.submit")}
-          busy={busy}
-          disabled={!canSubmit}
-          onAction={() => void submit()}
-          onCancel={onClose}
-        />
-      }
+      className={s.form}
+      onSubmit={() => void submit()}
+      onClose={onClose}
     >
-      <SheetHeader title={t("settings.change.title")} subtitle={syncOn ? t("sync.password.body") : undefined} />
-      <form className={s.form} onSubmit={(e) => void submit(e)}>
-        <div className={s.field}>
-          <label className={s.label} htmlFor="current-password">
-            {t("settings.change.current")}
-          </label>
-          <TextField
-            id="current-password"
-            large
-            secret
-            autoFocus
-            autoComplete="current-password"
-            invalid={!!currentError}
-            readOnly={busy}
-            value={current}
-            onChange={(e) => {
-              setCurrent(e.target.value);
-              setCurrentError(null);
-            }}
-          />
-          {currentError && <ErrorText>{currentError}</ErrorText>}
-        </div>
-        <NewPasswordFields
-          state={pw}
-          disabled={busy}
-          passwordLabel={t("settings.change.new")}
-          confirmLabel={t("vault.field.confirm")}
+      <div className={s.field}>
+        <label className={s.label} htmlFor="current-password">
+          {t("settings.change.current")}
+        </label>
+        <TextField
+          id="current-password"
+          large
+          secret
+          autoFocus
+          autoComplete="current-password"
+          invalid={!!currentError}
+          readOnly={busy}
+          value={current}
+          onChange={(e) => {
+            setCurrent(e.target.value);
+            setCurrentError(null);
+          }}
         />
-        {error && <ErrorText>{error}</ErrorText>}
-        <button type="submit" hidden />
-      </form>
-    </Sheet>
+        {currentError && <ErrorText>{currentError}</ErrorText>}
+      </div>
+      <NewPasswordFields
+        state={pw}
+        disabled={busy}
+        passwordLabel={t("settings.change.new")}
+        confirmLabel={t("vault.field.confirm")}
+      />
+      {error && <ErrorText>{error}</ErrorText>}
+    </FormSheet>
   );
 }
 
@@ -201,8 +185,7 @@ export function SetPinDialog({ onClose }: { onClose: () => void }) {
   const mismatch = confirm.length > 0 && confirm !== pin;
   const canSubmit = !!password && pinLength >= MIN_PIN_CHARS && confirm === pin && !busy;
 
-  const submit = async (e?: FormEvent) => {
-    e?.preventDefault();
+  const submit = async () => {
     if (!canSubmit) return;
     setBusy(true);
     setPasswordError(null);
@@ -220,84 +203,78 @@ export function SetPinDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Sheet
+    <FormSheet
+      title={t("settings.pin.title")}
+      subtitle={t("settings.pin.body")}
       width={420}
-      onClose={busy ? undefined : onClose}
+      busy={busy}
+      disabled={!canSubmit}
+      submitLabel={t("settings.pin.submit")}
       closeOnBackdrop={false}
-      footer={
-        <SheetActions
-          label={t("settings.pin.submit")}
-          busy={busy}
-          disabled={!canSubmit}
-          onAction={() => void submit()}
-          onCancel={onClose}
-        />
-      }
+      className={s.form}
+      onSubmit={() => void submit()}
+      onClose={onClose}
     >
-      <SheetHeader title={t("settings.pin.title")} subtitle={t("settings.pin.body")} />
-      <form className={s.form} onSubmit={(e) => void submit(e)}>
-        <div className={s.field}>
-          <label className={s.label} htmlFor="pin-master-password">
-            {t("vault.field.master")}
-          </label>
-          <TextField
-            id="pin-master-password"
-            large
-            secret
-            autoFocus
-            autoComplete="current-password"
-            invalid={!!passwordError}
-            readOnly={busy}
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              setPasswordError(null);
-            }}
-          />
-          {passwordError && <ErrorText>{passwordError}</ErrorText>}
-        </div>
-        <div className={s.field}>
-          <label className={s.label} htmlFor="pin-new">
-            {t("settings.pin.pin")}
-          </label>
-          <TextField
-            id="pin-new"
-            large
-            secret
-            autoComplete="off"
-            invalid={tooShort}
-            readOnly={busy}
-            value={pin}
-            onChange={(e) => {
-              setPin(e.target.value);
-              setError(null);
-            }}
-          />
-          {tooShort && <ErrorText>{t("settings.pin.tooShort")}</ErrorText>}
-        </div>
-        <div className={s.field}>
-          <label className={s.label} htmlFor="pin-confirm">
-            {t("settings.pin.confirm")}
-          </label>
-          <TextField
-            id="pin-confirm"
-            large
-            secret
-            autoComplete="off"
-            invalid={mismatch}
-            readOnly={busy}
-            value={confirm}
-            onChange={(e) => {
-              setConfirm(e.target.value);
-              setError(null);
-            }}
-          />
-          {mismatch && <ErrorText>{t("settings.pin.mismatch")}</ErrorText>}
-        </div>
-        {error && <ErrorText>{error}</ErrorText>}
-        <button type="submit" hidden />
-      </form>
-    </Sheet>
+      <div className={s.field}>
+        <label className={s.label} htmlFor="pin-master-password">
+          {t("vault.field.master")}
+        </label>
+        <TextField
+          id="pin-master-password"
+          large
+          secret
+          autoFocus
+          autoComplete="current-password"
+          invalid={!!passwordError}
+          readOnly={busy}
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            setPasswordError(null);
+          }}
+        />
+        {passwordError && <ErrorText>{passwordError}</ErrorText>}
+      </div>
+      <div className={s.field}>
+        <label className={s.label} htmlFor="pin-new">
+          {t("settings.pin.pin")}
+        </label>
+        <TextField
+          id="pin-new"
+          large
+          secret
+          autoComplete="off"
+          invalid={tooShort}
+          readOnly={busy}
+          value={pin}
+          onChange={(e) => {
+            setPin(e.target.value);
+            setError(null);
+          }}
+        />
+        {tooShort && <ErrorText>{t("settings.pin.tooShort")}</ErrorText>}
+      </div>
+      <div className={s.field}>
+        <label className={s.label} htmlFor="pin-confirm">
+          {t("settings.pin.confirm")}
+        </label>
+        <TextField
+          id="pin-confirm"
+          large
+          secret
+          autoComplete="off"
+          invalid={mismatch}
+          readOnly={busy}
+          value={confirm}
+          onChange={(e) => {
+            setConfirm(e.target.value);
+            setError(null);
+          }}
+        />
+        {mismatch && <ErrorText>{t("settings.pin.mismatch")}</ErrorText>}
+      </div>
+      {error && <ErrorText>{error}</ErrorText>}
+    </FormSheet>
   );
 }
 

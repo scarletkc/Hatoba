@@ -179,7 +179,7 @@
   padding-left: 32px;
 }
 
-/* Two classes: it overrides `.input` and `.textarea` below. */
+/* Two classes: it overrides `.textarea` below. */
 .editMessage .editInput {
   min-height: 34px;
   font-family: var(--font-sans);
@@ -224,26 +224,6 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-6);
-}
-
-.reasoningHead,
-.summaryHead {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-6);
-  height: 22px;
-  padding: 0 7px 0 5px;
-  margin-left: -5px;
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--fg2);
-  font-size: var(--text-sm);
-}
-
-.reasoningHead:hover,
-.summaryHead:hover {
-  background: var(--fill);
 }
 
 /* A reply's first line until something streams: the reasoning header's height, text and icon place. */
@@ -627,34 +607,16 @@
   gap: var(--space-6);
 }
 
-.input {
-  width: 100%;
-  min-width: 0;
-  height: var(--field-height);
-  padding: 0 8px;
-  border: 0;
+/* As tall as its rows, where a `TextArea` fills the space it is given. */
+.textarea {
+  flex: none;
+  height: auto;
+  min-height: 0;
+  padding: 6px 8px;
   border-radius: var(--radius-sm);
-  background: var(--field);
-  box-shadow: 0 0 0 0.5px var(--fieldline);
   font-family: var(--font-mono);
   font-size: var(--text-sm);
-  outline: none;
-}
-
-.input:focus {
-  box-shadow: var(--focus-ring);
-}
-
-/* The ring above marks focus; the global :focus-visible outline would add a square one. */
-.input:focus-visible {
-  outline: none;
-}
-
-.textarea {
-  height: auto;
-  padding: 6px 8px;
   line-height: 1.5;
-  resize: vertical;
 }
 
 .number {
@@ -664,7 +626,6 @@
 
 .dirInput {
   flex: 1 1 160px;
-  width: auto;
 }
 
 .inline {
@@ -727,13 +688,12 @@
   white-space: nowrap;
 }
 
-.keyChip button {
-  border: 0;
-  padding: 0;
-  background: none;
-  display: inline-flex;
+/* Smaller than a small IconButton, so the chip stays as tall as the field's row. */
+.keyRemove {
+  width: 14px;
+  height: 14px;
+  margin-inline: -2px;
   color: var(--fg2);
-  font-size: var(--icon-10);
 }
 
 /* A key Hatoba can’t press. */
@@ -742,7 +702,7 @@
   background: color-mix(in srgb, var(--red) 12%, transparent);
 }
 
-.keyChipBad button {
+.keyChipBad .keyRemove {
   color: inherit;
 }
 
@@ -779,6 +739,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
+  font-size: var(--text-sm);
 }
 
 /* Run now and stop asking, for this conversation or on this device. */
@@ -815,10 +776,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4);
-}
-
-.rejectRow .input {
-  font-family: var(--font-sans);
 }
 
 /* A side question and its answer, set apart from the conversation: nothing stores them. */

@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
-import { Button, ErrorText, Group, HintText, Icon, LinkButton, Section } from "@hatoba/ui";
+import { Button, DisclosureCaret, ErrorText, Group, HintText, LinkButton, Section } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
 import { formatBytes, useT } from "@/i18n";
 import type { AppError, SkillFileView } from "@/ipc/types";
@@ -95,7 +95,8 @@ function ContentBlock({
   const t = useT();
   const bytes = byteCount(content);
   return (
-    <div className={cx(s.block, open && s.blockOpen)}>
+    <div className={s.block}>
+      {/* eslint-disable-next-line no-restricted-syntax -- a file's row, with its size at the end */}
       <button
         type="button"
         className={s.blockHead}
@@ -103,9 +104,7 @@ function ContentBlock({
         aria-label={t("aiSettings.skills.file.toggle", { path })}
         onClick={onToggle}
       >
-        <span className={s.fileToggle} aria-hidden>
-          <Icon name="caret-right" />
-        </span>
+        <DisclosureCaret open={open} className={s.blockCaret} />
         <span className={s.blockPath}>{path}</span>
         <span className={cx(s.size, bytes > SKILL_FILE_MAX_BYTES && s.counterOver)}>{formatBytes(bytes)}</span>
       </button>

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Icon, Tooltip, WordBreaks } from "@hatoba/ui";
+import { Icon, IconButton, WordBreaks } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import s from "./CornerCard.module.css";
@@ -28,11 +28,7 @@ export function CornerCard({
         <span className={s.title}>
           <WordBreaks>{title}</WordBreaks>
         </span>
-        <Tooltip label={t("btn.close")}>
-          <button type="button" className={s.close} onClick={onClose}>
-            <Icon name="x" />
-          </button>
-        </Tooltip>
+        <IconButton icon="x" size={14} small label={t("btn.close")} className={s.close} onClick={onClose} />
       </div>
       {body && (
         <p className={s.body}>
