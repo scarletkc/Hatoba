@@ -28,8 +28,9 @@ const REUSE = [
   },
   {
     // A template that looks up one class, as in s[`dot_${state}`], is fine.
-    selector:
-      "JSXAttribute[name.name='className'] > JSXExpressionContainer > :matches(TemplateLiteral, ConditionalExpression > TemplateLiteral)",
+    selector: ["", "ConditionalExpression > "]
+      .map((branch) => `JSXAttribute[name.name='className'] > JSXExpressionContainer > ${branch}TemplateLiteral`)
+      .join(", "),
     message: "Join class names with cx() from @/lib/cx.",
   },
   {
