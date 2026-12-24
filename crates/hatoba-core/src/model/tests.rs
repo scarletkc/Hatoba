@@ -660,6 +660,10 @@ fn ai_items_match_the_spec_shape() {
         provider_id: "p2".into(),
         model_id: "jev-latest".into(),
     });
+    settings.ai.quick_model = Some(AiModelRef {
+        provider_id: "p1".into(),
+        model_id: "m-small".into(),
+    });
     settings.ai.auto_compact_limit = Some(200_000);
     let value = serde_json::to_value(Item::Settings(settings)).unwrap();
     assert_eq!(
@@ -673,6 +677,7 @@ fn ai_items_match_the_spec_shape() {
             "custom_instructions": "Answer in English.",
             "send_terminal_screen": true,
             "judge_model": {"provider_id": "p2", "model_id": "jev-latest"},
+            "quick_model": {"provider_id": "p1", "model_id": "m-small"},
             "memory": true,
             "text_size": 13,
             "auto_compact_limit": 200_000
@@ -1932,6 +1937,7 @@ fn golden_json_fixtures_cover_every_item_and_nested_enum() {
                         provider_id: "p2".into(),
                         model_id: "jev-latest".into(),
                     }),
+                    quick_model: None,
                     memory: true,
                     text_size: 13,
                     auto_compact_limit: None,

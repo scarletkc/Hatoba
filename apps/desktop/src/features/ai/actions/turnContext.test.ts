@@ -82,6 +82,7 @@ const settings = (send_terminal_screen: boolean): AiSettingsView => ({
   text_size: 13,
   auto_compact_limit: null,
   judge_model: null,
+  quick_model: null,
 });
 
 beforeEach(() => {
