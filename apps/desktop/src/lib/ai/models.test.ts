@@ -49,6 +49,7 @@ describe("conversationModel", () => {
     text_size: 13,
     auto_compact_limit: null,
     judge_model: null,
+    quick_model: null,
   };
 
   it("uses the default model for a new conversation", () => {

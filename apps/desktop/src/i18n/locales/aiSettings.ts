@@ -133,6 +133,9 @@ export default defineMessages({
     "aiSettings.default.noChatModel": "先添加一个带有对话模型的服务商。",
     "aiSettings.default.effort": "新对话的思考程度",
     "aiSettings.default.effortHint": "模型没有这个程度时，会使用比它低的最接近的程度。",
+    "aiSettings.quick": "快速模型",
+    "aiSettings.quick.hint": "用于给对话起标题等简单任务，选便宜的小模型就够了。",
+    "aiSettings.quick.same": "与对话相同",
     "aiSettings.context": "上下文",
     "aiSettings.context.limit": "自动压缩上限",
     "aiSettings.context.limitHint": "上下文接近这个 token 数时自动压缩对话；模型的上下文窗口更小时，以窗口为准。",
@@ -256,6 +259,7 @@ export default defineMessages({
     "aiSettings.mode.manual": "手动批准",
     "aiSettings.mode.auto": "自动批准",
     "aiSettings.mode.bypass": "绕过批准",
+    "aiSettings.titles": "自动生成对话标题",
     "aiSettings.suggest": "预测下一条消息",
     "aiSettings.suggest.hint":
       "助手回复后，对话的模型会预测你的下一条消息，用灰字显示在空的输入框里。按 Tab 填入。每次预测都会向模型多发一个请求，会增加费用或额度消耗，因此默认关闭。",
@@ -631,6 +635,9 @@ export default defineMessages({
     "aiSettings.default.noChatModel": "Add a provider whose models can chat.",
     "aiSettings.default.effort": "Thinking level for new conversations",
     "aiSettings.default.effortHint": "A model without this level uses its closest lower one.",
+    "aiSettings.quick": "Quick Model",
+    "aiSettings.quick.hint": "For small tasks, such as naming conversations. A small, low-cost model is enough.",
+    "aiSettings.quick.same": "Same as conversation",
     "aiSettings.context": "Context",
     "aiSettings.context.limit": "Auto-Compact Limit",
     "aiSettings.context.limitHint":
@@ -758,6 +765,7 @@ export default defineMessages({
     "aiSettings.mode.manual": "Manual approval",
     "aiSettings.mode.auto": "Auto",
     "aiSettings.mode.bypass": "Bypass",
+    "aiSettings.titles": "Generate conversation titles",
     "aiSettings.suggest": "Suggest next message",
     "aiSettings.suggest.hint":
       "After a reply, the conversation’s model suggests your next message, shown in gray in the empty input box. Press Tab to use it. Each suggestion is one more request to the model and adds to your costs or usage, so it’s off by default.",
@@ -1146,6 +1154,9 @@ export default defineMessages({
     "aiSettings.default.noChatModel": "先に、会話に使えるモデルのあるプロバイダーを追加してください。",
     "aiSettings.default.effort": "新しい会話の思考レベル",
     "aiSettings.default.effortHint": "このレベルがないモデルでは、それより低い最も近いレベルを使います。",
+    "aiSettings.quick": "高速モデル",
+    "aiSettings.quick.hint": "会話のタイトル付けなど、簡単な処理に使います。低料金の小型モデルで十分です。",
+    "aiSettings.quick.same": "会話と同じ",
     "aiSettings.context": "コンテキスト",
     "aiSettings.context.limit": "自動圧縮の上限",
     "aiSettings.context.limitHint":
@@ -1275,6 +1286,7 @@ export default defineMessages({
     "aiSettings.mode.manual": "手動承認",
     "aiSettings.mode.auto": "自動承認",
     "aiSettings.mode.bypass": "承認をバイパス",
+    "aiSettings.titles": "会話のタイトルを自動生成",
     "aiSettings.suggest": "次のメッセージを予測",
     "aiSettings.suggest.hint":
       "返信のあと、会話のモデルが次のメッセージを予測し、空の入力欄に薄い文字で表示します。Tab で入力されます。予測のたびにモデルへのリクエストが 1 回増え、料金や使用量が増えるため、既定ではオフです。",
@@ -1651,6 +1663,9 @@ export default defineMessages({
     "aiSettings.default.noChatModel": "先新增一個帶有對話模型的供應商。",
     "aiSettings.default.effort": "新對話的思考程度",
     "aiSettings.default.effortHint": "模型沒有這個程度時，會使用比它低的最接近的程度。",
+    "aiSettings.quick": "快速模型",
+    "aiSettings.quick.hint": "用於為對話命名等簡單工作，選便宜的小模型就夠了。",
+    "aiSettings.quick.same": "與對話相同",
     "aiSettings.context": "上下文",
     "aiSettings.context.limit": "自動壓縮上限",
     "aiSettings.context.limitHint": "上下文接近這個 token 數時自動壓縮對話；模型的上下文視窗更小時，以視窗為準。",
@@ -1774,6 +1789,7 @@ export default defineMessages({
     "aiSettings.mode.manual": "手動核准",
     "aiSettings.mode.auto": "自動核准",
     "aiSettings.mode.bypass": "繞過核准",
+    "aiSettings.titles": "自動產生對話標題",
     "aiSettings.suggest": "預測下一則訊息",
     "aiSettings.suggest.hint":
       "助理回覆後，對話的模型會預測你的下一則訊息，以灰字顯示在空白的輸入框裡。按 Tab 填入。每次預測都會向模型多送出一個請求，會增加費用或額度消耗，因此預設關閉。",

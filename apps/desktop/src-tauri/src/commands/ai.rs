@@ -131,6 +131,7 @@ fn ai_settings_view(s: &AiSettings) -> AiSettingsView {
         custom_instructions: s.custom_instructions.clone(),
         send_terminal_screen: s.send_terminal_screen,
         judge_model: s.judge_model.as_ref().map(model_ref_view),
+        quick_model: s.quick_model.as_ref().map(model_ref_view),
         memory: s.memory,
         text_size: s.text_size,
         auto_compact_limit: s.auto_compact_limit,
@@ -299,7 +300,11 @@ pub(crate) fn delete_provider(v: &mut Vault, id: &str) -> AppResult<()> {
     v.delete(id)?;
     let mut settings = v.settings();
     let mut changed = false;
-    for chosen in [&mut settings.ai.default_model, &mut settings.ai.judge_model] {
+    for chosen in [
+        &mut settings.ai.default_model,
+        &mut settings.ai.judge_model,
+        &mut settings.ai.quick_model,
+    ] {
         if chosen.as_ref().is_some_and(|m| m.provider_id == id) {
             *chosen = None;
             changed = true;
@@ -1238,6 +1243,22 @@ pub async fn ai_suggest_stop(state: State<'_, AppState>, conversation_id: String
     Ok(())
 }
 
+/// Replaces the title a new conversation took from its first message with one the quick model
+/// writes, or without one the model of `context`; `null` when the title stays as it is.
+#[tauri::command]
+#[specta::specta]
+pub async fn ai_conversation_generate_title(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    context: AiTurnContext,
+) -> AppResult<Option<AiConversationView>> {
+    state
+        .ai
+        .generate_title(&state.vault, &AppEnv(app), &id, &context)
+        .await
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_search(state: State<'_, AppState>, query: String) -> AppResult<Vec<AiSearchHit>> {
@@ -1882,6 +1903,28 @@ mod tests {
         delete_provider(&mut v, &chat.id).unwrap();
         let ai = v.settings().ai;
         assert_eq!((ai.default_model, ai.judge_model), (None, None));
+    }
+
+    #[test]
+    fn the_quick_model_must_chat_and_goes_with_its_provider() {
+        let mut v = vault();
+        let input = provider_input(None, Some(KEY));
+        let chat = save_provider(&mut v, &input, input.base_url.clone()).unwrap();
+        let mut judges = provider_input(None, Some(KEY));
+        judges.protocol = AiProtocol::SystemOne;
+        let judges = save_provider(&mut v, &judges, judges.base_url.clone()).unwrap();
+
+        let refused = patch(|p| p.quick_model = Clearable::Set(model(&judges.id, "m1")));
+        let err = save_ai_settings(&mut v, &refused).unwrap_err();
+        assert_eq!(err.field.as_deref(), Some("quick_model"));
+        let chosen = patch(|p| p.quick_model = Clearable::Set(model(&chat.id, "m1")));
+        assert!(save_ai_settings(&mut v, &chosen).unwrap());
+        assert_eq!(
+            ai_settings_view(&v.settings().ai).quick_model,
+            Some(model(&chat.id, "m1"))
+        );
+        delete_provider(&mut v, &chat.id).unwrap();
+        assert_eq!(v.settings().ai.quick_model, None);
     }
 
     #[test]

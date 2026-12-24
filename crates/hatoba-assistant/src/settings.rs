@@ -52,8 +52,8 @@ fn patched_model(
 
 /// A reference the user changed must point at an existing provider and model or search
 /// provider; an unchanged one is kept as it is, even when it dangles (e.g. the item it
-/// names has not synced to this device yet). The default model must be one that chats; the
-/// judge of Auto mode may be a model of any provider, a System One one included.
+/// names has not synced to this device yet). The default and the quick model must be ones that
+/// chat; the judge of Auto mode may be a model of any provider, a System One one included.
 pub fn save_ai_settings(v: &mut Vault, patch: &AiSettingsPatch) -> AppResult<bool> {
     let mut settings = v.settings();
     let current = &settings.ai;
@@ -70,6 +70,13 @@ pub fn save_ai_settings(v: &mut Vault, patch: &AiSettingsPatch) -> AppResult<boo
         current.judge_model.as_ref(),
         &patch.judge_model,
         false,
+    )?;
+    let quick_model = patched_model(
+        v,
+        "quick_model",
+        current.quick_model.as_ref(),
+        &patch.quick_model,
+        true,
     )?;
     let search_provider_id = match &patch.search_provider_id {
         Clearable::Keep => current.search_provider_id.clone(),
@@ -113,6 +120,7 @@ pub fn save_ai_settings(v: &mut Vault, patch: &AiSettingsPatch) -> AppResult<boo
             .send_terminal_screen
             .unwrap_or(current.send_terminal_screen),
         judge_model,
+        quick_model,
         memory: patch.memory.unwrap_or(current.memory),
         text_size: patch.text_size.map_or(current.text_size, |size| {
             size.clamp(AI_TEXT_SIZE_MIN, AI_TEXT_SIZE_MAX)

@@ -140,6 +140,10 @@ The labels that these files name in English, as the interface shows them in Simp
 
 | en | zh-CN |
 |---|---|
+| Quick Model | 快速模型 |
+| Default Model | 默认模型 |
+| Generate conversation titles | 自动生成对话标题 |
+| This Device | 此设备 |
 | Search conversations | 搜索对话 |
 | Open | 打开 |
 | Fork | 创建分支 |

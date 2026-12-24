@@ -247,6 +247,15 @@ export function AiPane() {
                   minWidth={160}
                 />
               </SettingRow>
+              <SettingRow label={t("aiSettings.quick")} hint={t("aiSettings.quick.hint")}>
+                <ModelSelect
+                  choices={modelChoices(providers)}
+                  value={data.settings.quick_model}
+                  label={t("aiSettings.quick")}
+                  noneLabel={t("aiSettings.quick.same")}
+                  onChange={(quick_model) => void saveSettings({ quick_model })}
+                />
+              </SettingRow>
             </Group>
           </section>
 
@@ -471,7 +480,8 @@ function ModelSelect({
   choices: ModelChoice[];
   value: AiModelRef | null;
   label: string;
-  placeholder: string;
+  /** Left out when `noneLabel` is a choice as good as a model, which the button then shows. */
+  placeholder?: string;
   noneLabel?: string;
   onChange: (ref: AiModelRef | null) => void;
 }) {
@@ -506,8 +516,11 @@ function ModelSelect({
         style={{ minWidth: 260, maxWidth: 320 }}
         onClick={() => ref.current && menu.openBelow(ref.current)}
       >
-        <span className={controlStyles.popupLabel} style={selected ? undefined : { color: "var(--fg2)" }}>
-          {selected ? selected.model.name || selected.model.id : placeholder}
+        <span
+          className={controlStyles.popupLabel}
+          style={selected || !placeholder ? undefined : { color: "var(--fg2)" }}
+        >
+          {selected ? selected.model.name || selected.model.id : (placeholder ?? noneLabel)}
         </span>
         {selected && <span className={controlStyles.popupHint}>{selected.providerName}</span>}
         <Icon name="caret-up-down" className={controlStyles.popupCaret} />
@@ -871,6 +884,13 @@ function DeviceSection({ judge }: { judge: boolean | null }) {
               { value: "bypass", label: t("aiSettings.mode.bypass") },
             ]}
             onChange={(mode) => void chooseMode(mode)}
+          />
+        </SettingRow>
+        <SettingRow label={t("aiSettings.titles")}>
+          <Switch
+            label={t("aiSettings.titles")}
+            checked={prefs.ai_generate_titles}
+            onChange={(ai_generate_titles) => setPrefs({ ai_generate_titles })}
           />
         </SettingRow>
         <SettingRow
