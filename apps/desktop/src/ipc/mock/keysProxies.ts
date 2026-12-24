@@ -145,8 +145,10 @@ export function createKeysProxiesMock(ctx: MockDeps): KeysProxiesApi {
         fail("key_parse", "unsupported format", { key_kind: "unsupported_format" });
       if (text.includes("ENCRYPTED") && !input.passphrase)
         fail("key_parse", "passphrase required", { key_kind: "passphrase_required" });
-      // Stands in for the key's own, so that the same key pasted twice is found.
-      const fingerprint = `SHA256:${text.replace(/-----.*?-----|[^\w+/]/g, "").slice(-43)}`;
+      // Stands in for the key's own, so that the same key imported twice is found.
+      const source = new TextEncoder().encode(input.path ?? text.trim());
+      const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", source));
+      const fingerprint = `SHA256:${btoa(String.fromCharCode(...hash)).replace("=", "")}`;
       const saved = state.keys.find((k) => k.fingerprint === fingerprint);
       if (saved) fail("key_exists", saved.name);
       const k: KeyView = {
