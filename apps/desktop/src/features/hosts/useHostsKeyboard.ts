@@ -1,6 +1,7 @@
 import { useCallback, useRef, type KeyboardEvent, type RefObject } from "react";
-import { isImeEvent } from "@hatoba/ui";
+import { isImeEvent, type MenuAnchor } from "@hatoba/ui";
 import type { AnyHostView, HostView, LocalPrefs, QuickTarget, TelnetHostView } from "@/ipc/types";
+import { openItemMenuByKey } from "@/lib/itemMenuKey";
 import { isMac, type Platform } from "@/lib/platform";
 import type { PickKeys } from "@/lib/selection";
 import { connectTarget, connectTelnetTarget } from "@/session/connect";
@@ -47,6 +48,7 @@ export interface HostsKeyboardOptions {
   remove: (list: AnyHostView[]) => void;
   connect: (id: string) => void;
   connectAll: (list: AnyHostView[]) => void;
+  openMenu: (id: string, at: MenuAnchor) => void;
 }
 
 export function useHostsKeyboard(options: HostsKeyboardOptions): (e: KeyboardEvent) => void {
@@ -99,6 +101,9 @@ export function useHostsKeyboard(options: HostsKeyboardOptions): (e: KeyboardEve
       }
     }
     const { focusId, hostIds, selected, selectedSet, visible, view, quickRows, platform } = opts;
+    // A typed or recent target has no menu.
+    const menuId = focusId !== null && hostIds.includes(focusId) ? focusId : null;
+    if (openItemMenuByKey(e, opts.listRef.current, menuId, opts.openMenu)) return;
     const amongCards = view === "cards" && !quickRows.some((r) => r.id === focusId);
     const mod = isMac(platform) ? e.metaKey : e.ctrlKey;
     const selectedHosts = () => visible.filter((h) => selectedSet.has(h.id));
