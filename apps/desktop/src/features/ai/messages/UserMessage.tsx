@@ -3,9 +3,10 @@ import { Icon, IconButton } from "@hatoba/ui";
 import { useApp } from "@/app/store";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
-import { parseMessage, type Note } from "@/lib/ai/attachments";
+import { messageNotes, parseMessage, type Note } from "@/lib/ai/attachments";
 import { AttachmentCardFor, ScreenCard } from "../composer/AttachmentChips";
 import { MODE_ICON } from "../tools";
+import { AddedContextButton } from "./AddedContext";
 import { EditMessage } from "./EditMessage";
 import { CopyButton, ForkButton, MessageTime } from "./MessageActions";
 import { noteLabel, noteTitle, shownNotes } from "./notes";
@@ -16,7 +17,7 @@ import s from "./Messages.module.css";
  * above it, not part of the bubble; an edit shows them while it is sent, and Rust works them out again for
  * the new message. The conversation's `first` message shows no permission mode divider: its note only tells
  * the model the mode the conversation started in, which is no switch. Nor does a message show a list, the instructions
- * or the host's notes that its context starts with (`startsLists`, `startsSetup`).
+ * or the host's notes that its context starts with (`startsLists`, `startsSetup`). A button opens all of them.
  */
 export const UserMessage = memo(function UserMessage({
   entryId,
@@ -44,6 +45,7 @@ export const UserMessage = memo(function UserMessage({
   const t = useT();
   const [editing, setEditing] = useState(false);
   const parts = useMemo(() => parseMessage(text), [text]);
+  const added = useMemo(() => messageNotes(text), [text]);
   // The memories a conversation starts with are the assistant's context, not a change to show.
   const notes = shownNotes(parts.notes, startsSetup)
     .filter(
@@ -78,6 +80,7 @@ export const UserMessage = memo(function UserMessage({
         ))}
         <div className={s.userRow}>
           <div className={s.userActions}>
+            {added && <AddedContextButton notes={added} />}
             {parts.typed && <CopyButton text={parts.typed} />}
             {onResend && (
               <IconButton

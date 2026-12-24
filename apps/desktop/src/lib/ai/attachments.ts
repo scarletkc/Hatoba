@@ -15,8 +15,9 @@
  * Before them, Rust stores the notes Hatoba writes itself (`interrupted`, `host_change`,
  * `terminal_change`, `shell_change`, `model_change`, `permission_mode`, `memory`,
  * `file_revert`, `terminal_state`, `mcp_tools`, `skills`, `environment`, `user_instructions`,
- * `host_notes`); the panel shows the terminal's screen as a collapsed block, hides the memories
- * and the environment, and shows the others as dividers. The block format and its escaping are specified once, in docs/ai-assistant.md §13.3 ("Attachment
+ * `host_notes`); the panel shows the terminal's screen as a collapsed block and most of the
+ * others as dividers, and all of them as they are stored behind a button (`messageNotes`). The
+ * block format and its escaping are specified once, in docs/ai-assistant.md §13.3 ("Attachment
  * blocks"); Rust's `title_of` (crates/hatoba-assistant/src/ai/entries.rs) reads the same
  * blocks to title a conversation.
  */
@@ -553,7 +554,7 @@ const OPEN =
   /^<(interrupted|host_change|terminal_change|shell_change|model_change|permission_mode|memory|file_revert|terminal_state|mcp_tools|mcp_change|skills|environment|user_instructions|host_notes|terminal_selection|connection_diagnostics|pasted_text|file|host_file|host_directory|mcp_resource|skill|mcp_prompt)((?: [a-z_]+="[^"]*")*)>\n/;
 const DIGITS = /^\d+$/;
 
-/** `note` is null for a note that only older versions wrote, which nothing shows. */
+/** `note` is null for a note that only older versions wrote, which gets no divider. */
 type Block = { kind: "note"; note: Note | null } | { kind: "attachment"; attachment: Attachment };
 
 function blockOf(tag: string, attrs: [string, string][], body: string): Block | null {
@@ -708,13 +709,24 @@ function leadingBlock(text: string): { block: Block; rest: string } | null {
  * typed text.
  */
 export function parseMessage(text: string): MessageParts {
+  return readMessage(text).parts;
+}
+
+/** The notes a user's message starts with, as they are stored and sent, like Rust's `split_notes`. */
+export function messageNotes(text: string): string {
+  return text.slice(0, text.length - readMessage(text).sent.length).trimEnd();
+}
+
+/** `sent` is what follows the notes. */
+function readMessage(text: string): { parts: MessageParts; sent: string } {
   const parts: MessageParts = { notes: [], attachments: [], typed: text };
+  let sent = text;
   let old = false;
   for (;;) {
     const b = leadingBlock(parts.typed);
     if (!b) {
       if (parts.typed.startsWith("\n") && startsWithNote(parts.typed.slice(1))) parts.typed = parts.typed.slice(1);
-      return parts;
+      return { parts, sent };
     }
     if (b.block.kind === "note") {
       const note = b.block.note;
@@ -722,13 +734,14 @@ export function parseMessage(text: string): MessageParts {
         parts.attachments.length > 0 ||
         (note ? note.kind !== "file_revert" && parts.notes.some((n) => n.kind === note.kind) : old)
       )
-        return parts;
+        return { parts, sent };
       if (note) parts.notes.push(note);
       else old = true;
+      sent = b.rest;
     } else {
       const a = b.block.attachment;
       const single = a.kind === "diagnostics" || a.kind === "selection";
-      if (single && parts.attachments.some((x) => x.kind === a.kind)) return parts;
+      if (single && parts.attachments.some((x) => x.kind === a.kind)) return { parts, sent };
       parts.attachments.push(a);
     }
     parts.typed = b.rest;
@@ -751,6 +764,11 @@ export function splitPermissionNote(text: string): { mode: AiPermissionMode | nu
     if (first?.block.kind === "note" && first.block.note?.kind === kind) rest = first.rest;
   }
   return { mode, summary: rest };
+}
+
+/** The notes a summary starts with, as they are stored and sent, like Rust's `split_summary`. */
+export function summaryNotes(text: string): string {
+  return text.slice(0, text.length - splitPermissionNote(text).summary.length).trimEnd();
 }
 
 export function notedPermission(entries: readonly AiEntryView[]): AiPermissionMode | null {

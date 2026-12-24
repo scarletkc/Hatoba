@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { toast } from "@hatoba/ui";
 import { EditFilesHost } from "@/features/ai/calls/EditFiles";
+import { AddedContextHost } from "@/features/ai/messages/AddedContext";
 import { useAiLifecycle } from "@/features/ai/lifecycle";
 import { ForwardsPage } from "@/features/hosts/ForwardsPage";
 import { HostEditPage } from "@/features/hosts/HostEditPage";
@@ -106,6 +107,7 @@ export function WorkspaceDialogs() {
       {!locked && <SessionDialogs />}
       <UpdateDialog />
       <EditFilesHost />
+      <AddedContextHost />
     </>
   );
 }

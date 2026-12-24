@@ -17,6 +17,7 @@ import {
   makeDiagnostics,
   makePaste,
   MESSAGE_MAX_BYTES,
+  messageNotes,
   modelName,
   nextSelection,
   notedPermission,
@@ -27,6 +28,7 @@ import {
   screenStateNote,
   SELECTION_MAX_CHARS,
   splitPermissionNote,
+  summaryNotes,
   textFile,
   type Attachment,
   type DiagnosticsAttachment,
@@ -417,6 +419,18 @@ describe("Hatoba's notes", () => {
     ]) {
       expect(parseMessage(text), text).toEqual({ notes: [], attachments: [], typed: text });
     }
+  });
+
+  it("come back word for word, without what the user sent", () => {
+    const notes = [
+      noteBlock({ kind: "permission_mode", mode: "manual" }),
+      noteBlock({ kind: "environment", body: "Today's date is 2026-12-24.\n\n<\\/environment>" }),
+    ].join("\n\n");
+    expect(messageNotes(`${notes}\n\n${composeMessage("why?", [att("ls")])}`)).toBe(notes);
+    expect(messageNotes(composeMessage("<environment>\nstaging\n</environment>", []))).toBe("");
+    expect(messageNotes("why?")).toBe("");
+    expect(summaryNotes(`${notes}\n\nWe restarted nginx.`)).toBe(notes);
+    expect(summaryNotes("We restarted nginx.")).toBe("");
   });
 
   it("are typed text when the user typed them", () => {
