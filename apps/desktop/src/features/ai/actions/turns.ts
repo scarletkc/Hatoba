@@ -15,6 +15,7 @@ import { menuSources, useMcp } from "../mcp";
 import { notifyAi } from "../notify";
 import { joinMessages, messageBack, messageText, sendsQueued } from "../queue";
 import {
+  afterCompaction,
   defaultMode,
   getSlot,
   inBackground,
@@ -27,7 +28,6 @@ import {
   type Slot,
 } from "../store";
 import {
-  afterCompaction,
   editedFiles,
   entriesBefore,
   laterContextStart,
@@ -380,9 +380,7 @@ export async function compactConversation(slotId: string, instructions: string |
     patchSlot(target, (s) => ({
       compacting: false,
       entries: upsertEntry(s.entries, entry),
-      conversation: s.conversation ? { ...s.conversation, context_start: entry.entry_id } : s.conversation,
-      outcome: s.outcome?.reason === "error" ? afterCompaction(s.outcome) : s.outcome,
-      side: s.side?.error ? { ...s.side, error: afterCompaction(s.side.error) } : s.side,
+      ...afterCompaction(s, entry.entry_id),
     }));
     void reloadSlot(target);
     return true;

@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AiErrorCause, AiProviderView, AiRetry } from "@/ipc/types";
+import type { AiErrorCause, AiProviderView, AiRetry, AiTurnEvent } from "@/ipc/types";
 import type { Slot } from "../store";
 
 const ipc = vi.hoisted(() => ({
@@ -275,6 +275,20 @@ describe("a request that failed", () => {
       act(() => unmount?.());
       unmount = null;
     }
+  });
+
+  it("updates both errors when a turn compacts the conversation", () => {
+    const tooLong = { reason: "error" as const, ...side("context_too_long").error };
+    const host = mount({ outcome: tooLong });
+    act(() => button(host, "Retry")!.click());
+    const [, , onEvent] = ipc.retry.mock.calls[0] as unknown as [string, unknown, (ev: AiTurnEvent) => void];
+    // A turn's start clears both.
+    const errors = { outcome: tooLong, side: side("context_too_long") };
+    act(() => useAi.setState((s) => ({ slots: { home: { ...s.slots.home, ...errors } } })));
+    act(() => onEvent({ kind: "entry", entry: summary }));
+    act(() => useAi.setState((s) => ({ slots: { home: { ...s.slots.home, turn: null } } })));
+    expect(host.textContent!.split("The last request still has no answer.")).toHaveLength(3);
+    expect(host.textContent).not.toContain("no longer fits");
   });
 
   it("does not offer to compact a conversation that is only a summary", () => {

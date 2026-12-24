@@ -50,10 +50,6 @@ export interface RequestError {
   compacted?: boolean;
 }
 
-export function afterCompaction<E extends RequestError>(error: E): E {
-  return error.cause === "context_too_long" ? { ...error, compacted: true } : error;
-}
-
 export interface TurnState {
   phase: "starting" | "waiting" | "streaming" | "tools";
   live: LiveResponse | null;

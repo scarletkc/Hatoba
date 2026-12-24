@@ -12,7 +12,7 @@ import type {
 import type { Attachment, DiagnosticsAttachment, SelectionAttachment, SelectionState } from "@/lib/ai/attachments";
 import type { EffortPick } from "@/lib/ai/effort";
 import { sideRunning, type SideQuestion } from "./side";
-import { approvalOf, type RetryWait, type TurnOutcome, type TurnState } from "./turn";
+import { approvalOf, type RequestError, type RetryWait, type TurnOutcome, type TurnState } from "./turn";
 
 export const HOME_SLOT = "home";
 
@@ -219,6 +219,20 @@ export function catalogSyncState() {
     clearWaiting: () => {
       catalogReloadWaiting = false;
     },
+  };
+}
+
+/** Every compaction reaches the panel through this, so that no error banner still says what was true before it. */
+export function afterCompaction(
+  { conversation, outcome, side }: Pick<Slot, "conversation" | "outcome" | "side">,
+  contextStart: string,
+): Pick<Slot, "conversation" | "outcome" | "side"> {
+  const settle = <E extends RequestError>(error: E): E =>
+    error.cause === "context_too_long" ? { ...error, compacted: true } : error;
+  return {
+    conversation: conversation && { ...conversation, context_start: contextStart },
+    outcome: outcome?.reason === "error" ? settle(outcome) : outcome,
+    side: side?.error ? { ...side, error: settle(side.error) } : side,
   };
 }
 

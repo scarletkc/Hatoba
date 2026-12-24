@@ -17,7 +17,7 @@ import { addAllowances, hostRefOf, savedAllowances, useAllowances } from "../rul
 import { hardRule, type HardRule } from "../rules/autoRules";
 import { JUDGE_ERROR } from "../rules/autoText";
 import { dialectOf } from "../rules/commandRules";
-import { getSlot, patchSlot, slotOf, tabOf, useAi } from "../store";
+import { afterCompaction, getSlot, patchSlot, slotOf, tabOf, useAi } from "../store";
 import { CallRoom, nextBatch, runConcurrently } from "../batches";
 import { screenTail } from "../terminal/terminalText";
 import { DISCONNECTED, NO_TAB, readTerminal, sendInput, terminalInUse } from "../terminal/terminalTools";
@@ -54,15 +54,13 @@ function applyEvent(slotId: string, ev: AiTurnEvent) {
       { entries: s.entries, turn: s.turn, outcome: s.outcome, contextStart: before, effortIgnored: s.effortIgnored },
       ev,
     );
+    const { contextStart, outcome } = next;
     return {
       entries: next.entries,
       turn: next.turn,
-      outcome: next.outcome,
+      outcome,
       effortIgnored: next.effortIgnored ?? s.effortIgnored,
-      conversation:
-        s.conversation && next.contextStart !== before
-          ? { ...s.conversation, context_start: next.contextStart }
-          : s.conversation,
+      ...(contextStart && contextStart !== before && afterCompaction({ ...s, outcome }, contextStart)),
     };
   });
 }
