@@ -9,6 +9,7 @@ import type { CallInfo } from "../turn";
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
 const { MessageList } = await import("./Messages");
+const { AddedContextHost } = await import("./AddedContext");
 const { blankSlot, patchSlot, useAi } = await import("../store");
 const { newTurn } = await import("../turn");
 const { noteBlock } = await import("@/lib/ai/attachments");
@@ -99,6 +100,49 @@ describe("a stopped reply", () => {
     const text = render(slot([user, stopped(""), next]));
     expect(text).toContain("Previous reply cut off");
     expect(text).not.toMatch(/Stopped/);
+  });
+});
+
+describe("the context Hatoba adds", () => {
+  const environment = noteBlock({ kind: "environment", body: "Today's date is 2026-12-24." });
+  const button = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[aria-label="View Added Context"]');
+  const shown = () => document.querySelector('[role="dialog"] pre')?.textContent;
+
+  it("opens word for word from its message, outside the panel, whose Esc stops the turn", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const panelKey = vi.fn();
+    useAi.setState({ slots: { home: slot([{ ...user, text: `${environment}\n\nquestion` }]) } });
+    act(() =>
+      root.render(
+        <>
+          <div onKeyDown={panelKey}>
+            <MessageList slotId="home" host={null} empty={null} />
+          </div>
+          <AddedContextHost />
+        </>,
+      ),
+    );
+    unmount = () => {
+      root.unmount();
+      host.remove();
+    };
+    expect(shown()).toBeUndefined();
+    act(() => button(host)!.click());
+    expect(shown()).toBe(environment);
+    act(() => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(shown()).toBeUndefined();
+    expect(panelKey).not.toHaveBeenCalled();
+  });
+
+  it("is offered on a summary that starts with notes, and not where there are none", () => {
+    const summary = (text: string): AiEntryView => ({ role: "summary", entry_id: "s1", created_at: 0, text });
+    expect(button(mount(slot([summary(`${environment}\n\nWe restarted nginx.`)])))).not.toBeNull();
+    act(() => unmount?.());
+    expect(button(mount(slot([user, reply("stop"), summary("We restarted nginx.")])))).toBeNull();
   });
 });
 
