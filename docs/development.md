@@ -44,7 +44,7 @@ pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
 pnpm build
 ```
 
-Then:
+Then, to run a whole suite, as CI does on every pull request:
 
 ```sh
 cargo test --workspace                # Rust unit tests
@@ -231,7 +231,7 @@ Like the docs, the demo comes from the release's tag, so it shows the version pe
 
 ## Format and lint checks
 
-CI runs these format and lint checks on every pull request, so there is no need to run them locally:
+CI runs these checks on every pull request, so there is no need to run them locally:
 
 ```sh
 cargo fmt --all --check
