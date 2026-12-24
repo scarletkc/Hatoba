@@ -30,7 +30,7 @@ In a local terminal (a shell of this computer, see `references/terminal.md`), th
 
 ## In a Telnet or serial session
 
-A device on Telnet or a serial port has no exec channel and no files Hatoba can reach, so there the terminal tools are only **Read terminal** and **Type in terminal**: it reads the screen and types into the device's own command line, with the same approvals as elsewhere. Commands, file and search tools are not offered; web search, reading pages, skills and memory work as in any session. The AI notes and host memories of a saved Telnet or serial host work as an SSH host's.
+A device on Telnet or a serial port has no exec channel and no files Hatoba can reach, so the assistant works there with **Read terminal** and **Type in terminal**: it reads the screen and types into the device's own command line, with the same approvals as elsewhere. Commands and the file and search tools return an error without asking; web search, reading pages, skills and memory work as in any session. The AI notes and host memories of a saved Telnet or serial host work as an SSH host's.
 
 ## Permission mode
 
