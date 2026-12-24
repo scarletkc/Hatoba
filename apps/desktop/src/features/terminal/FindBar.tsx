@@ -38,6 +38,7 @@ export function FindBar({ session, onClose }: { session: LiveSession; onClose():
 
   return (
     <div className={s.bar} role="search">
+      {/* eslint-disable-next-line no-restricted-syntax -- the bar around it is the field */}
       <input
         ref={inputRef}
         className={cx(s.input, none && s.inputNone)}
@@ -71,7 +72,6 @@ export function FindBar({ session, onClose }: { session: LiveSession; onClose():
         size={14}
         label={t("terminal.find.prev")}
         shortcut={shortcutLabel(platform, "Shift+Enter", "⇧↩")}
-        className={s.button}
         onClick={() => step("prev")}
       />
       <IconButton
@@ -79,17 +79,9 @@ export function FindBar({ session, onClose }: { session: LiveSession; onClose():
         size={14}
         label={t("terminal.find.next")}
         shortcut={shortcutLabel(platform, "Enter", "↩")}
-        className={s.button}
         onClick={() => step("next")}
       />
-      <IconButton
-        icon="x"
-        size={12}
-        label={t("terminal.find.close")}
-        shortcut="Esc"
-        className={s.button}
-        onClick={onClose}
-      />
+      <IconButton icon="x" size={12} label={t("terminal.find.close")} shortcut="Esc" onClick={onClose} />
     </div>
   );
 }

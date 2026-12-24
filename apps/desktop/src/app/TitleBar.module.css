@@ -27,28 +27,11 @@
 }
 
 .navButton {
-  width: 28px;
   height: 28px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--fg2);
-}
-
-.navButton:hover:not(:disabled) {
-  background: var(--fill);
-}
-
-/* Only a menu's button: the sidebar's toggle carries aria-expanded too, and shows no state. */
-.navButton[aria-haspopup="menu"][aria-expanded="true"] {
-  background: var(--fill2);
 }
 
 .navButton:disabled {
+  color: var(--fg2);
   opacity: 0.35;
 }
 
@@ -75,51 +58,26 @@
 
 /* In the accent, since it shows only when there is something new to install. */
 .updateButton {
-  width: 28px;
   height: 28px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   margin-right: var(--space-4);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
   color: var(--accent);
 }
 
-.updateButton:hover {
+.updateButton:hover:not(:disabled) {
   background: var(--accenttint);
 }
 
 /* The AI panel toggle. */
 .aiButton {
   position: relative;
-  width: 28px;
   height: 28px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   margin-right: 12px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
   color: var(--fg2);
-}
-
-.aiButton:hover {
-  background: var(--fill);
 }
 
 /* No window controls after it on macOS. */
 :root[data-platform="macos"] .aiButton {
   margin-right: 8px;
-}
-
-.aiButtonOn,
-.aiButtonOn:hover {
-  background: var(--fill2);
 }
 
 .aiDot {

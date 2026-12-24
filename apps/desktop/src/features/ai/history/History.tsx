@@ -5,11 +5,11 @@ import {
   Icon,
   IconButton,
   LinkButton,
+  NameField,
   SearchField,
   StatusLine,
   Tooltip,
   confirm,
-  isImeEvent,
   useMenu,
   type MenuEntry,
 } from "@hatoba/ui";
@@ -202,13 +202,16 @@ export function History({
               >
                 <div className={s.rowMain}>
                   {renaming === c.id ? (
-                    <TitleInput
+                    <NameField
                       initial={c.title}
-                      onDone={(title) => {
+                      label={t("ai.history.renameLabel")}
+                      maxLength={MAX_TITLE_CHARS}
+                      onSave={(value) => {
                         setRenaming(null);
-                        if (title !== null && title.trim() && title.trim() !== c.title)
-                          void renameConversation(c.id, title.trim());
+                        const title = value.trim();
+                        if (title && title !== c.title) void renameConversation(c.id, title);
                       }}
+                      onCancel={() => setRenaming(null)}
                       returnFocus={() => renamingMore.current?.focus()}
                     />
                   ) : (
@@ -333,6 +336,7 @@ function SearchResults({
         const c = history?.find((x) => x.id === hit.conversation_id);
         const title = c?.title || t("ai.untitled");
         return (
+          // eslint-disable-next-line no-restricted-syntax -- a row of the results
           <button
             key={hit.conversation_id}
             type="button"
@@ -367,54 +371,5 @@ function SearchResults({
         );
       })}
     </div>
-  );
-}
-
-function TitleInput({
-  initial,
-  onDone,
-  returnFocus,
-}: {
-  initial: string;
-  onDone: (title: string | null) => void;
-  /** Takes the focus when Enter or Escape closes the field, which would otherwise drop it to the page. */
-  returnFocus: () => void;
-}) {
-  const t = useT();
-  const ref = useRef<HTMLInputElement>(null);
-  const done = useRef(false);
-  const [value, setValue] = useState(initial);
-  useEffect(() => {
-    ref.current?.focus();
-    ref.current?.select();
-  }, []);
-  const finish = (v: string | null, byKey: boolean) => {
-    if (done.current) return;
-    done.current = true;
-    onDone(v);
-    // After `done` is set, so the blur this causes doesn't save what Escape cancelled.
-    if (byKey) returnFocus();
-  };
-  return (
-    <input
-      ref={ref}
-      className={s.renameInput}
-      value={value}
-      maxLength={MAX_TITLE_CHARS}
-      aria-label={t("ai.history.renameLabel")}
-      onChange={(e) => setValue(e.target.value)}
-      onClick={(e) => e.stopPropagation()}
-      onBlur={() => finish(value, false)}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.key === "Enter" && !isImeEvent(e)) {
-          e.preventDefault();
-          finish(value, true);
-        } else if (e.key === "Escape") {
-          e.preventDefault();
-          finish(null, true);
-        }
-      }}
-    />
   );
 }

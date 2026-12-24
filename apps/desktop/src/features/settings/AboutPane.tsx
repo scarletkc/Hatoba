@@ -96,14 +96,14 @@ export function AboutPane() {
       <div className={s.header}>
         <AppLogo className={s.logo} />
         <div className={s.name}>Hatoba</div>
-        <button
-          type="button"
+        <LinkButton
+          tone="plain"
           className={s.version}
           title={t("settings.about.copyVersion")}
           onClick={() => void copy(version)}
         >
           {t("settings.about.version", { version })}
-        </button>
+        </LinkButton>
       </div>
 
       <Group>

@@ -13,6 +13,7 @@ import {
   EmptyState,
   ErrorText,
   IconButton,
+  LinkButton,
   Menu,
   PageHeader,
   Spinner,
@@ -571,13 +572,8 @@ function RunningAddress({
   if (kind === "remote")
     return <span className={s.serverAddress}>{t("terminal.fwd.onServer", { addr: address })}</span>;
   return (
-    <button
-      type="button"
-      className={s.address}
-      title={t("terminal.fwd.copy", { addr: address })}
-      onClick={() => onCopy(address)}
-    >
+    <LinkButton className={s.address} title={t("terminal.fwd.copy", { addr: address })} onClick={() => onCopy(address)}>
       {address}
-    </button>
+    </LinkButton>
   );
 }

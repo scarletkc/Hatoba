@@ -178,15 +178,7 @@
   top: 5px;
   right: 5px;
   width: 24px;
-  height: 22px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: var(--btn);
-  box-shadow: var(--shadow-btn);
-  color: var(--fg2);
+  padding: 0;
   opacity: 0;
   transition-property: opacity, background-color, color;
   transition-duration: var(--motion-fade);
@@ -239,22 +231,8 @@
 }
 
 .summary {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-6);
-  min-height: 22px;
-  padding: 0 7px 0 5px;
-  margin-left: -5px;
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: transparent;
   color: var(--fg);
   font: inherit;
-  text-align: left;
-}
-
-.summary:hover {
-  background: var(--fill);
 }
 
 .detailsBody {

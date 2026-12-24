@@ -1,4 +1,4 @@
-import { Icon, IconButton, Spinner } from "@hatoba/ui";
+import { Icon, IconButton, LinkButton, Spinner } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { useTabs } from "@/app/tabs";
 import { useT } from "@/i18n";
@@ -44,15 +44,14 @@ function EditRow({ edit }: { edit: RemoteEditView }) {
             : (edit.error ?? t("sftp.edit.state.cancelled"));
   return (
     <div className={s.row}>
-      <button
-        type="button"
+      <LinkButton
         className={s.open}
         title={`${t("sftp.edit.openAgain")}\n${edit.remote_path}`}
         onClick={() => void reopenEdit(edit)}
       >
         <Icon name="note-pencil" size={14} color="var(--accent)" />
         <span className={s.name}>{edit.name}</span>
-      </button>
+      </LinkButton>
       <span
         className={cx(s.status, bad && s.statusFailed, conflict && s.statusConflict)}
         title={bad ? status : undefined}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { focusOwner, Icon, Menu, Tooltip, useMenu, type MenuEntry, type MenuRow } from "@hatoba/ui";
+import { focusOwner, IconButton, Menu, useMenu, type MenuEntry, type MenuRow } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { AppMenuAction } from "@/ipc/types";
@@ -91,22 +91,21 @@ export function AppMenuButton() {
   ];
   return (
     <>
-      <Tooltip label={t("appMenu.button")}>
-        <button
-          type="button"
-          className={s.navButton}
-          aria-haspopup="menu"
-          aria-expanded={menu.anchor !== null}
-          // The menu hands the focus back to the terminal or the field it came from.
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={(e) => {
-            setEdit(appEditEntries(focusOwner(document.activeElement), t, platform));
-            menu.openBelow(e.currentTarget);
-          }}
-        >
-          <Icon name="list" size={18} />
-        </button>
-      </Tooltip>
+      <IconButton
+        icon="list"
+        size={18}
+        label={t("appMenu.button")}
+        active={menu.anchor !== null}
+        className={s.navButton}
+        aria-haspopup="menu"
+        aria-expanded={menu.anchor !== null}
+        // The menu hands the focus back to the terminal or the field it came from.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={(e) => {
+          setEdit(appEditEntries(focusOwner(document.activeElement), t, platform));
+          menu.openBelow(e.currentTarget);
+        }}
+      />
       {menu.anchor && <Menu anchor={menu.anchor} entries={entries} onClose={menu.close} />}
     </>
   );

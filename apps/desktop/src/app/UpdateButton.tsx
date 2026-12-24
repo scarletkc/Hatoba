@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Icon, Tooltip } from "@hatoba/ui";
+import { IconButton } from "@hatoba/ui";
 import { offerInstall, useOfferedUpdate, useUpdateBusy, useUpdateLabel } from "./update";
 import s from "./TitleBar.module.css";
 
@@ -16,10 +16,12 @@ export function UpdateButton() {
   if (version !== null && !busy && ready !== version) setReady(version);
   if (label === null || ready !== version) return null;
   return (
-    <Tooltip label={label}>
-      <button type="button" className={s.updateButton} aria-label={label} onClick={() => void offerInstall()}>
-        <Icon name="arrow-circle-down" size={18} />
-      </button>
-    </Tooltip>
+    <IconButton
+      icon="arrow-circle-down"
+      size={18}
+      label={label}
+      className={s.updateButton}
+      onClick={() => void offerInstall()}
+    />
   );
 }
