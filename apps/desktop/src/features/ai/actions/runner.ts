@@ -145,6 +145,12 @@ type TurnEnd = (
   context: AiTurnContext,
 ) => Promise<void>;
 
+/** Why the tools that need the tab's session cannot run now, as the result their calls get. */
+function sessionMissing(target: ReturnType<typeof attachedTab>): string | null {
+  if (!target) return NO_TAB;
+  return target.session?.status === "connected" && target.tab.sessionId ? null : DISCONNECTED;
+}
+
 export class TurnRunner {
   /** Moves with the conversation (Connect to host), and into the background of its tab and back. */
   slotId: string;
@@ -433,7 +439,8 @@ export class TurnRunner {
     this.releases.set(call.id, release);
     try {
       const kind = toolKind(call.name);
-      if (needsSession(kind) && !this.target()) return await this.answer(convId, call.id, NO_TAB);
+      const missing = needsSession(kind) ? sessionMissing(this.target()) : null;
+      if (missing) return await this.answer(convId, call.id, missing);
       if (!this.acting) return;
       this.setCall({ id: call.id, state: "running" });
       await this.execute(convId, call, kind, null, false);
@@ -445,8 +452,9 @@ export class TurnRunner {
 
   private async handleCall(convId: string, call: AiToolCall) {
     const kind = toolKind(call.name);
-    // With no terminal tab, a terminal tool cannot run, so it gets its error without asking first.
-    if (needsSession(kind) && !this.target()) return this.answer(convId, call.id, NO_TAB);
+    // Without a connected terminal tab, a terminal tool cannot run, so it gets its error without asking first.
+    const missing = needsSession(kind) ? sessionMissing(this.target()) : null;
+    if (missing) return this.answer(convId, call.id, missing);
     // Nor can `send_input` while another conversation's turn holds the tab's terminal.
     const taken = kind === "send_input" ? this.terminalTaken() : null;
     if (taken) return this.answer(convId, call.id, taken);
@@ -597,7 +605,8 @@ export class TurnRunner {
     const { target, dialect, allows } = this.allowance(convId);
     for (const call of calls) {
       const kind = toolKind(call.name);
-      if (!PREFETCHED.includes(kind) || this.verdicts.has(call.id) || (needsSession(kind) && !target)) continue;
+      if (!PREFETCHED.includes(kind) || this.verdicts.has(call.id) || (needsSession(kind) && sessionMissing(target)))
+        continue;
       const args = parseArgs(call.arguments) ?? {};
       if (!mustAsk({ kind, mode: "auto", allowed: allows(kind, args) }) || hardRule({ kind, args, dialect })) continue;
       this.verdicts.set(call.id, this.askJudge(convId, call.id, null));
@@ -635,11 +644,8 @@ export class TurnRunner {
     if (kind === "unknown") return this.report(convId, call.id, error(`There is no tool named "${call.name}".`));
 
     const target = this.target();
-    if (needsSession(kind)) {
-      if (!target) return this.report(convId, call.id, error(NO_TAB));
-      if (!target.session || target.session.status !== "connected" || !target.tab.sessionId)
-        return this.report(convId, call.id, error(DISCONNECTED));
-    }
+    const missing = needsSession(kind) ? sessionMissing(target) : null;
+    if (missing) return this.report(convId, call.id, error(missing));
     try {
       if (kind === "read_terminal") {
         const result = await readTerminal(target!.session!, args, this.abort.signal);

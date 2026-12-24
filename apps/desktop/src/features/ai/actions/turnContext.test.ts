@@ -114,6 +114,14 @@ describe("turnContext", () => {
     });
   });
 
+  it("keeps the terminal, and so its tools, while the tab is not connected", () => {
+    attach(quickTab.id, view(null, null));
+    for (const status of ["connecting", "disconnected", "failed"] as const) {
+      useTabs.setState({ tabs: [{ ...quickTab, status }] });
+      expect(turnContext(quickTab.id)).toMatchObject({ target: quickTab.target, tab: true, session_id: null });
+    }
+  });
+
   it("names the conversation's permission mode", () => {
     attach(quickTab.id, view(null, null), "bypass");
     expect(turnContext(quickTab.id)?.permission_mode).toBe("bypass");

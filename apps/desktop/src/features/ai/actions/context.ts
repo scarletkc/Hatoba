@@ -50,7 +50,8 @@ export function turnContext(slotId: string): AiTurnContext | null {
       : conversation?.local
         ? { device: conversation.local, shell: null, kind: null }
         : null,
-    tab: connected,
+    // Also while it is disconnected: the tools stay, and a call that needs the session fails.
+    tab: !!attached,
     device: attached?.tab.telnet ? "telnet" : attached?.tab.serial ? "serial" : null,
     session_id: connected ? (attached.tab.sessionId ?? null) : null,
     disabled_mcp_servers: slot.mcpOff,

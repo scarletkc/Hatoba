@@ -245,6 +245,25 @@ afterEach(() => {
   resetForLock();
 });
 
+describe("calls while the tab is disconnected", () => {
+  it.each(["manual", "auto"] as const)("fail at once in %s mode, without asking or judging", async (mode) => {
+    ipc.judge.mockReturnValue(new Promise(() => {}));
+    useTabs.setState({ tabs: [{ ...tab, status: "disconnected", sessionId: null }] });
+    await respond(mode, [
+      read("call_1"),
+      call("call_2", "write_file", { path: "/etc/motd", content: "hi" }),
+      call("call_3", "read_terminal", {}),
+      call("call_4", "fetch_url", { url: "https://example.com" }),
+    ]);
+    await until(() => ipc.result.mock.calls.length === 3);
+    expect(ipc.result.mock.calls.map(([, id, result]) => [id, result.status, result.content])).toEqual(
+      ["call_1", "call_2", "call_3"].map((id) => [id, "error", expect.stringContaining("The session is disconnected")]),
+    );
+    expect(ipc.judge.mock.calls.map((c) => c[1])).toEqual(mode === "auto" ? ["call_4"] : []);
+    expect(ran()).toEqual([]);
+  });
+});
+
 describe("calls that only read run together", () => {
   it("runs a run of read-only calls at once, and a call that asks alone, after them and before the rest", async () => {
     await respond("manual", [
