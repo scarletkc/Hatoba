@@ -18,12 +18,12 @@ import {
 import { formatBytes, useT, type MessageKey } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { AppError, SkillDetail, SkillView } from "@/ipc/types";
+import { byteCount } from "@/lib/bytes";
 import { cx } from "@/lib/cx";
 import {
   SKILL_DESCRIPTION_MAX,
   SKILL_FILE_MAX_BYTES,
   SKILL_MAX_FILES,
-  byteLength,
   descriptionLength,
   draftFromDetail,
   emptyDraft,
@@ -155,7 +155,7 @@ export function SkillDialog({
   const descProblem =
     problems.description && (submitted || problems.description !== "empty") ? problems.description : null;
   const descLength = descriptionLength(draft.description);
-  const bodyBytes = byteLength(draft.body);
+  const bodyBytes = byteCount(draft.body);
 
   return (
     <Sheet
@@ -325,7 +325,7 @@ function FileEditor({
   onRemove: () => void;
 }) {
   const t = useT();
-  const bytes = byteLength(file.content);
+  const bytes = byteCount(file.content);
   const label = file.path.trim() || t("aiSettings.skills.file.unnamed");
   return (
     <div className={s.file}>

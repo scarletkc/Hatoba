@@ -6,7 +6,6 @@ import { t } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { DroppedFile } from "@/ipc/types";
 import {
-  baseName,
   checkFile,
   chipShown,
   droppedFile,
@@ -24,6 +23,7 @@ import {
   type PasteAttachment,
   type SelectionAttachment,
 } from "@/lib/ai/attachments";
+import { baseName } from "@/lib/fileName";
 import { localName } from "@/lib/ai/place";
 import { pickInput } from "../queue";
 import {

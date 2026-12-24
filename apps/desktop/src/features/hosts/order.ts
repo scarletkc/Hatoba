@@ -1,3 +1,4 @@
+import { nameCollator } from "@/i18n";
 import type { HostView, SerialHostView } from "@/ipc/types";
 import type { ListSort } from "./ui";
 
@@ -23,7 +24,7 @@ export function applyFilter<T extends HostLike>(hosts: T[], filter: HostFilter):
 }
 
 export function sortHosts<T extends HostLike>(hosts: T[], sort: ListSort, locale: string): T[] {
-  const collator = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
+  const collator = nameCollator(locale);
   const byName = (a: T, b: T) => collator.compare(a.name, b.name);
   const out = [...hosts];
   switch (sort) {

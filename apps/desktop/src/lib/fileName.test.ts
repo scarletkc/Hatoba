@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { dateStamp, safeFileName, timeStamp } from "./fileName";
+import { baseName, dateStamp, safeFileName, timeStamp } from "./fileName";
+
+it("takes a path's last part, whichever slashes it has", () => {
+  expect(baseName("C:\\Users\\kc\\notes.txt")).toBe("notes.txt");
+  expect(baseName("/home/kc/notes.txt")).toBe("notes.txt");
+  expect(baseName("/var/log/")).toBe("log");
+  expect(baseName("/")).toBe("/");
+});
 
 describe("safeFileName", () => {
   it("drops characters file systems refuse", () => {
