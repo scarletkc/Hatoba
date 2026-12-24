@@ -416,9 +416,9 @@ async fn chat_completions_retries_without_stream_options_and_estimates_usage() {
     );
     let used = entry.usage.unwrap();
     assert!(used.estimated);
-    assert_eq!(used.output_tokens, 3, "11 characters ≈ 3 tokens");
-    let request_chars = serde_json::to_string(&bodies[1]).unwrap().chars().count() as u64;
-    assert_eq!(used.input_tokens, request_chars.div_ceil(4));
+    assert_eq!(used.output_tokens, 3, "11 bytes ≈ 3 tokens");
+    let request_bytes = serde_json::to_string(&bodies[1]).unwrap().len() as u64;
+    assert_eq!(used.input_tokens, request_bytes.div_ceil(4));
     assert_eq!(events.last(), Some(&StreamEvent::Usage(used)));
 }
 

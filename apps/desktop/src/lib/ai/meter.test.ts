@@ -43,7 +43,7 @@ describe("context meter", () => {
 
   it("counts streamed text and warns at 80%", () => {
     const entries = [user("1", "hi"), assistant("2", { input_tokens: 1500, output_tokens: 100, estimated: false })];
-    const m = contextUsage({ entries, contextStart: null, model: M1, contextWindow: 2000, pending: "y".repeat(40) });
+    const m = contextUsage({ entries, contextStart: null, model: M1, contextWindow: 2000, pendingBytes: 40 });
     expect(m.tokens).toBe(1610);
     expect(m.warn).toBe(true);
   });
@@ -102,9 +102,10 @@ describe("context meter", () => {
 });
 
 describe("token helpers", () => {
-  it("estimates about four characters per token", () => {
+  it("estimates about four UTF-8 bytes per token, as Rust does", () => {
     expect(estimateTokens("")).toBe(0);
     expect(estimateTokens("abcde")).toBe(2);
+    expect(estimateTokens("重启服务")).toBe(3);
   });
 
   it("formats counts compactly", () => {

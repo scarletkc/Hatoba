@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 
 use super::McpTool;
 pub use super::check::{check_arguments, mismatch_result};
+use crate::tokens::estimate_tokens;
 use crate::tools::{CALL_MCP_TOOL, MAX_RESULT_CHARS, SEARCH_TOOLS, escape_closing_tag, one_line};
 
 pub const DEFER_PERCENT: u64 = 10;
@@ -23,12 +24,6 @@ pub const UNKNOWN_WINDOW: u64 = 32_000;
 pub const DEFAULT_MATCHES: usize = 5;
 pub const MAX_MATCHES: usize = 20;
 pub const LIST_TAG: &str = "mcp_tools";
-
-/// As the panel's meter counts: UTF-16 units, rounded up.
-#[must_use]
-pub fn estimate_tokens(text: &str) -> u64 {
-    text.encode_utf16().count().div_ceil(4) as u64
-}
 
 #[must_use]
 pub fn window(context_window: Option<u64>) -> u64 {

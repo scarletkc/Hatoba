@@ -50,6 +50,7 @@ describe("reduceTurnEvent", () => {
     expect(s.turn?.live).toEqual({
       text: "Checking the disk.",
       reasoning: "The user wants disk usage.",
+      bytes: 44,
       thinking: false,
       toolCalls: [{ id: "c1", name: "run_command", arguments: '{"command":"df -h"}' }],
       usage: { input_tokens: 10, output_tokens: 5, estimated: false },

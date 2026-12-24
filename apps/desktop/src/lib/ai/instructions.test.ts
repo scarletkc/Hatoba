@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { byteCount, charCount, HOST_NOTES_MAX_BYTES, INSTRUCTIONS_MAX_BYTES, textSize } from "./instructions";
+import { byteCount } from "../bytes";
+import { charCount, HOST_NOTES_MAX_BYTES, INSTRUCTIONS_MAX_BYTES, textSize } from "./instructions";
 
 describe("custom instructions and host notes", () => {
   it("counts characters the way Rust does", () => {
