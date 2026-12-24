@@ -5,6 +5,7 @@ use hatoba_ai::AiError;
 use hatoba_ai::chat::{StreamEvent, stream_chat};
 use hatoba_ai::entry::{AiEntry, AssistantEntry, EntryBody};
 use hatoba_ai::provider::ModelSpec;
+use hatoba_ai::tokens::estimate_tokens;
 use hatoba_ai::tools::{self, escape_closing_tag};
 use hatoba_core::Vault;
 use hatoba_core::model::Item;
@@ -393,9 +394,6 @@ const COMPACT_OUTPUT_PERCENT: u64 = 9;
 
 const AUTO_COMPACT_TENTHS: u64 = 9;
 
-/// The same as the panel's meter.
-const CHARS_PER_TOKEN: usize = 4;
-
 pub(super) enum CompactFailure {
     Stopped,
     Failed {
@@ -519,9 +517,4 @@ fn entry_text(entry: &AiEntry) -> std::borrow::Cow<'_, str> {
             text.into()
         }
     }
-}
-
-/// Counts UTF-16 units like the WebView's `length`.
-pub(super) fn estimate_tokens(text: &str) -> u64 {
-    text.encode_utf16().count().div_ceil(CHARS_PER_TOKEN) as u64
 }
