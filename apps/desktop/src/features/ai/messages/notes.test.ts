@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { translate, type Locale, type MessageKey, type Params } from "@/i18n";
-import { composeMessage, fileRevertNote, parseMessage } from "@/lib/ai/attachments";
-import { noteLabel, noteTitle } from "./notes";
+import { composeMessage, fileRevertNote, noteBlock, parseMessage } from "@/lib/ai/attachments";
+import { noteLabel, noteTitle, shownNotes } from "./notes";
 
 const tr = (locale: Locale) => (key: MessageKey, params?: Params) => translate(locale, key, params);
 
@@ -159,6 +159,39 @@ describe("the list of skills", () => {
     expect(noteLabel(tr("en"), note(0))).toBe("No skills available");
     expect(noteLabel(tr("zh-CN"), note(2))).toBe("列出了 2 个技能");
     expect(noteLabel(tr("ja"), note(2))).toBe("スキルを 2 個一覧にしました");
+  });
+});
+
+describe("the environment, the instructions and the host's notes", () => {
+  // `environment_block`, `user_instructions_block` and `host_notes_block` in crates/hatoba-ai/src/tools.
+  const environment = "<environment>\nToday's date is 2026-12-24.\n</environment>\n\n";
+  const instructions = "<user_instructions>\nBe brief.\n</user_instructions>\n\n";
+  const hostNotes = '<host_notes host="prod-db">\nPostgreSQL 16.\n</host_notes>\n\n';
+  const label = (stored: string) => shownNotes(parseMessage(stored).notes, false).map((n) => noteLabel(tr("en"), n));
+
+  it("come after the lists and read back", () => {
+    const stored = `${environment}${instructions}${hostNotes}hello`;
+    const { notes, typed } = parseMessage(stored);
+    expect(typed).toBe("hello");
+    expect(notes.map((n) => n.kind)).toEqual(["environment", "user_instructions", "host_notes"]);
+    const skills = { kind: "skills", count: 0, body: "None." } as const;
+    expect(composeMessage("hello", [], [...[...notes].reverse(), skills])).toBe(`${noteBlock(skills)}\n\n${stored}`);
+  });
+
+  it("show a change of the instructions and the notes, and never the environment", () => {
+    expect(label(`${environment}${instructions}${hostNotes}hello`)).toEqual([
+      "Custom instructions updated",
+      "AI notes of prod-db updated",
+    ]);
+    const none =
+      "<user_instructions>\nThe user has no instructions from this message on. Earlier ones no longer apply.\n</user_instructions>\n\n<host_notes>\nThere are no host notes from this message on. Earlier ones no longer apply.\n</host_notes>\n\nhello";
+    expect(label(none)).toEqual(["Custom instructions cleared", "AI notes of the host cleared"]);
+  });
+
+  it("leave out the notes of a host the conversation moved to, and all where the context starts", () => {
+    const moved = composeMessage("", [], [{ kind: "host_change", from: "web", to: "prod-db" }]);
+    expect(label(`${moved}${hostNotes}hello`)).toEqual(["Moved to prod-db (was on web)"]);
+    expect(shownNotes(parseMessage(`${environment}${instructions}${hostNotes}hello`).notes, true)).toEqual([]);
   });
 });
 

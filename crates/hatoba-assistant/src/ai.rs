@@ -205,8 +205,7 @@ struct Turn {
     cancel: CancellationToken,
     sink: Arc<dyn EventSink>,
     context: AiTurnContext,
-    /// The identification string of the tab's SSH server when the turn started, so every
-    /// request of the turn has the same system prompt.
+    /// The identification string of the tab's SSH server when the turn started.
     server_id: Option<String>,
     results: Notify,
     /// Wakes the results of the turn that wait for an earlier call's ([`AiManager::in_call_order`])
@@ -229,16 +228,16 @@ struct Turn {
     /// stay in memory no longer than the turn. No `AiManager` map lock is held while it is
     /// locked, so code holding it may take them.
     entries: Mutex<TurnEntries>,
-    /// Set when a retry starts and its context shows other MCP tools or skills than there are now.
+    /// Set when a retry starts and something its context shows in [`notes::current_notes`] changed.
     relisted: Mutex<Option<Relisted>>,
 }
 
-/// The lists of MCP tools and skills that a retried turn's requests have, as an entry of their own
-/// that is never stored, right after the entry the retry went on from. A retry stores no message,
-/// and the conversation's next one has them if they still hold.
+/// The notes of what changed that a retried turn's requests have, as an entry of their own that is
+/// never stored, right after the entry the retry went on from. A retry stores no message, and the
+/// conversation's next one has them if they still hold.
 struct Relisted {
     after: String,
-    lists: Arc<AiEntry>,
+    notes: Arc<AiEntry>,
 }
 
 struct CutOff {
@@ -606,6 +605,7 @@ mod ops;
 mod places;
 mod request;
 mod search;
+mod setup;
 mod side;
 mod skills;
 mod suggest;

@@ -27,7 +27,12 @@ export function tabHostId(tab: TabSource): string | null {
 }
 
 export function isSshTab(tab: TabSource): boolean {
-  return !tab.local && !tab.telnet && !tab.serial;
+  return !tab.local && !isDeviceTab(tab);
+}
+
+/** Over Telnet or a serial port: a command line without files or commands of its own channel. */
+export function isDeviceTab(tab: TabSource): boolean {
+  return !!tab.telnet || !!tab.serial;
 }
 
 export type SessionTab = TabSource & {

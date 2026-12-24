@@ -17,7 +17,7 @@ use super::compact::{
 use super::entries::{
     CachedEntries, Entries, append, cancel_open_calls, find_conversation, title_of,
 };
-use super::notes::{list_notes, notes_before, pending_reverts, with_place_memories};
+use super::notes::{current_notes, notes_before, pending_reverts, with_place_memories};
 use super::places::{
     Place, conversation_memory_place, conversation_place_name, entry_place, host_target,
     memory_place, moved_from, moves_to, names_server, place_name, tab_local, tab_shell, tab_target,
@@ -449,12 +449,18 @@ impl AiManager {
             .entries
             .context_from(conversation.context_start.as_deref());
         let entries = &cached.entries.list[from..];
-        let listed = list_notes(&v, &opened.turn.context, entries, offer);
+        let current = current_notes(
+            &v,
+            &opened.turn.context,
+            opened.turn.server_id.as_deref(),
+            entries,
+            offer,
+        );
         let compact = compaction_before(
             &v,
             &opened.turn.context,
             entries,
-            &format!("{}{listed}{text}", opened.plan.notes),
+            &format!("{}{current}{text}", opened.plan.notes),
         );
         if compact {
             // The compaction reads them through the turn, and the message takes them back.
@@ -466,7 +472,7 @@ impl AiManager {
             opened,
             offer,
             text,
-            Some((conversation, cached, listed)),
+            Some((conversation, cached, current)),
         )?;
         *changed = true;
         Ok(AfterOffer::Committed { started })
@@ -516,8 +522,8 @@ impl AiManager {
             mut cached,
         } = opened;
         let is_new = created.is_some();
-        let (mut conversation, mut cached, listed) = match preloaded {
-            Some((conversation, cached, listed)) => (conversation, cached, Some(listed)),
+        let (mut conversation, mut cached, current) = match preloaded {
+            Some((conversation, cached, current)) => (conversation, cached, Some(current)),
             None => {
                 let conversation = match created {
                     Some(conversation) => {
@@ -540,10 +546,10 @@ impl AiManager {
                 (conversation, cached, None)
             }
         };
-        // The lists of MCP tools and skills, when the context does not show them, read after a
-        // compaction, whose summary starts with them. Also the memories of where the message is,
-        // which a summary of where the conversation was can leave out.
-        let (listed, notes) = {
+        // What the context does not show as it is now, read after a compaction, whose summary
+        // starts with it. Also the memories of where the message is, which a summary of where the
+        // conversation was can leave out.
+        let (current, notes) = {
             let place = match &moved_to {
                 Some(to) => memory_place(
                     v,
@@ -554,20 +560,22 @@ impl AiManager {
                 None => conversation_memory_place(v, &conversation),
             };
             let notes = with_place_memories(v, &cached.entries.list, &notes, place.as_ref());
-            let listed = listed.unwrap_or_else(|| {
+            let current = current.unwrap_or_else(|| {
                 let from = cached
                     .entries
                     .context_from(conversation.context_start.as_deref());
-                list_notes(v, &turn.context, &cached.entries.list[from..], offer)
+                let entries = &cached.entries.list[from..];
+                let server_id = turn.server_id.as_deref();
+                current_notes(v, &turn.context, server_id, entries, offer)
             });
             // Names resolve through the tools the model was told of, which this message lists (or
             // an earlier one, unchanged), until a search finds others; the turn's requests change
             // them no more.
             self.0.mcp.record_offer(&id, Arc::clone(offer));
-            (listed, notes)
+            (current, notes)
         };
         // Hatoba's notes come before what the panel sent.
-        let text = format!("{notes}{listed}{text}");
+        let text = format!("{notes}{current}{text}");
         let entry = match came_from {
             Some(came_from) => AiEntry::user_from(now_ms(), text, came_from),
             None => AiEntry::user(now_ms(), text),
@@ -730,8 +738,8 @@ impl AiManager {
         })
     }
 
-    /// Tells a retried turn which MCP tools and skills there are, when its context shows others:
-    /// one was turned on or off since the message that has no answer yet.
+    /// Tells a retried turn what changed since the message that has no answer yet: an MCP tool or a
+    /// skill turned on or off, the day, the connection, the instructions or the host's notes.
     async fn relist(&self, vault: &SharedVault, conversation_id: &str, turn: &Turn) {
         let offer = self.0.mcp.offer(vault, &turn.context, &turn.cancel).await;
         let v = lock(vault);
@@ -749,19 +757,25 @@ impl AiManager {
             if nothing_to_send(&entries.list[from..]) {
                 return Ok(None);
             }
-            let lists = list_notes(&v, &turn.context, &entries.list[from..], &offer);
+            let notes = current_notes(
+                &v,
+                &turn.context,
+                turn.server_id.as_deref(),
+                &entries.list[from..],
+                &offer,
+            );
             Ok(entries
                 .ids
                 .last()
-                .filter(|_| !lists.is_empty())
+                .filter(|_| !notes.is_empty())
                 .map(|after| Relisted {
                     after: after.clone(),
-                    lists: Arc::new(AiEntry::user(now_ms(), lists.trim_end())),
+                    notes: Arc::new(AiEntry::user(now_ms(), notes.trim_end())),
                 }))
         });
         if let Ok(relisted) = relisted {
             *guard(&turn.relisted) = relisted;
-            // Also when the context shows these lists: an earlier retry may have shown others.
+            // Also when the context shows this offer: an earlier retry may have shown another.
             self.0.mcp.record_offer(conversation_id, offer);
         }
     }
@@ -859,7 +873,13 @@ impl AiManager {
             if turn.cancel.is_cancelled() || !v.is_unlocked() {
                 return Err(AiTurnEndReason::Stopped);
             }
-            SideRequest::compact(&v, &turn.context, request, COMPACT_MID_TURN_INSTRUCTION)
+            SideRequest::compact(
+                &v,
+                &turn.context,
+                turn.server_id.as_deref(),
+                request,
+                COMPACT_MID_TURN_INSTRUCTION,
+            )
         };
         match self
             .auto_compact(vault, env, conversation_id, turn, compact, offer)
@@ -975,7 +995,7 @@ impl AiManager {
             };
             let response = AssistantEntry {
                 finish: Finish::Length,
-                ..streamed.into_entry(turn.context.tab)
+                ..streamed.into_entry(turn.context.connected())
             };
             turn.replace_cut_off(&mut v, conversation_id)?;
             let mut cached = turn.synced_entries(&v, conversation_id)?;
@@ -1009,9 +1029,9 @@ impl AiManager {
         turn: &Turn,
         response: AssistantEntry,
     ) -> Result<(String, bool), Halt> {
-        // The next message is noted when it has the other set of tools, or another local shell.
+        // The next message is noted when a terminal came or went, or it has another local shell.
         let response = AssistantEntry {
-            terminal: Some(turn.context.tab),
+            terminal: Some(turn.context.connected()),
             shell: tab_shell(&turn.context),
             ..response
         };

@@ -1,6 +1,6 @@
 # Custom instructions, host notes and memory
 
-Two boxes tell the assistant what it should know in every request, without repeating it in each message: **Custom Instructions** in Settings → AI, for every conversation, and **AI Notes** in the host editor, for conversations on one host. **Memory** is what the assistant notes for itself across conversations (below). Both go into the system prompt of every request, so they reach the model provider and use part of the context window each time. Skills (`references/ai-settings.md`) suit long procedures better, because the assistant reads a skill only when a request needs it.
+Two boxes tell the assistant what it should know in every request, without repeating it in each message: **Custom Instructions** in Settings → AI, for every conversation, and **AI Notes** in the host editor, for conversations on one host. **Memory** is what the assistant notes for itself across conversations (below). The two texts go to the assistant with a conversation's first message and stay in the conversation, so every request sends them to the model provider and they use part of the context window. Skills (`references/ai-settings.md`) suit long procedures better, because the assistant reads a skill only when a request needs it.
 
 ## Custom Instructions (Settings → AI)
 
@@ -9,7 +9,7 @@ Settings → AI → **Custom Instructions**, between Web Search and Skills. Good
 - Up to 32 KB of text (UTF-8 bytes), multi-line. Below the box: the size in bytes and an estimate of the tokens it adds to every request (about 4 characters a token). Text over the limit turns red, says how many bytes are allowed, and is not saved.
 - It saves by itself a moment after you stop typing, when the box loses focus, and when you switch to another Settings tab or close Settings. There is no Save button.
 - It syncs to your other devices with the settings.
-- Every request carries it, in every conversation and in Compact.
+- Every request carries it, in every conversation and in Compact. An edit reaches a conversation that is already open with its next message, which gets a divider above it, "Custom instructions updated" or "Custom instructions cleared"; the newest text counts. The earlier text stays in the conversation's context until it is compacted.
 
 ## AI Notes (host editor)
 
@@ -17,7 +17,7 @@ The host editor (`references/hosts-and-connecting.md`) has an **AI Notes** secti
 
 - Up to 16 KB, with the same size and token estimate. Text over the limit keeps the host from being saved until it is shortened.
 - The notes are part of the host: they save with **Save**, sync with the host, and are copied by **Duplicate** in the host's row menu. The host's **Notes** section is for you and never goes to the assistant; **AI Notes** does.
-- Every request of a conversation on that host carries them: the session's host, or the conversation's host on a page. When a conversation moves to another host, the next requests carry the new host's notes.
+- Every request of a conversation on that host carries them: the session's host, or the conversation's host on a page. When a conversation moves to another host, its next message brings the new host's notes in place of the earlier ones. An edit reaches an open conversation with its next message, under a divider: "AI notes of <host> updated" or "AI notes of the host cleared".
 
 ## Memory (Settings → AI)
 

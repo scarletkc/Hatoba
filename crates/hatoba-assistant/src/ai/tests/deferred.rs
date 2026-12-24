@@ -97,7 +97,7 @@ fn user_texts(f: &Fixture, conversation_id: &str) -> Vec<String> {
     f.entries(conversation_id)
         .iter()
         .filter(|e| matches!(e.body, EntryBody::User { .. }))
-        .map(|e| user_text(e).to_owned())
+        .map(|e| without_environment(user_text(e)))
         .collect()
 }
 
@@ -845,7 +845,7 @@ async fn a_turn_that_goes_on_from_a_summary_finds_the_list_there() {
         f.entries(&conv)
             .into_iter()
             .filter_map(|e| match e.body {
-                EntryBody::Summary { text } => Some(text),
+                EntryBody::Summary { text } => Some(without_environment(&text)),
                 _ => None,
             })
             .nth(n)
@@ -1010,12 +1010,12 @@ async fn a_retry_can_call_a_tool_that_an_earlier_retry_had_not() {
 }
 
 #[tokio::test]
-async fn the_lists_of_a_retry_shift_the_entries_that_replay_their_raw_blocks() {
+async fn the_notes_of_a_retry_shift_the_entries_that_replay_their_raw_blocks() {
     let f = Fixture::new(vec![]).await;
     let turn = waiting::bare_turn(&f);
     *crate::ai::guard(&turn.relisted) = Some(crate::ai::Relisted {
         after: "02".into(),
-        lists: Arc::new(AiEntry::user(0, "lists")),
+        notes: Arc::new(AiEntry::user(0, "notes")),
     });
     let ids = ["01", "02", "03"].map(String::from);
     for (from, raw_from, shifted) in [(0, 1, 1), (0, 2, 2), (0, 3, 4), (1, 1, 1), (1, 2, 3)] {
@@ -1024,9 +1024,9 @@ async fn the_lists_of_a_retry_shift_the_entries_that_replay_their_raw_blocks() {
         let mut raw = raw_from;
         turn.add_relisted(&ids[from..], &mut context, &mut raw);
         assert_eq!(raw, shifted, "{raw_from} from {from}");
-        assert_eq!(user_text(&context[2 - from]), "lists");
+        assert_eq!(user_text(&context[2 - from]), "notes");
     }
-    // A summary took the place of what the lists follow.
+    // A summary took the place of what the notes follow.
     let mut context = vec![Arc::new(AiEntry::user(0, "entry"))];
     turn.add_relisted(&ids[2..], &mut context, &mut 0);
     assert_eq!(context.len(), 1);

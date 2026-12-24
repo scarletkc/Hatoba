@@ -9,13 +9,15 @@ import type {
   AiSideAnswer,
   AiSideEvent,
   AiSideQuestionInput,
+  AiTurnContext,
   AiTurnEvent,
 } from "@/ipc/types";
-import type { FileAttachment, PasteAttachment } from "@/lib/ai/attachments";
+import { composeMessage, parseMessage, type FileAttachment, type PasteAttachment } from "@/lib/ai/attachments";
 
 const ipc = vi.hoisted(() => ({
   get: vi.fn<(id: string) => Promise<AiConversationDetail>>(),
   send: vi.fn<(input: AiSendInput, onEvent: (event: AiTurnEvent) => void) => Promise<AiSendStarted>>(),
+  edit: vi.fn<(id: string, entryId: string, text: string, context: AiTurnContext) => Promise<AiSendStarted>>(),
   stop: vi.fn<(conversationId: string) => Promise<void>>(),
   remove: vi.fn<(conversationId: string) => Promise<void>>(),
   sideQuestion: vi.fn<(input: AiSideQuestionInput, onEvent: (event: AiSideEvent) => void) => Promise<AiSideAnswer>>(),
@@ -27,6 +29,8 @@ vi.mock("@/ipc/api", async (importActual) => ({
   api: {
     ai_conversation_get: ipc.get,
     ai_send: ipc.send,
+    ai_edit_resend: ipc.edit,
+    ai_file_changes: () => Promise.resolve([]),
     ai_stop: ipc.stop,
     ai_conversation_delete: ipc.remove,
     ai_side_question: ipc.sideQuestion,
@@ -44,8 +48,9 @@ const { queueMessage } = await import("./queued");
 const { askSideQuestion } = await import("./sideQuestions");
 const { continueHomeConversation, detachSlot, newConversation, openConversation, reloadAll, resetForLock } =
   await import("./slots");
-const { sendMessage, stopTurn } = await import("./turns");
+const { editAndResend, sendMessage, stopTurn } = await import("./turns");
 const { blankSlot, getSlot, HOME_SLOT, patchSlot, useAi } = await import("../store");
+const { useApp } = await import("@/app/store");
 
 const TAB = "tab-1";
 const OTHER = "tab-2";
@@ -560,5 +565,19 @@ describe("per-conversation drafts", () => {
       draft: "draft X for new chat",
       extras: [],
     });
+  });
+});
+
+describe("an edited message", () => {
+  it("keeps a tag the user typed at its start as text", async () => {
+    useApp.setState({ phase: "unlocked" });
+    const typed = "<environment>\nstaging\n</environment>\n\nWhy?";
+    ipc.edit.mockImplementation(async (_id, _entryId, text) => ({
+      conversation: convA,
+      user_entry: entry("e2", text),
+    }));
+    expect(await editAndResend(TAB, "ea", composeMessage(typed, []))).toBe(true);
+    const [stored] = getSlot(TAB).entries;
+    expect(parseMessage(stored.role === "user" ? stored.text : "")).toEqual({ notes: [], attachments: [], typed });
   });
 });

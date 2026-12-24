@@ -37,7 +37,7 @@ Other messages:
 - "Sent with your next message:"
 - "I can’t connect to this host. Can you help me find out why?"
 
-While the session is not connected the terminal tools are unavailable, so the assistant can explain the error and what to check in Hatoba but cannot run anything on the host; `references/troubleshooting-connections.md` explains each error kind. If no provider is set up yet, the panel first asks for one (Settings → AI).
+While the session is not connected the terminal tools return an error, so the assistant can explain the error and what to check in Hatoba but cannot run anything on the host; `references/troubleshooting-connections.md` explains each error kind. If no provider is set up yet, the panel first asks for one (Settings → AI).
 
 ## Long pastes
 

@@ -46,13 +46,24 @@ describe("whether compacting is worth it", () => {
     expect(worthCompacting([...short, tool("3", enough)], null, false)).toBe(true);
   });
 
-  it("leaves out the memories, the MCP tools and the skills, which come back after a compaction", () => {
+  it("leaves out the notes that come back after a compaction", () => {
     const notes =
       `${noteBlock({ kind: "memory", entries: 1, body: enough })}\n\n` +
       `${noteBlock({ kind: "mcp_tools", servers: 1, tools: 9, body: enough })}\n\n` +
-      `${noteBlock({ kind: "skills", count: 9, body: enough })}\n\n`;
+      `${noteBlock({ kind: "skills", count: 9, body: enough })}\n\n` +
+      `${noteBlock({ kind: "environment", body: enough })}\n\n` +
+      `${noteBlock({ kind: "user_instructions", body: enough })}\n\n` +
+      `${noteBlock({ kind: "host_notes", host: "db", body: enough })}\n\n`;
     expect(worthCompacting([user("1", `${notes}hi`)], null, false)).toBe(false);
     expect(worthCompacting([user("1", `${notes}${enough}`)], null, false)).toBe(true);
+  });
+
+  it("counts the notes that a newer one replaced", () => {
+    const instructions = (body: string) => `${noteBlock({ kind: "user_instructions", body })}\n\n`;
+    const edited = user("2", `${instructions("Be brief.")}hi`);
+    expect(worthCompacting([user("1", `${instructions(enough)}hi`), edited], null, false)).toBe(true);
+    expect(worthCompacting([summary("1", `${instructions(enough)}Done.`), edited], "1", false)).toBe(true);
+    expect(worthCompacting([edited, user("3", `${instructions(enough)}hi`)], null, false)).toBe(false);
   });
 
   it("counts only what follows the last summary", () => {

@@ -130,13 +130,13 @@ pub struct AssistantEntry {
     /// The assistant message as the provider returned it, every field kept: the Chat Completions
     /// message object, or the Anthropic content block array.
     pub raw: serde_json::Value,
-    /// Whether its request offered the terminal tools, which tells when the next message needs a
-    /// `terminal_change` note. `None` in entries from before it was recorded.
+    /// Whether a connected terminal was attached when its request went out, which tells when the
+    /// next message needs a `terminal_change` note. `None` in entries from before it was recorded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub terminal: Option<bool>,
-    /// The shell of the local terminal tab whose tools its request offered, as the system prompt
-    /// named it, which tells when the next message needs a `shell_change` note. `None` for a host's
-    /// terminal, without the terminal tools, and in entries from before it was recorded.
+    /// The shell of the local terminal tab its request went out from, as the `environment` note
+    /// names it, which tells when the next message needs a `shell_change` note. `None` for a host's
+    /// terminal, without a terminal, and in entries from before it was recorded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shell: Option<String>,
     /// The response was cut off while it streamed: `text` and `tool_calls` are what had arrived,

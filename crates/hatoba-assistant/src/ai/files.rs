@@ -738,8 +738,9 @@ fn describe(path: &str, op: Op, error: RemoteFileError, from_card: bool) -> Stri
         RemoteFileError::SymbolicLink => format!("{path} is a symbolic link."),
         RemoteFileError::PermissionDenied => format!(
             "Permission denied: the user this session is logged in as cannot {verb} {path}. The \
-             file tools never use sudo. To go on, use send_input to run a command with sudo in \
-             the terminal's shell, where the user can enter a password, or ask the user."
+             file tools use no sudo or elevation. To go on, use send_input to run a command in the \
+             terminal's shell, with sudo where the host has it, so that the user can enter a \
+             password, or ask the user."
         ),
         // Only edit_file and write_file read a file whole; read_file reads a large one in parts.
         RemoteFileError::TooLarge(size) => format!(

@@ -7,7 +7,11 @@ The labels that these files name in English, as the interface shows them in Japa
 | en | ja |
 |---|---|
 | Custom Instructions | カスタム指示 |
+| Custom instructions updated | カスタム指示を更新しました |
+| Custom instructions cleared | カスタム指示を消去しました |
 | AI Notes | AI 向けメモ |
+| AI notes of {host} updated | {host} の AI 向けメモを更新しました |
+| AI notes of the host cleared | ホストの AI 向けメモを消去しました |
 | Memory | メモリ |
 | Remember across conversations | 会話をまたいで覚える |
 | Add Memory | メモリを追加 |

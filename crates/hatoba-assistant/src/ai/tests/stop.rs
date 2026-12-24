@@ -214,7 +214,7 @@ async fn stopping_before_any_text_keeps_that_it_was_stopped() {
     let sent = &messages(&bodies[1])[1..];
     assert!(sent.iter().all(|m| m["role"] == "user"));
     let texts: String = sent.iter().filter_map(|m| m["content"].as_str()).collect();
-    assert_eq!(texts, manual("hello") + &noted);
+    assert_eq!(without_environment(&texts), manual("hello") + &noted);
 }
 
 #[tokio::test]
@@ -585,7 +585,9 @@ async fn sending_while_a_turn_runs_stops_it_first() {
 
     let entries = f.entries(&conv);
     assert_eq!(entries.len(), 4);
-    assert!(matches!(&entries[0].body, EntryBody::User { text, .. } if *text == manual("one")));
+    assert!(
+        matches!(&entries[0].body, EntryBody::User { text, .. } if without_environment(text) == manual("one"))
+    );
     assert!(
         matches!(&entries[1].body, EntryBody::Assistant(a) if a.text.is_empty() && a.interrupted)
     );

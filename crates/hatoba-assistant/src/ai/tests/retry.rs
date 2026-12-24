@@ -123,6 +123,21 @@ async fn a_stop_or_the_lock_ends_the_wait_and_keeps_that_it_was_stopped() {
 }
 
 #[tokio::test]
+async fn a_reply_that_breaks_off_records_that_its_terminal_was_disconnected() {
+    let f = Fixture::new(vec![broken_off("The disk is 4")]).await;
+    let disconnected = AiTurnContext {
+        session_id: None,
+        ..f.context()
+    };
+    let (started, sink) = f.send_with(None, "check the disk", disconnected).await;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Error);
+    let entries = f.entries(&started.conversation.id);
+    assert!(
+        matches!(&entries[1].body, EntryBody::Assistant(a) if a.interrupted && a.terminal == Some(false))
+    );
+}
+
+#[tokio::test]
 async fn a_reply_that_breaks_off_is_kept_until_a_retry_asks_for_it_again() {
     let f = Fixture::new(vec![
         broken_off("The disk is 4"),
@@ -368,7 +383,7 @@ async fn a_retry_of_a_part_lists_the_skills_that_changed_since() {
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
     let sent = user_messages(&f.requests().await[0]);
     let lists = hatoba_ai::tools::skills_block([("nginx", "Debug nginx")]);
-    assert_eq!(sent.last().unwrap(), lists.trim_end());
+    assert_eq!(*sent.last().unwrap(), lists);
     assert_eq!(sent.len(), 2);
     assert_eq!(
         f.requests().await[0]["messages"].as_array().unwrap().len(),
@@ -390,7 +405,10 @@ async fn a_compact_after_a_part_starts_its_summary_with_the_lists() {
     let EntryBody::Summary { text } = &entries.last().unwrap().body else {
         panic!("{entries:?}");
     };
-    assert!(text.ends_with(&format!("{lists}SUMMARY.")), "{text}");
+    assert!(
+        without_environment(text).ends_with(&format!("{lists}SUMMARY.")),
+        "{text}"
+    );
 }
 
 #[tokio::test]

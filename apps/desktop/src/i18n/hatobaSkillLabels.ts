@@ -1397,7 +1397,11 @@ export const AREAS: Area[] = [
       "references/ai-instructions.md": {
         "": [
           "aiSettings.instructions",
+          "ai.note.instructions",
+          "ai.note.instructionsNone",
           "hosts.edit.sec.ai",
+          "ai.note.hostNotes",
+          "ai.note.hostNotesNone",
           "ai.tool.memory",
           "aiSettings.memory.row",
           "aiSettings.memory.add",

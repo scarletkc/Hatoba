@@ -223,11 +223,11 @@ function settleFailedStart(convId: string, patch: Partial<Slot> = {}): string | 
   return target;
 }
 
-export async function editAndResend(slotId: string, entryId: string, raw: string): Promise<boolean> {
-  const text = raw.trim();
+/** `text` is sent untrimmed: `composeMessage` can start it with an empty line, which keeps a typed tag as text. */
+export async function editAndResend(slotId: string, entryId: string, text: string): Promise<boolean> {
   const slot = getSlot(slotId);
   const id = slot.conversationId;
-  if (!text || !id || isWorking(slot) || reverting(slotId)) return false;
+  if (!text.trim() || !id || isWorking(slot) || reverting(slotId)) return false;
   const later = laterMessages(slot.entries, entryId);
   // Read again: the refresh after the turn's last write may not have arrived yet. Without them the edit
   // cannot tell which changes it would leave on the host, so it is not sent.

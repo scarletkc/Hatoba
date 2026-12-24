@@ -7,7 +7,11 @@ The labels that these files name in English, as the interface shows them in Trad
 | en | zh-TW |
 |---|---|
 | Custom Instructions | 自訂指令 |
+| Custom instructions updated | 自訂指令已更新 |
+| Custom instructions cleared | 自訂指令已清空 |
 | AI Notes | AI 備註 |
+| AI notes of {host} updated | {host} 的 AI 備註已更新 |
+| AI notes of the host cleared | 主機的 AI 備註已清空 |
 | Memory | 記憶 |
 | Remember across conversations | 跨對話記憶 |
 | Add Memory | 新增記憶 |

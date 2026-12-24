@@ -119,10 +119,7 @@ fn cached_usage(input_tokens: u64, output_tokens: u64, read: u64, write: u64) ->
 /// The tools of an attached terminal tab. A request with a history of tool calls and results
 /// offers some; with none, the history is sent as text (see the flattening tests).
 fn terminal_tools() -> Vec<ToolDef> {
-    builtin_tools(&ToolSet {
-        terminal: true,
-        ..ToolSet::default()
-    })
+    builtin_tools(&ToolSet::default())
 }
 
 fn assemble<A: Assembler>(
@@ -164,10 +161,7 @@ async fn chat_completions_streams_text_and_sends_the_expected_request() {
         .mount(&server)
         .await;
     let model = ModelSpec::new("gpt-4.1");
-    let tools = builtin_tools(&ToolSet {
-        terminal: true,
-        ..ToolSet::default()
-    });
+    let tools = builtin_tools(&ToolSet::default());
     let entries = vec![AiEntry::user(1, "How full is the disk?")];
     let (result, events) = run(
         &provider(&server, Protocol::ChatCompletions),
@@ -610,7 +604,6 @@ async fn anthropic_streams_thinking_text_and_tool_use() {
         .await;
     let model = ModelSpec::new("claude-opus-4-8");
     let tools = builtin_tools(&ToolSet {
-        terminal: true,
         web_search: true,
         ..ToolSet::default()
     });
@@ -1414,7 +1407,6 @@ fn request_bodies_are_deterministic() {
     ];
     let model = ModelSpec::new("claude-opus-4-8");
     let tools = builtin_tools(&ToolSet {
-        terminal: true,
         web_search: true,
         ..ToolSet::default()
     });
@@ -1573,6 +1565,26 @@ fn a_summary_starts_with_the_memories_stored_before_it() {
         "{text}"
     );
     assert!(text.contains("<summary>\nWe cleaned /tmp.\n</summary>"));
+    let set = "<environment>\nToday's date is 2026-12-24.\n</environment>\n\n<user_instructions>\nBe \
+               brief.\n</user_instructions>\n\n<host_notes host=\"web-1\">\nNginx.\n</host_notes>\n\n";
+    for notes in [
+        format!("{mode}{memory}{listed}{set}"),
+        format!("{listed}{set}"),
+    ] {
+        // A note after them, or one of them again, is what the model wrote.
+        for wrote in [
+            "We cleaned /tmp.",
+            "<interrupted>\nx\n</interrupted>",
+            &memory,
+        ] {
+            let text = request::summary_text(&format!("{notes}{wrote}"));
+            assert!(
+                text.starts_with(&format!("{notes}This conversation")),
+                "{text}"
+            );
+            assert!(text.contains(&format!("<summary>\n{}\n</summary>", wrote.trim())));
+        }
+    }
     let odd = listed.replace("=\"1\"", "=\"x\"");
     let text = request::summary_text(&format!("{odd}We cleaned /tmp."));
     assert!(text.starts_with("This conversation"), "{text}");
@@ -1590,7 +1602,7 @@ fn a_summary_goes_in_a_block_that_the_system_prompt_overrides() {
     ));
     assert_eq!(text.matches("</summary>").count(), 1, "{text}");
     for said in [
-        "The system prompt and the tools of this request are current",
+        "The system prompt, the tools of this request and the newest notes are current",
         "Carry on from the summary without mentioning it",
     ] {
         assert!(text.contains(said), "{said:?} in {text}");
@@ -3028,10 +3040,7 @@ async fn anthropic_progress_updates_stream_as_answer_text() {
         .mount(&server)
         .await;
     let model = ModelSpec::new("claude-opus-5-5");
-    let tools = builtin_tools(&ToolSet {
-        terminal: true,
-        ..ToolSet::default()
-    });
+    let tools = builtin_tools(&ToolSet::default());
     let entries = vec![AiEntry::user(1, "Why is the disk full?")];
     let (result, events) = run(
         &provider(&server, Protocol::Anthropic),
@@ -3112,10 +3121,7 @@ async fn anthropic_falls_back_to_summarized_when_updates_are_refused() {
     // hands a dropped mock server's port to the next one: a Vertex-style `@` suffix keeps these
     // refusal tests' models apart from every other test's.
     let model = ModelSpec::new("claude-opus-5-5@falls-back");
-    let tools = builtin_tools(&ToolSet {
-        terminal: true,
-        ..ToolSet::default()
-    });
+    let tools = builtin_tools(&ToolSet::default());
     let entries = vec![AiEntry::user(1, "hi")];
     let req = with_effort(request(&model, &entries, &tools), Some(High));
     let (result, events) = run(&p, &req).await;
@@ -3238,10 +3244,7 @@ async fn an_unrelated_refusal_keeps_progress_updates() {
         .await;
     let p = provider(&server, Protocol::Anthropic);
     let model = ModelSpec::new("claude-opus-5-5@unrelated");
-    let tools = builtin_tools(&ToolSet {
-        terminal: true,
-        ..ToolSet::default()
-    });
+    let tools = builtin_tools(&ToolSet::default());
     let entries = vec![AiEntry::user(1, "hi")];
     let req = request(&model, &entries, &tools);
     let (result, _) = run(&p, &req).await;

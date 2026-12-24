@@ -435,9 +435,11 @@ impl AiManager {
     fn halt(&self, conversation_id: &str) -> Halted {
         // Taken before the cancel wakes the turn's task, which drops what streamed when its
         // request ends.
-        let streamed = self
-            .running(conversation_id)
-            .and_then(|turn| guard(&turn.streamed).take().map(|s| (s, turn.context.tab)));
+        let streamed = self.running(conversation_id).and_then(|turn| {
+            guard(&turn.streamed)
+                .take()
+                .map(|s| (s, turn.context.connected()))
+        });
         let turn = self.cancel(conversation_id);
         self.forget_file_bases(conversation_id);
         // The calls get cancelled results, which keep no verdict.
