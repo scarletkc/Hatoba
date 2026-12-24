@@ -378,10 +378,11 @@ async fn a_compact_after_a_part_starts_its_summary_with_the_lists() {
 }
 
 #[tokio::test]
-async fn a_summary_takes_the_place_of_a_part_before_its_retry() {
+async fn a_compaction_before_a_retry_keeps_the_part_that_was_there() {
     let f = Fixture::new(vec![
         broken_off("The disk is 4"),
         answer("SUMMARY"),
+        ResponseTemplate::new(400),
         answer("Done."),
     ])
     .await;
@@ -391,12 +392,20 @@ async fn a_summary_takes_the_place_of_a_part_before_its_retry() {
     f.idle(&conv).await;
     f.set_context_window(1_000);
     let sink = f.retry(&conv, f.context()).unwrap();
+    assert_eq!(sink.ended().await, AiTurnEndReason::Error);
+    f.idle(&conv).await;
+    assert!(!kinds(&sink.events()).contains(&"removed"));
+
+    let sink = f.retry(&conv, f.context()).unwrap();
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
-    assert_eq!(kinds(&sink.events())[..2], ["removed", "entry"]);
     let entries = f.entries(&conv);
-    assert_eq!(entries.len(), 3);
-    assert!(matches!(&entries[1].body, EntryBody::Summary { .. }));
-    assert!(matches!(&entries[2].body, EntryBody::Assistant(a) if a.text == "Done."));
+    assert_eq!(entries.len(), 4);
+    assert!(matches!(&entries[1].body, EntryBody::Assistant(a) if a.text == "The disk is 4"));
+    assert!(matches!(&entries[2].body, EntryBody::Summary { .. }));
+    assert!(matches!(&entries[3].body, EntryBody::Assistant(a) if a.text == "Done."));
+    for request in &f.requests().await[1..] {
+        assert!(!request.to_string().contains("The disk is 4"));
+    }
 }
 
 #[tokio::test]

@@ -191,6 +191,33 @@ describe("a request that failed", () => {
     expect(useAi.getState().modelMenu).toBeNull();
   });
 
+  it("offers a side question of a running turn only what helps it", () => {
+    const side = (cause: AiErrorCause) => ({
+      ...newSideQuestion(1, "c1", "why?", "why?"),
+      phase: "error" as const,
+      error: { status: null, message: "Their words.", cause },
+    });
+    for (const [cause, label] of [
+      ["context_too_long", "Compact Conversation"],
+      ["unknown_model", "Choose Model"],
+    ] as const) {
+      const host = mount({ turn: newTurn(), side: side(cause) });
+      expect(button(host, "Retry")).toBeDefined();
+      expect(button(host, label)).toBeUndefined();
+      act(() => useAi.setState((s) => ({ slots: { home: { ...s.slots.home, turn: null } } })));
+      expect(button(host, label)).toBeDefined();
+      act(() => unmount?.());
+      unmount = null;
+    }
+    // The turn of a window that was reloaded.
+    let host = mount({ remoteRunning: true, side: side("context_too_long") });
+    expect(button(host, "Compact Conversation")).toBeUndefined();
+    act(() => unmount?.());
+    host = mount({ turn: newTurn(), side: side("access") });
+    act(() => button(host, "Open Settings → AI")!.click());
+    expect(useApp.getState()).toMatchObject({ settingsOpen: true, settingsTab: "ai", settingsSection: null });
+  });
+
   it("compacts a conversation that is too long", () => {
     ipc.compact.mockReturnValue(new Promise(() => {}));
     const host = failed("context_too_long", 400);

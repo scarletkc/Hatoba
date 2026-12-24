@@ -65,7 +65,10 @@ const CAUSE_TEXT: Partial<Record<AiErrorCause, MessageKey>> = {
   network: "ai.outcome.cause.network",
 };
 
-/** Says why the request failed and offers what helps against it, next to Retry. */
+/**
+ * Says why the request failed and offers what helps against it, next to Retry. A side question asked during a
+ * turn goes to the turn's model, not to the one chosen now, so another model or Compact would not help it yet.
+ */
 export function ErrorBanner({
   slotId,
   error: { status, message, cause },
@@ -76,6 +79,7 @@ export function ErrorBanner({
   onRetry?: () => void;
 }) {
   const t = useT();
+  const inTurn = useAi(({ slots: { [slotId]: slot } }) => !!slot && (!!slot.turn || slot.remoteRunning));
   const known = CAUSE_TEXT[cause];
   const text = !known
     ? status
@@ -87,16 +91,20 @@ export function ErrorBanner({
   return (
     <Banner icon="warning-circle" tone="error" text={text} detail={message} onRetry={onRetry}>
       {cause === "access" && (
-        <Button size="sm" icon="gear-six" onClick={() => openProviderSettings(slotId)}>
+        <Button
+          size="sm"
+          icon="gear-six"
+          onClick={() => openAiSettings(inTurn ? undefined : slotModel(slotId)?.provider_id)}
+        >
           {t("ai.noProvider.open")}
         </Button>
       )}
-      {(cause === "unknown_model" || cause === "rate_limit" || cause === "provider") && (
+      {!inTurn && (cause === "unknown_model" || cause === "rate_limit" || cause === "provider") && (
         <Button size="sm" icon="cube" onClick={() => useAi.setState({ modelMenu: slotId })}>
           {t("ai.outcome.chooseModel")}
         </Button>
       )}
-      {cause === "context_too_long" && (
+      {!inTurn && cause === "context_too_long" && (
         <Button size="sm" icon="arrows-in-line-vertical" onClick={() => void compactConversation(slotId)}>
           {t("ai.compact.menu")}
         </Button>
@@ -105,8 +113,7 @@ export function ErrorBanner({
   );
 }
 
-function openProviderSettings(slotId: string) {
-  const provider = slotModel(slotId)?.provider_id;
+function openAiSettings(provider: string | undefined) {
   useApp.getState().openSettings(true, "ai", provider ? { provider } : undefined);
 }
 

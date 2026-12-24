@@ -16,7 +16,7 @@ use super::places::conversation_memory_place;
 use super::request::{resolve_model, turn_server_id};
 use super::side::{COMPACT, SideRequest, log_side_request_usage, without_tools};
 use super::view::{entry_view, error_kind, error_text, retry_view};
-use super::{AiEnv, AiManager, OpGuard, Request, Turn, lock, memory, unlocked};
+use super::{AiEnv, AiManager, OpGuard, Request, Turn, guard, lock, memory, unlocked};
 use crate::dto::{AiEntryView, AiRetry, AiTurnContext, AiTurnEvent};
 use crate::error::{AiErrorCause, AppError, AppResult, ErrorCode};
 use crate::mcp::Offer;
@@ -350,15 +350,17 @@ impl AiManager {
             memory::note(v, place.as_ref())
         );
         let entry = Arc::new(AiEntry::summary(now_ms(), text));
-        if let Some(turn) = turn {
-            turn.replace_cut_off(v, conversation_id)?;
-        }
         let before = v.ai_entries_stamp();
         let entry_id = append(v, conversation_id, &entry)?;
         let after = v.ai_entries_stamp();
         let view = entry_view(&entry_id, &entry);
         match turn {
-            Some(turn) => turn.record_appended_entry(before, entry_id.clone(), entry, after),
+            Some(turn) => {
+                turn.record_appended_entry(before, entry_id.clone(), entry, after);
+                // The summary was written without the reply that broke off, and the answer may
+                // still fail. So that reply stays, before the summary and out of the context.
+                *guard(&turn.cut_off) = None;
+            }
             None => {
                 self.record_appended_entry(conversation_id, before, entry_id.clone(), entry, after)
             }

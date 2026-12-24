@@ -218,7 +218,8 @@ struct Turn {
     streamed: Mutex<Option<Streamed>>,
     /// The reply that broke off and that the turn asks for again. The turn's requests leave it
     /// out, and it stays stored until something takes its place ([`Self::replace_cut_off`]), so a
-    /// retry that gets nothing loses nothing.
+    /// retry that gets nothing loses nothing. A summary written before the retry's answer keeps it
+    /// for good.
     cut_off: Mutex<Option<CutOff>>,
     /// Entry id of the newest response the turn stored, where an open call's checks read from
     /// when the turn's entries are behind ([`AiManager::open_entries`]).
