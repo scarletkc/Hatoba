@@ -21,6 +21,7 @@ import { useBackendEvent } from "@/ipc/useBackendEvent";
 import { cx } from "@/lib/cx";
 import { pickSavePath } from "@/lib/native";
 import { aiErrorMessage } from "./aiShared";
+import { useFreshReads } from "./freshReads";
 import { McpImportDialog } from "./McpImportDialog";
 import { McpServerDialog } from "./McpServerDialog";
 import {
@@ -34,7 +35,6 @@ import {
 } from "./mcpLogic";
 import { MCP_TEMPLATES, type McpTemplate } from "./mcpTemplates";
 import { EmptyBlock, LoadStatus } from "./sectionParts";
-import { useLiveLoad } from "./liveLoad";
 import a from "./AiPane.module.css";
 import s from "./McpSection.module.css";
 
@@ -49,10 +49,11 @@ export function McpSection() {
   const [importing, setImporting] = useState(false);
   const templateMenu = useMenu();
   const templateButton = useRef<HTMLButtonElement>(null);
-  const live = useRef(true);
+  const latestStatus = useRef(status);
+  latestStatus.current = status;
 
   const setOneStatus = useCallback((next: McpServerStatus) => {
-    if (live.current) setStatus((cur) => ({ ...cur, [next.server_id]: next }));
+    setStatus((cur) => ({ ...cur, [next.server_id]: next }));
   }, []);
 
   const refreshStatus = useCallback(
@@ -66,24 +67,25 @@ export function McpSection() {
     [setOneStatus],
   );
 
-  const load = useCallback(async () => {
-    setLoadError(null);
-    try {
+  const reads = useFreshReads(
+    async () => {
+      const before = latestStatus.current;
       const list = await api.mcp_servers_list();
       const states = await Promise.all(list.map((x) => api.mcp_server_status(x.id).catch(() => null)));
-      if (!live.current) return;
+      return { list, states, before };
+    },
+    ({ list, states, before }) => {
+      setLoadError(null);
       setServers(list);
       setStatus((cur) => {
         const next = { ...cur };
-        for (const st of states) if (st) next[st.server_id] = st;
+        // A status that an event brought during the read is newer than the one read.
+        for (const st of states) if (st && cur[st.server_id] === before[st.server_id]) next[st.server_id] = st;
         return next;
       });
-    } catch (e) {
-      if (live.current) setLoadError(e);
-    }
-  }, []);
-
-  useLiveLoad(live, load, [load]);
+    },
+    setLoadError,
+  );
 
   // The state of a server changes when a conversation starts it, as well as when this pane does.
   useBackendEvent("ai://mcp-status", setOneStatus);
@@ -100,10 +102,9 @@ export function McpSection() {
   const setEnabled = async (server: McpServerView, enabled: boolean) => {
     patchServer({ ...server, enabled });
     try {
-      await api.mcp_server_set_enabled(server.id, enabled);
+      await reads.save(() => api.mcp_server_set_enabled(server.id, enabled));
       await refreshStatus(server.id);
     } catch (e) {
-      patchServer(server);
       toast(aiErrorMessage(t, e), "error");
     }
   };
@@ -120,21 +121,18 @@ export function McpSection() {
       toast(aiErrorMessage(t, e), "error");
       await refreshStatus(server.id);
     } finally {
-      if (live.current) {
-        setWorking((cur) => {
-          const { [server.id]: _done, ...rest } = cur;
-          return rest;
-        });
-      }
+      setWorking((cur) => {
+        const { [server.id]: _done, ...rest } = cur;
+        return rest;
+      });
     }
   };
 
   const setAlwaysAllow = async (server: McpServerView, tool: string | null, allow: boolean) => {
     patchServer(withAlwaysAllow(server, tool, allow));
     try {
-      await api.mcp_set_always_allow(server.id, tool, allow);
+      await reads.save(() => api.mcp_set_always_allow(server.id, tool, allow));
     } catch (e) {
-      patchServer(server);
       toast(aiErrorMessage(t, e), "error");
     }
   };
@@ -148,7 +146,7 @@ export function McpSection() {
     });
     if (!ok) return;
     try {
-      await api.mcp_server_delete(server.id);
+      await reads.save(() => api.mcp_server_delete(server.id));
       setServers((cur) => (cur ?? []).filter((x) => x.id !== server.id));
       toast(t("aiSettings.mcp.deleted", { name: server.name }));
     } catch (e) {
@@ -216,7 +214,14 @@ export function McpSection() {
 
       <div className={cx(layoutStyles.group, a.clip)}>
         {!loaded && (
-          <LoadStatus failed={t("aiSettings.mcp.loadFailed")} error={loadError} onRetry={() => void load()} />
+          <LoadStatus
+            failed={t("aiSettings.mcp.loadFailed")}
+            error={loadError}
+            onRetry={() => {
+              setLoadError(null);
+              reads.refresh();
+            }}
+          />
         )}
         {loaded && list.length === 0 && (
           <EmptyBlock
@@ -254,12 +259,13 @@ export function McpSection() {
           otherNames={list.filter((x) => x.id !== editing.server?.id).map((x) => x.name)}
           onClose={() => setEditing(null)}
           onSaved={(saved) => {
+            reads.edited();
             patchServer(saved);
             void refreshStatus(saved.id);
           }}
         />
       )}
-      {importing && <McpImportDialog onClose={() => setImporting(false)} onImported={() => void load()} />}
+      {importing && <McpImportDialog onClose={() => setImporting(false)} onImported={() => reads.refresh()} />}
     </section>
   );
 }

@@ -32,7 +32,8 @@ export interface Slot {
   model: AiModelRef | null;
   effort: EffortPick;
   effortIgnored: boolean;
-  mode: AiPermissionMode;
+  /** Null follows the default until the user picks a mode or sends a message. */
+  mode: AiPermissionMode | null;
   turn: TurnState | null;
   outcome: TurnOutcome | null;
   /** Rust runs a turn of this conversation that an earlier page started, so its events do not reach us. */
@@ -139,11 +140,15 @@ export const useAi = create<AiState>(() => ({
   focusSelectAll: false,
 }));
 
-export function defaultMode(): AiPermissionMode {
-  return useApp.getState().prefs.ai_permission_mode;
+/** A component passes the default it subscribes to. */
+export function slotMode(
+  slot: Pick<Slot, "mode"> | undefined,
+  byDefault: AiPermissionMode = useApp.getState().prefs.ai_permission_mode,
+): AiPermissionMode {
+  return slot?.mode ?? byDefault;
 }
 
-export function blankSlot(mode: AiPermissionMode = defaultMode(), draft = "", extras: PendingAttachment[] = []): Slot {
+export function blankSlot(mode: AiPermissionMode | null = null, draft = "", extras: PendingAttachment[] = []): Slot {
   return {
     conversationId: null,
     conversation: null,

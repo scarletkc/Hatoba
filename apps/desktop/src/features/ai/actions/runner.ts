@@ -18,7 +18,7 @@ import { addAllowances, hostRefOf, savedAllowances, useAllowances } from "../rul
 import { hardRule, type HardRule } from "../rules/autoRules";
 import { JUDGE_ERROR } from "../rules/autoText";
 import { dialectOf } from "../rules/commandRules";
-import { getSlot, patchSlot, slotOf, tabOf, useAi } from "../store";
+import { getSlot, patchSlot, slotMode, slotOf, tabOf, useAi } from "../store";
 import { CallRoom, nextBatch, runConcurrently } from "../batches";
 import { screenTail } from "../terminal/terminalText";
 import {
@@ -371,7 +371,7 @@ export class TurnRunner {
       const calls = unansweredCalls(getSlot(this.slotId).entries);
       // A call a saved approval covers never reaches the judge, so they are read (once after each unlock) before
       // any call is judged ahead.
-      if (callMode(this.mode, getSlot(this.slotId).mode) === "auto") await savedAllowances().catch(() => []);
+      if (callMode(this.mode, slotMode(getSlot(this.slotId))) === "auto") await savedAllowances().catch(() => []);
       if (!this.active || this.stopping) return;
       this.rejected = false;
       this.prefetch(convId, calls);
@@ -417,12 +417,12 @@ export class TurnRunner {
    * judge, which may show one.
    */
   private async joins(convId: string): Promise<(call: AiToolCall) => boolean> {
-    if (callMode(this.mode, getSlot(this.slotId).mode) !== "bypass") await savedAllowances().catch(() => []);
+    if (callMode(this.mode, slotMode(getSlot(this.slotId))) !== "bypass") await savedAllowances().catch(() => []);
     return this.joinsNow(convId);
   }
 
   private joinsNow(convId: string): (call: AiToolCall) => boolean {
-    const mode = callMode(this.mode, getSlot(this.slotId).mode);
+    const mode = callMode(this.mode, slotMode(getSlot(this.slotId)));
     const { dialect, allows } = this.allowance(convId);
     return (call) => {
       const kind = toolKind(call.name);
@@ -497,7 +497,7 @@ export class TurnRunner {
     const target = this.target();
     const host = target ? hostRefOf(target.tab) : null;
     const dialect = dialectOf(target?.tab.local?.kind);
-    const mode = callMode(this.mode, getSlot(this.slotId).mode);
+    const mode = callMode(this.mode, slotMode(getSlot(this.slotId)));
     const saved = kind !== "mcp" && needsApproval(kind, mode) ? await savedAllowances().catch(() => []) : [];
     if (!this.acting) return;
     const allowed = callAllowed(
@@ -595,7 +595,7 @@ export class TurnRunner {
       if (!current) verdict = await this.askJudge(convId, call.id, screen);
       if (!this.acting) return null;
     }
-    if (callMode(this.mode, getSlot(this.slotId).mode) !== "auto") return { run: false, ask: null, judged: false };
+    if (callMode(this.mode, slotMode(getSlot(this.slotId))) !== "auto") return { run: false, ask: null, judged: false };
     return verdict.decision === "run"
       ? { run: true, ask: null, judged: true }
       : { run: false, ask: { verdict }, judged: true };
@@ -612,7 +612,7 @@ export class TurnRunner {
    * result without it.
    */
   private prefetch(convId: string, calls: readonly AiToolCall[]) {
-    if (callMode(this.mode, getSlot(this.slotId).mode) !== "auto") return;
+    if (callMode(this.mode, slotMode(getSlot(this.slotId))) !== "auto") return;
     const { target, dialect, allows } = this.allowance(convId);
     for (const call of calls) {
       const kind = toolKind(call.name);

@@ -59,7 +59,7 @@ import { failedServers, loadMcp, toolsMenuRows, useMcp } from "../mcp";
 import { chats, conversationModel, findModel, judgeChosen, sameModel } from "@/lib/ai/models";
 import { messageAttachments, messageText, takenBeside } from "../queue";
 import { canAskSide } from "../side";
-import { getSlot, patchDraft, patchSlot, slotGeneration, slotOf, useAi, type QueuedMessage } from "../store";
+import { getSlot, patchDraft, patchSlot, slotGeneration, slotMode, slotOf, useAi, type QueuedMessage } from "../store";
 import { MODE_ICON } from "../tools";
 import s from "./Composer.module.css";
 
@@ -126,7 +126,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
         entries: cur?.entries ?? EMPTY_ENTRIES,
         model: cur?.model ?? null,
         effort: cur?.effort ?? null,
-        mode: cur?.mode ?? defaultMode,
+        mode: slotMode(cur, defaultMode),
         draft: cur?.draft ?? "",
         queued: cur?.queued ?? null,
         compacting: cur?.compacting ?? false,
@@ -689,7 +689,6 @@ function ModeButton({ slotId, mode }: { slotId: string; mode: AiPermissionMode }
   const judge = useAi((st) => judgeChosen(st.catalog.providers, st.catalog.settings));
 
   const choose = async (next: AiPermissionMode) => {
-    if (next === mode) return;
     if (next === "auto" && !judge) return;
     if (next === "bypass" && !useApp.getState().prefs.ai_bypass_confirmed) {
       const ok = await confirm({
