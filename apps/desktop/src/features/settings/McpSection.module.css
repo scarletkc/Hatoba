@@ -19,20 +19,10 @@
   padding-right: 8px;
 }
 
+/* The caret stands where the other lists have an icon. */
 .main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: flex-start;
   gap: var(--space-8);
-  padding: 10px 6px 10px 12px;
-  border: 0;
-  background: transparent;
-  text-align: left;
-}
-
-.main:hover {
-  background: var(--fill);
+  padding-left: 12px;
 }
 
 .caret {
@@ -40,11 +30,6 @@
   margin-top: 2px;
   font-size: var(--icon-12);
   color: var(--fg3);
-  transition: transform var(--motion-fast) var(--ease-out);
-}
-
-.caretOpen {
-  transform: rotate(90deg);
 }
 
 .text {

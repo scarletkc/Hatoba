@@ -173,6 +173,7 @@ export function SuggestionList({
         if (e.target !== input.current) e.preventDefault();
       }}
     >
+      {/* eslint-disable-next-line no-restricted-syntax -- the list's first row, which keeps the focus while the list is open */}
       <input
         ref={input}
         className={s.filter}

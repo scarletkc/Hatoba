@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Button, DisclosureCaret, Icon, LinkButton, StatusLine, TextField, WordBreaks, isImeEvent } from "@hatoba/ui";
+import { Button, DisclosureButton, Icon, LinkButton, StatusLine, TextField, WordBreaks, isImeEvent } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
 import { Field } from "@/features/keys/Field";
 import { useT, type MessageKey } from "@/i18n";
@@ -194,15 +194,14 @@ function WorkerSetup() {
       </div>
 
       <div className={s.commands}>
-        <button
-          type="button"
+        <DisclosureButton
+          open={wranglerOpen}
+          caretFirst
           className={s.disclosure}
-          aria-expanded={wranglerOpen}
           onClick={() => setWranglerOpen((v) => !v)}
         >
-          <DisclosureCaret open={wranglerOpen} />
           {t("sync.wrangler")}
-        </button>
+        </DisclosureButton>
         {wranglerOpen && (
           <>
             <div className={s.cwd}>

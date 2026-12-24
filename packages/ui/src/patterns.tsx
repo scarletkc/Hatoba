@@ -1,5 +1,5 @@
-import type { HTMLAttributes, ReactNode } from "react";
-import { Icon, Spinner } from "./controls";
+import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react";
+import { Icon, RadioMark, Spinner } from "./controls";
 import { cx } from "./cx";
 import { WordBreaks } from "./layout";
 import p from "./patterns.module.css";
@@ -45,6 +45,18 @@ export function ListRow({
       {trailing && <div className={p.rowTrailing}>{trailing}</div>}
     </div>
   );
+}
+
+/** The part of a list's row that opens what the row shows, beside the row's own buttons and switches. */
+export function RowButton({
+  top,
+  className,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  /** Its icon lines up with the first line, for a row whose text can run to several. */
+  top?: boolean;
+}) {
+  return <button type="button" className={cx(p.rowButton, top && p.rowButtonTop, className)} {...rest} />;
 }
 
 export type StatusTone = "success" | "error" | "warning" | "update" | "progress" | "neutral";
@@ -200,7 +212,7 @@ export function OptionCard({
       className={cx(p.option, selected && p.optionOn)}
       onClick={onSelect}
     >
-      <span className={p.optionRadio}>{selected && <span className={p.optionRadioDot} />}</span>
+      <RadioMark checked={selected} />
       <span className={p.optionText}>
         <span className={p.optionTitle}>
           {title}

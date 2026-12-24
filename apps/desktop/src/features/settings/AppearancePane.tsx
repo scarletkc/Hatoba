@@ -117,6 +117,7 @@ function Thumb({
   onSelect: () => void;
 }) {
   return (
+    // eslint-disable-next-line no-restricted-syntax -- a picture of the look it chooses
     <button type="button" role="radio" aria-checked={selected} className={s.thumb} onClick={onSelect}>
       <span className={cx(s.preview, s[kind], selected && s.previewOn)}>
         {kind === "system" ? (

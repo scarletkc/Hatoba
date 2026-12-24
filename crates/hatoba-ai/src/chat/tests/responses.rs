@@ -218,7 +218,7 @@ fn responses_rebuilds_after_a_switch_and_leaves_out_reasoning_it_cannot_send() {
 
     let same = ModelSpec::new("gpt-oss-120b");
     let built = request::responses(&request(&same, &entries, &tools), true, true, None);
-    assert!(built.used_raw);
+    assert!(built.replayed.raw);
     assert_eq!(
         built.body["input"],
         json!([
@@ -232,7 +232,7 @@ fn responses_rebuilds_after_a_switch_and_leaves_out_reasoning_it_cannot_send() {
 
     let other = ModelSpec::new("gpt-5-mini");
     let built = request::responses(&request(&other, &entries, &tools), true, true, None);
-    assert!(!built.used_raw);
+    assert!(!built.replayed.raw);
     assert_eq!(
         built.body["input"],
         json!([
@@ -242,6 +242,29 @@ fn responses_rebuilds_after_a_switch_and_leaves_out_reasoning_it_cannot_send() {
              "arguments": "{\"command\":\"df\"}"},
             {"type": "function_call_output", "call_id": "c1", "output": "42%"}
         ])
+    );
+}
+
+#[test]
+fn encrypted_reasoning_goes_to_another_model_that_reasons() {
+    let raw = json!([
+        {"id": "rs_1", "type": "reasoning", "encrypted_content": "enc", "summary": []},
+        {"id": "msg_1", "type": "message", "role": "assistant", "status": "completed",
+         "content": [{"type": "output_text", "text": "42%.", "annotations": []}]}
+    ]);
+    let entries = vec![
+        AiEntry::user(1, "df?"),
+        assistant_entry("gpt-5.1", "42%.", vec![], raw.clone()),
+    ];
+    let sent = |model: &str| {
+        let model = ModelSpec::new(model);
+        let built = request::responses(&request(&model, &entries, &[]), true, true, None);
+        built.body["input"].as_array().unwrap()[1..].to_vec()
+    };
+    assert_eq!(sent("gpt-5.6"), replayed(&raw));
+    assert_eq!(
+        sent("gpt-4.1"),
+        [json!({"type": "message", "role": "assistant", "content": "42%."})]
     );
 }
 
@@ -273,7 +296,7 @@ fn responses_with_tools_keep_function_calls_and_rebuild_cut_off_arguments() {
     expected.extend(replayed(&raw_of(&entries, 8)));
     expected.push(json!({"type": "message", "role": "user", "content": "thanks"}));
     assert_eq!(built.body["input"], Value::Array(expected));
-    assert!(built.used_raw);
+    assert!(built.replayed.raw);
     assert_eq!(built.body["tools"].as_array().unwrap().len(), tools.len());
 }
 
@@ -298,7 +321,7 @@ fn responses_without_tools_sends_calls_and_results_as_text() {
     expected.extend(replayed(&raw_of(&entries, 8)));
     expected.push(user("thanks"));
     assert_eq!(built.body["input"], Value::Array(expected));
-    assert!(built.used_raw);
+    assert!(built.replayed.raw);
     assert!(built.body.get("tools").is_none());
     assert!(
         input_types(&built.body)
@@ -315,7 +338,7 @@ fn raw_of_another_protocol_is_rebuilt() {
     let model = ModelSpec::new("relay-model");
     let entries = tool_history(Protocol::Anthropic, &model.id);
     let built = request::responses(&request(&model, &entries, &tools), true, true, None);
-    assert!(!built.used_raw);
+    assert!(!built.replayed.raw);
     assert!(
         input_types(&built.body)
             .iter()
@@ -323,10 +346,10 @@ fn raw_of_another_protocol_is_rebuilt() {
     );
     let entries = tool_history(Protocol::Responses, &model.id);
     let built = request::anthropic(&request(&model, &entries, &tools), true, true, true);
-    assert!(!built.used_raw);
+    assert!(!built.replayed.raw);
     let entries = tool_history(Protocol::ChatCompletions, &model.id);
     let built = request::responses(&request(&model, &entries, &tools), true, true, None);
-    assert!(!built.used_raw);
+    assert!(!built.replayed.raw);
 }
 
 #[test]
@@ -832,6 +855,29 @@ async fn responses_accepts_a_non_streamed_reply() {
             status: 400,
             message: "Flagged.".into()
         }
+    );
+}
+
+#[tokio::test]
+async fn refused_earlier_reasoning_does_not_count_against_summaries() {
+    let p = Protocol::Responses;
+    let server = refusing(p, sealed_part(p), 400, "Invalid 'input[1].summary'.").await;
+    let provider = provider(&server, p);
+    let model = ModelSpec::new("gpt-5.6@input-summary");
+    let entries = sealed_history(p, "gpt-5.1");
+    for _ in 0..2 {
+        let (result, events) = run(&provider, &request(&model, &entries, &[])).await;
+        result.unwrap();
+        assert!(events.contains(&StreamEvent::RawIgnored));
+    }
+    run(&provider, &request(&model, &entries[..1], &[]))
+        .await
+        .0
+        .unwrap();
+    let sent = bodies(&server).await;
+    assert_eq!(
+        sent.last().unwrap()["reasoning"],
+        json!({"summary": "auto"})
     );
 }
 

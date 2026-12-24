@@ -1,5 +1,5 @@
 import type { MouseEvent, PointerEvent } from "react";
-import { Icon, Tooltip } from "@hatoba/ui";
+import { IconButton } from "@hatoba/ui";
 import { AiPanelButton } from "@/features/ai/AiPanelButton";
 import { useT } from "@/i18n";
 import { shortcutLabel } from "@/lib/platform";
@@ -35,38 +35,44 @@ export function TitleBar() {
         {/* macOS has the menu bar. */}
         {platform !== "macos" && <AppMenuButton />}
         {/* Also over a peek, as in the Claude app: it says that a press keeps the sidebar shown. */}
-        <Tooltip
+        <IconButton
+          icon="sidebar-simple"
+          size={18}
           label={t(shown ? "sidebar.hide" : "sidebar.show")}
           shortcut={shortcutLabel(platform, "Ctrl+Shift+S", "⌃⌘S")}
-        >
-          <button
-            type="button"
-            className={s.navButton}
-            aria-expanded={shown}
-            // The overlay closes on a press outside it, but not on this one, which closes it itself.
-            data-sidebar-toggle
-            onMouseDown={keepFocus}
-            onPointerEnter={peekOnHover}
-            onPointerLeave={leavePeek}
-            onClick={toggleSidebar}
-          >
-            <Icon name="sidebar-simple" size={18} />
-          </button>
-        </Tooltip>
-        <Tooltip label={t("nav.back")} shortcut={shortcutLabel(platform, "Alt+←", "⌘[")}>
-          <button type="button" className={s.navButton} disabled={!back} onMouseDown={keepFocus} onClick={goBack}>
-            <Icon name="arrow-left" size={18} />
-          </button>
-        </Tooltip>
-        <Tooltip label={t("nav.forward")} shortcut={shortcutLabel(platform, "Alt+→", "⌘]")}>
-          <button type="button" className={s.navButton} disabled={!forward} onMouseDown={keepFocus} onClick={goForward}>
-            <Icon name="arrow-right" size={18} />
-          </button>
-        </Tooltip>
+          className={s.navButton}
+          aria-expanded={shown}
+          // The overlay closes on a press outside it, but not on this one, which closes it itself.
+          data-sidebar-toggle
+          onMouseDown={keepFocus}
+          onPointerEnter={peekOnHover}
+          onPointerLeave={leavePeek}
+          onClick={toggleSidebar}
+        />
+        <IconButton
+          icon="arrow-left"
+          size={18}
+          label={t("nav.back")}
+          shortcut={shortcutLabel(platform, "Alt+←", "⌘[")}
+          className={s.navButton}
+          disabled={!back}
+          onMouseDown={keepFocus}
+          onClick={goBack}
+        />
+        <IconButton
+          icon="arrow-right"
+          size={18}
+          label={t("nav.forward")}
+          shortcut={shortcutLabel(platform, "Alt+→", "⌘]")}
+          className={s.navButton}
+          disabled={!forward}
+          onMouseDown={keepFocus}
+          onClick={goForward}
+        />
       </div>
       <ViewTitle />
       <UpdateButton />
-      <AiPanelButton className={s.aiButton} activeClassName={s.aiButtonOn} dotClassName={s.aiDot} />
+      <AiPanelButton className={s.aiButton} dotClassName={s.aiDot} />
       <WindowControls />
     </div>
   );

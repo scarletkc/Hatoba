@@ -1,13 +1,13 @@
-//! What the model is told of the day, the session and what the user wrote for it. These notes are
-//! in the messages, so that the system prompt stays the same when one of them changes.
+//! What the model is told of the day, itself, the session and what the user wrote for it. These
+//! notes are in the messages, so that the system prompt stays the same when one of them changes.
 
 use std::sync::Arc;
 
 use hatoba_ai::entry::AiEntry;
 use hatoba_ai::tools::blocks::{ENVIRONMENT, HOST_NOTES, USER_INSTRUCTIONS};
-use hatoba_ai::tools::{self, Environment, LocalSession, LocalSystem, Session, SessionKind};
+use hatoba_ai::tools::{self, Environment, LocalSession, LocalSystem, Model, Session, SessionKind};
 use hatoba_core::Vault;
-use hatoba_core::model::{MAX_CUSTOM_INSTRUCTIONS_BYTES, MAX_HOST_AI_NOTES_BYTES};
+use hatoba_core::model::{Item, MAX_CUSTOM_INSTRUCTIONS_BYTES, MAX_HOST_AI_NOTES_BYTES};
 
 use super::notes::unless_shown;
 use super::places::{local_name, quick_label, saved_host};
@@ -63,6 +63,8 @@ pub(super) fn setup_notes(
 
 fn environment_note(v: &Vault, context: &AiTurnContext, server_id: Option<&str>) -> String {
     let host = context.host_id.as_deref().and_then(|id| saved_host(v, id));
+    let provider = v.get(&context.provider_id).and_then(Item::as_ai_provider);
+    let model = provider.and_then(|p| p.models.iter().find(|m| m.id == context.model_id));
     let target = context.target.as_ref().map(quick_label);
     // A local tab's computer, named like a host, and its shell.
     let local = local_tab(context);
@@ -93,6 +95,11 @@ fn environment_note(v: &Vault, context: &AiTurnContext, server_id: Option<&str>)
     };
     tools::environment_block(&Environment {
         date: &chrono::Local::now().format("%Y-%m-%d").to_string(),
+        model: Model {
+            id: &context.model_id,
+            name: model.map_or("", |m| m.name.as_str()),
+            provider: provider.map_or("", |p| p.name.as_str()),
+        },
         host_name: host
             .as_ref()
             .map(|h| h.name)
