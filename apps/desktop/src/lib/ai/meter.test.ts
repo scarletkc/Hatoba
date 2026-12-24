@@ -67,7 +67,7 @@ describe("context meter", () => {
 
     const fresh = [user("1", "x".repeat(8))];
     const m = contextUsage({ entries: fresh, contextStart: null, model: M1, contextWindow: null, compactLimit: null });
-    expect(m).toMatchObject({ tokens: 2, estimated: true, ratio: null, window: null, warn: false });
+    expect(m).toMatchObject({ tokens: 2, estimated: true, modelWindow: null, warn: false });
 
     const switched = [
       user("1", "hi"),
@@ -114,7 +114,7 @@ describe("context meter", () => {
     expect(at(1_000_000, 200_000)).toMatchObject({ window: 200_000, ratio: 0.85, warn: true });
     expect(at(1_000_000, null)).toMatchObject({ window: 400_000, ratio: 0.425, warn: false });
     expect(at(200_000, 500_000)).toMatchObject({ window: 200_000, warn: true });
-    expect(at(null, 200_000)).toMatchObject({ window: null, ratio: null, warn: false });
+    expect(at(null, 200_000)).toMatchObject({ window: 200_000, modelWindow: null, warn: true });
   });
 
   it("is empty for an empty conversation", () => {
@@ -146,17 +146,16 @@ describe("token helpers", () => {
 });
 
 describe("how the next message fits", () => {
-  const state = (tokens: number, window: number | null) => ({
+  const state = (tokens: number, window: number) => ({
     tokens,
     window,
     modelWindow: window,
-    ratio: window ? tokens / window : null,
+    ratio: tokens / window,
     estimated: false,
     warn: false,
   });
 
-  it("says nothing without a context window or below 80%", () => {
-    expect(messageFit(state(500_000, null), 900_000)).toEqual({ level: "ok" });
+  it("says nothing below 80%", () => {
     expect(messageFit(state(30_000, 100_000), 49_000)).toEqual({ level: "ok" });
   });
 
@@ -175,6 +174,12 @@ describe("how the next message fits", () => {
     const limited = { ...state(0, 100_000), modelWindow: 1_000_000 };
     expect(messageFit(limited, 150_000)).toMatchObject({ level: "warn", window: 100_000 });
     expect(messageFit(limited, 1_000_001)).toMatchObject({ level: "over", window: 1_000_000 });
+  });
+
+  it("only warns when the model's window is unknown", () => {
+    const unknown = { ...state(350_000, 400_000), modelWindow: null };
+    expect(messageFit(unknown, 20_000)).toMatchObject({ level: "warn", ratio: 0.925 });
+    expect(messageFit(unknown, 900_000).level).toBe("warn");
   });
 
   it("blocks a message larger than the whole window", () => {

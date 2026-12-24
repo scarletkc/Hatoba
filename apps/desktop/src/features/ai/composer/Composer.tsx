@@ -833,11 +833,12 @@ const ContextMeter = memo(function ContextMeter({
   const menu = useMenu();
   const ref = useRef<HTMLButtonElement>(null);
   const approx = m.estimated ? "≈" : "";
-  const share = m.ratio === null ? null : `${approx}${formatPercent(m.ratio)}`;
-  const full = m.ratio !== null && m.ratio >= AUTO_COMPACT_RATIO;
+  // A share of the limit alone would read as the share of a window that may be far smaller.
+  const share = m.modelWindow === null ? null : `${approx}${formatPercent(m.ratio)}`;
+  const full = m.ratio >= AUTO_COMPACT_RATIO;
   const nf = numberFormat(t.locale);
   const detail =
-    m.window !== null
+    m.modelWindow !== null
       ? t("ai.meter.detail", { used: nf.format(m.tokens), total: nf.format(m.window) })
       : t("ai.meter.detailUnknown", { used: nf.format(m.tokens) });
   const summary = share ? `${share} · ${detail}` : detail;
@@ -865,7 +866,7 @@ const ContextMeter = memo(function ContextMeter({
           aria-label={`${t("ai.meter")}: ${summary}`}
           onClick={() => ref.current && menu.openBelow(ref.current, true)}
         >
-          {m.ratio !== null ? <Ring ratio={m.ratio} /> : <span>{`${approx}${formatTokens(m.tokens)}`}</span>}
+          {m.modelWindow !== null ? <Ring ratio={m.ratio} /> : <span>{`${approx}${formatTokens(m.tokens)}`}</span>}
         </button>
       </Tooltip>
       {menu.anchor && (

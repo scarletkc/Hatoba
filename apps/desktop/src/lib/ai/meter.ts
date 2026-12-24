@@ -49,10 +49,14 @@ export interface MeterInput {
 
 export interface MeterState {
   tokens: number;
-  /** The model's context window, or the auto-compact limit when that is smaller. */
-  window: number | null;
+  /**
+   * What automatic compaction goes by: the model's context window, or the auto-compact limit
+   * when that is smaller or the window is unknown.
+   */
+  window: number;
   modelWindow: number | null;
-  ratio: number | null;
+  /** Of `window`. */
+  ratio: number;
   estimated: boolean;
   warn: boolean;
 }
@@ -99,9 +103,9 @@ export function contextUsage({
 
   const tokens = base + added;
   const modelWindow = contextWindow && contextWindow > 0 ? contextWindow : null;
-  const window = modelWindow && Math.min(modelWindow, compactLimit ?? AUTO_COMPACT_LIMIT_AUTO);
-  const ratio = window ? tokens / window : null;
-  return { tokens, window, modelWindow, ratio, estimated, warn: ratio !== null && ratio >= WARN_RATIO };
+  const window = Math.min(modelWindow ?? Infinity, compactLimit ?? AUTO_COMPACT_LIMIT_AUTO);
+  const ratio = tokens / window;
+  return { tokens, window, modelWindow, ratio, estimated, warn: ratio >= WARN_RATIO };
 }
 
 export interface CacheHits {
@@ -147,10 +151,9 @@ export type MessageFit = { level: "ok" } | { level: "warn" | "over"; tokens: num
  * cannot be sent.
  */
 export function messageFit(current: MeterState, messageTokens: number): MessageFit {
-  if (current.window === null || current.modelWindow === null) return { level: "ok" };
   const tokens = current.tokens + messageTokens;
   const ratio = tokens / current.window;
-  if (messageTokens > current.modelWindow)
+  if (current.modelWindow !== null && messageTokens > current.modelWindow)
     return {
       level: "over",
       tokens: messageTokens,
