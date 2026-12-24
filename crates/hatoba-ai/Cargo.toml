@@ -11,7 +11,7 @@ publish = false
 [features]
 # Exposes `test_support` (`provider()`, `bodies()`, `sse()`, `stalling_server()`).
 # For tests only; never enable in a shipping build.
-test-util = ["dep:wiremock"]
+test-util = ["dep:wiremock", "tokio/test-util"]
 
 [dependencies]
 # The loopback redirect that Sign in with ChatGPT shares with Cloudflare's sign-in.
@@ -27,6 +27,8 @@ zeroize = { workspace = true, features = ["serde"] }
 futures.workspace = true
 bytes.workspace = true
 url = "2.5"
+# A provider's `Retry-After` may be a date. Already in the tree through hyper.
+httpdate = "1"
 # Same TLS stack as hatoba-core's sync transport: rustls with the `ring` provider, no native-tls.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "charset", "system-proxy", "socks", "stream", "json"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

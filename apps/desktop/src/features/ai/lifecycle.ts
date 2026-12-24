@@ -84,7 +84,7 @@ export function useAiLifecycle() {
     [],
   );
 
-  // A turn an earlier page started runs on in Rust without events here: poll until it ends.
+  // A turn or a compaction an earlier page started runs on in Rust without events here: poll until it ends.
   const remote = useAi((st) => Object.values(st.slots).some((s) => s.remoteRunning));
   useEffect(() => {
     if (!remote) return;

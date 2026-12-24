@@ -23,7 +23,7 @@ impl AiManager {
         Ok(AiConversationDetail {
             conversation: conversation_view(&v, conversation_id, &conversation),
             entries: entries.views(),
-            running: self.is_running(conversation_id),
+            running: self.is_running(conversation_id) || self.is_compacting(conversation_id),
             // A conversation stays readable when its snapshots cannot be read; the edit's question
             // reads them again through `ai_file_changes`, which reports the error.
             file_changes: file_changes(&v, conversation_id).unwrap_or_else(|e| {

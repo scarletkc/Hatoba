@@ -43,7 +43,8 @@ export function hostEditPage(host: AnyHostView): "host-edit" | "telnet-edit" | "
 export type Phase = "boot" | "onboarding" | "locked" | "unlocked";
 
 export type SettingsTab = "general" | "appearance" | "terminal" | "proxies" | "security" | "ai" | "about";
-export type SettingsSection = "memory";
+/** `provider`: the ID of the provider whose form opens. */
+export type SettingsSection = "memory" | { provider: string };
 
 export { DEFAULT_PREFS };
 

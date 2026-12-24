@@ -243,6 +243,39 @@
   font-size: var(--text-sm);
 }
 
+/* The countdown wraps in a narrow panel, and its digits keep their width, so it never moves the list. */
+.retry {
+  position: relative;
+  height: auto;
+  min-height: 22px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+/* What a screen reader says of the countdown, once. */
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* As long as three lines, under the text of the countdown. */
+.retryDetail {
+  display: -webkit-box;
+  margin-left: calc(14px + var(--space-6));
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+/* Keeps its place while the next attempt runs, so the list stays still. */
+.retryDetailPast {
+  visibility: hidden;
+}
+
 .pendingDot {
   display: grid;
   flex: none;
@@ -894,6 +927,13 @@
 .bannerMain {
   flex: 1;
   min-width: 0;
+}
+
+.bannerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin-top: 8px;
 }
 
 .bannerDetail {

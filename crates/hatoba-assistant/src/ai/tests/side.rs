@@ -288,7 +288,7 @@ async fn a_side_question_is_refused_while_the_conversation_compacts() {
         let (conv, context) = (conv.clone(), f.context());
         tokio::spawn(async move {
             manager
-                .compact(&vault, env.as_ref(), &conv, &context, None)
+                .compact(&vault, env.as_ref(), &conv, &context, None, &|_| {})
                 .await
         })
     };

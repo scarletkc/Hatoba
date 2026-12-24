@@ -118,7 +118,7 @@ describe("the lists of MCP tools and skills", () => {
       const sent = mock.ai_send({ conversation_id: null, text: "hello", context: CONTEXT }, () => {});
       await vi.advanceTimersByTimeAsync(60_000);
       const id = (await sent).conversation.id;
-      const compacted = mock.ai_compact(id, CONTEXT, null);
+      const compacted = mock.ai_compact(id, CONTEXT, null, () => {});
       await vi.advanceTimersByTimeAsync(60_000);
       const summary = await compacted;
       expect(listsOf(summary.role === "summary" ? summary.text : "")).toHaveLength(2);
@@ -140,6 +140,27 @@ describe("the lists of MCP tools and skills", () => {
       vi.useRealTimers();
     }
   });
+});
+
+it("ends a compaction when a message is sent, as Rust does", async () => {
+  vi.useFakeTimers();
+  try {
+    const mock = createAiMock({ providers: async () => [PROVIDER], settings: async () => ({}) as AiSettingsView });
+    const send = async (id: string | null) => {
+      const sent = mock.ai_send({ conversation_id: id, text: "hello", context: CONTEXT }, () => {});
+      await vi.advanceTimersByTimeAsync(60_000);
+      return (await sent).conversation.id;
+    };
+    const id = await send(null);
+    const compacted = expect(mock.ai_compact(id, CONTEXT, null, () => {})).rejects.toMatchObject({ code: "cancelled" });
+    await send(id);
+    await compacted;
+    const detail = mock.ai_conversation_get(id);
+    await vi.advanceTimersByTimeAsync(300);
+    expect((await detail).entries.some((e) => e.role === "summary")).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("keeps that a reply was stopped before any of it arrived, as Rust does", async () => {

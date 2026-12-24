@@ -1,11 +1,13 @@
 use hatoba_ai::AiError;
-use hatoba_ai::chat::StreamEvent;
+use hatoba_ai::chat::{Retrying, StreamEvent};
 use hatoba_ai::entry::{AiEntry, EntryBody};
 use hatoba_core::Vault;
 use hatoba_core::model::AiConversation;
 
 use super::judge::auto_view;
-use crate::dto::{AiConversationView, AiEntryView, AiToolCall, AiTurnEvent, AiUsage, QuickTarget};
+use crate::dto::{
+    AiConversationView, AiEntryView, AiRetry, AiToolCall, AiTurnEvent, AiUsage, QuickTarget,
+};
 
 pub fn conversation_view(v: &Vault, id: &str, c: &AiConversation) -> AiConversationView {
     conversation_view_at(id, c, v.ai_last_activity(id))
@@ -110,8 +112,22 @@ pub(super) fn stream_event(event: StreamEvent) -> Option<AiTurnEvent> {
             cache_write_tokens: usage.cache_write_tokens,
         },
         StreamEvent::EffortIgnored => AiTurnEvent::EffortIgnored,
+        StreamEvent::Retrying(next) => AiTurnEvent::Retrying {
+            retry: retry_view(&next),
+        },
         StreamEvent::RawIgnored => return None,
     })
+}
+
+pub(super) fn retry_view(next: &Retrying) -> AiRetry {
+    AiRetry {
+        cause: next.cause.into(),
+        status: next.error.status(),
+        message: next.error.detail(),
+        wait_ms: u32::try_from(next.wait.as_millis()).unwrap_or(u32::MAX),
+        attempt: next.attempt,
+        attempts: next.attempts,
+    }
 }
 
 /// The `error` event's message: the provider's own message for an HTTP error (its status goes
@@ -129,11 +145,13 @@ pub fn error_kind(e: &AiError) -> &'static str {
         AiError::InvalidUrl(_) => "invalid_url",
         AiError::Config(_) => "config",
         AiError::Http { .. } => "http",
-        AiError::Network(_) => "network",
+        AiError::Network(_) | AiError::Connect(_) => "network",
+        AiError::Setup(_) => "setup",
         AiError::Protocol(_) => "protocol",
         AiError::Blocked(_) => "blocked",
         AiError::UnsupportedContentType(_) => "content_type",
         AiError::SignIn(_) => "sign_in",
+        AiError::Outdated(_) => "outdated",
         AiError::NoModelList => "no_model_list",
         AiError::Cancelled => "cancelled",
     }

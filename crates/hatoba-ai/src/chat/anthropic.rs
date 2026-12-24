@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 use super::openai::merge_field;
 use super::request;
 use super::{
-    Assembled, Assembler, ChatRequest, Emit, ProtocolAdapter, RefusalKey, RefusalMemory,
+    Assembled, Assembler, ChatError, ChatRequest, Emit, ProtocolAdapter, RefusalKey, RefusalMemory,
     StreamEvent, may_refuse_a_part, names_thinking_option, rejects_effort,
     rejects_only_replayed_raw, rejects_replayed_raw,
 };
@@ -82,12 +82,13 @@ fn status_of(error_type: &str) -> u16 {
     }
 }
 
-fn stream_error(event: &Value) -> AiError {
+fn stream_error(event: &Value) -> ChatError {
     let error = event.get("error").unwrap_or(event);
-    AiError::Http {
-        status: status_of(error.get("type").and_then(Value::as_str).unwrap_or("")),
-        message: message_of(event).unwrap_or_else(|| "the provider reported an error".into()),
-    }
+    ChatError::in_stream(
+        status_of(error.get("type").and_then(Value::as_str).unwrap_or("")),
+        message_of(event).unwrap_or_else(|| "the provider reported an error".into()),
+        event,
+    )
 }
 
 #[derive(Debug, Default)]
@@ -300,7 +301,7 @@ impl AnthropicStream {
         self.tool_calls.push(call);
     }
 
-    fn on_message(&mut self, message: &Value, emit: &mut Emit<'_>) -> Result<(), AiError> {
+    fn on_message(&mut self, message: &Value, emit: &mut Emit<'_>) -> Result<(), ChatError> {
         let index = || message.get("index").and_then(Value::as_u64);
         match message.get("type").and_then(Value::as_str).unwrap_or("") {
             "message_start" => {
@@ -353,14 +354,14 @@ impl Assembler for AnthropicStream {
         _name: Option<&str>,
         data: &str,
         emit: &mut Emit<'_>,
-    ) -> Result<(), AiError> {
+    ) -> Result<(), ChatError> {
         let message: Value = serde_json::from_str(data)
             .map_err(|_| AiError::Protocol("a stream event is not valid JSON".into()))?;
         self.on_message(&message, emit)
     }
 
     /// A whole message from a server that ignored `stream: true`.
-    fn on_json(&mut self, body: Value, emit: &mut Emit<'_>) -> Result<(), AiError> {
+    fn on_json(&mut self, body: Value, emit: &mut Emit<'_>) -> Result<(), ChatError> {
         if body.get("type").and_then(Value::as_str) == Some("error") {
             return Err(stream_error(&body));
         }
@@ -515,10 +516,10 @@ impl ProtocolAdapter for AnthropicAdapter {
     fn finish_stream(
         &self,
         built: &request::Built,
-        result: Result<Assembled, AiError>,
+        result: Result<Assembled, ChatError>,
         _request_id: Option<String>,
         on_event: &mut Emit<'_>,
-    ) -> Result<Assembled, AiError> {
+    ) -> Result<Assembled, ChatError> {
         if result.is_ok() {
             if !self.allow_raw {
                 on_event(StreamEvent::RawIgnored);
@@ -560,7 +561,7 @@ mod tests {
             "error": {"type": "overloaded_error", "message": "Overloaded"}
         }));
         assert_eq!(
-            err,
+            err.error,
             AiError::Http {
                 status: 529,
                 message: "Overloaded".into()

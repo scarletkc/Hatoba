@@ -47,6 +47,7 @@ export function appError(
     permission: null,
     cf_code: null,
     http_status: null,
+    ai_cause: null,
     attempts_left: null,
     ...fields,
   };

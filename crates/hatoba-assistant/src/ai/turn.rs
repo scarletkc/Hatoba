@@ -1,7 +1,7 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use hatoba_ai::AiError;
-use hatoba_ai::chat::{StreamEvent, stream_chat};
+use hatoba_ai::chat::{Output, StreamEvent, stream_chat_retrying};
 use hatoba_ai::entry::{
     AiEntry, AssistantEntry, EntryBody, EntryPlace, Finish, ToolCall, ToolStatus,
     fix_up_missing_results,
@@ -14,7 +14,9 @@ use hatoba_core::sync::SharedVault;
 use super::compact::{
     COMPACT_MID_TURN_INSTRUCTION, CompactFailure, compaction_before, compaction_due,
 };
-use super::entries::{CachedEntries, Entries, append, find_conversation, title_of};
+use super::entries::{
+    CachedEntries, Entries, append, cancel_open_calls, find_conversation, title_of,
+};
 use super::notes::{current_notes, notes_before, pending_reverts, with_place_memories};
 use super::places::{
     Place, conversation_memory_place, conversation_place_name, entry_place, host_target,
@@ -24,13 +26,13 @@ use super::request::{nothing_to_send, turn_server_id};
 use super::side::SideRequest;
 use super::view::{conversation_view, entry_view, error_kind, error_text, stream_event};
 use super::{
-    AiEnv, AiManager, EventSink, Halt, Relisted, Request, Streamed, Turn, TurnTask, guard, lock,
-    unlocked,
+    AiEnv, AiManager, CutOff, EventSink, Halt, Relisted, Request, Streamed, Turn, TurnTask, guard,
+    lock, unlocked,
 };
 use crate::dto::{
     AiEntryView, AiSendInput, AiSendStarted, AiTurnContext, AiTurnEndReason, AiTurnEvent,
 };
-use crate::error::{AppError, AppResult, ErrorCode};
+use crate::error::{AiErrorCause, AppError, AppResult, ErrorCode};
 use crate::mcp::Offer;
 use crate::now_ms;
 
@@ -176,7 +178,7 @@ impl AiManager {
                 // request may still fit, and if it does not, the provider's error says so. A
                 // stop meanwhile is checked below.
                 if let Err(CompactFailure::Failed { .. }) = self
-                    .compact_before(vault, env.as_ref(), &id, &turn, &offer)
+                    .compact_before(vault, env.as_ref(), &id, &turn, &offer, false)
                     .await
                 {
                     tracing::warn!(conversation_id = %id, "AI message sent without compaction");
@@ -602,7 +604,8 @@ impl AiManager {
     }
 
     /// A conversation that ends with the model's answer has nothing to retry: the request would
-    /// end with an assistant message, which newer models reject as a prefill.
+    /// end with an assistant message, which newer models reject as a prefill. A reply that was
+    /// cut off is left out of the request for the same reason, and what comes takes its place.
     ///
     /// The turn first compacts a context that would pass 90% of the usable window, as
     /// [`Self::send`] does before a new message (retrying with a model whose window is smaller,
@@ -650,12 +653,19 @@ impl AiManager {
         let mut entries = Entries::load(&v, conversation_id)?;
         let cancelled = self.stop_locked_with(&mut v, conversation_id, &mut entries);
         *stored = !cancelled.is_empty();
+        let cut_off = entries.cut_off_reply();
+        if let Some(entry_id) = &cut_off {
+            entries.truncate_from(entry_id);
+        }
         let from = entries.context_from(conversation.context_start.as_deref());
         if nothing_to_send(&entries.list[from..]) {
             return Err(AppError::invalid(
                 "conversation_id",
                 "nothing to retry: the conversation ends with the model's answer",
             ));
+        }
+        if cut_off.is_some() {
+            self.keep_no_raw_within(conversation_id, entries.ids.last().map(String::as_str));
         }
         // A retry at another level is the one the conversation used last, as for a new message.
         let effort = context.effort.map(Into::into);
@@ -673,6 +683,10 @@ impl AiManager {
         for entry in cancelled {
             turn.emit(AiTurnEvent::Entry { entry });
         }
+        *guard(&turn.cut_off) = cut_off.map(|entry_id| CutOff {
+            entry_id,
+            shown: true,
+        });
         Ok((turn, compact))
     }
 
@@ -694,7 +708,7 @@ impl AiManager {
                     .offer(&vault, &turn.context, &turn.cancel)
                     .await;
                 manager
-                    .compact_before(&vault, env.as_ref(), &conversation_id, &turn, &offer)
+                    .compact_before(&vault, env.as_ref(), &conversation_id, &turn, &offer, true)
                     .await
             } else {
                 Ok(())
@@ -801,7 +815,10 @@ impl AiManager {
             if !self.0.mcp.has_offer(conversation_id) {
                 self.0.mcp.record_offer(conversation_id, offer);
             }
-            let response = match self.stream_request(conversation_id, turn, &request).await {
+            let response = match self
+                .stream_request(vault, env, conversation_id, turn, &request)
+                .await
+            {
                 Ok(response) => response,
                 Err(reason) => return reason,
             };
@@ -811,6 +828,10 @@ impl AiManager {
             let wants_results = finish == Finish::ToolCalls && !response.tool_calls.is_empty();
             // Neither text nor calls, such as a reply of reasoning only: no answer.
             let empty = response.text.trim().is_empty() && response.tool_calls.is_empty();
+            // The part a retry asked for again stays: no answer is nothing to put in its place.
+            if empty && turn.shows_cut_off() {
+                return end_reason(finish, empty);
+            }
             let (entry_id, all_duplicate) =
                 match self.store_response(vault, env, conversation_id, turn, response) {
                     Ok(stored) => stored,
@@ -853,13 +874,16 @@ impl AiManager {
             if turn.cancel.is_cancelled() || !v.is_unlocked() {
                 return Err(AiTurnEndReason::Stopped);
             }
-            SideRequest::compact(
-                &v,
-                &turn.context,
-                turn.server_id.as_deref(),
-                request,
-                COMPACT_MID_TURN_INSTRUCTION,
-            )
+            SideRequest {
+                keeps_last_reply: true,
+                ..SideRequest::compact(
+                    &v,
+                    &turn.context,
+                    turn.server_id.as_deref(),
+                    request,
+                    COMPACT_MID_TURN_INSTRUCTION,
+                )
+            }
         };
         match self
             .auto_compact(vault, env, conversation_id, turn, compact, offer)
@@ -867,8 +891,16 @@ impl AiManager {
         {
             Ok(()) => Ok(()),
             Err(CompactFailure::Stopped) => Err(AiTurnEndReason::Stopped),
-            Err(CompactFailure::Failed { status, message }) => {
-                turn.emit(AiTurnEvent::Error { status, message });
+            Err(CompactFailure::Failed {
+                status,
+                message,
+                cause,
+            }) => {
+                turn.emit(AiTurnEvent::Error {
+                    status,
+                    message,
+                    cause,
+                });
                 Err(AiTurnEndReason::Error)
             }
         }
@@ -876,12 +908,13 @@ impl AiManager {
 
     async fn stream_request(
         &self,
+        vault: &SharedVault,
+        env: &dyn AiEnv,
         conversation_id: &str,
         turn: &Turn,
         request: &Request,
     ) -> Result<AssistantEntry, AiTurnEndReason> {
         turn.emit(AiTurnEvent::RequestStarted);
-        let http = self.http();
         *guard(&turn.streamed) = Some(Streamed {
             provider_id: request.provider_id.clone(),
             model_id: request.model.id.clone(),
@@ -897,6 +930,9 @@ impl AiManager {
                         StreamEvent::ToolCall(call) => streamed.tool_calls.push(call.clone()),
                         _ => {}
                     }
+                    if !streamed.is_blank() {
+                        turn.hide_cut_off();
+                    }
                 }
                 if matches!(event, StreamEvent::RawIgnored) {
                     self.note_raw_ignored(conversation_id, request.last_entry_id.as_deref());
@@ -905,39 +941,82 @@ impl AiManager {
                     turn.emit(event);
                 }
             };
-            stream_chat(
-                &http,
-                &request.provider,
+            stream_chat_retrying(
+                &|| self.route(vault, request),
                 &request.chat(),
+                Output::Shown,
                 &turn.cancel,
                 &mut forward,
             )
             .await
         };
-        // A stop took what had streamed before it cancelled the request; a failed request
-        // stores nothing. A complete response stays until it is stored, so a stop before that
-        // keeps it.
-        if result.is_err() {
-            guard(&turn.streamed).take();
+        // A complete response stays in `streamed` until it is stored, so a stop before that keeps
+        // it.
+        let failure = match result {
+            Ok(response) => return Ok(response),
+            Err(failure) => failure,
+        };
+        match self.store_broken_off(vault, env, conversation_id, turn) {
+            Ok(()) => {}
+            Err(Halt::Failed(_)) => {
+                tracing::warn!(conversation_id, "could not store the reply that broke off");
+            }
+            Err(halt) => return Err(halted(turn, conversation_id, halt)),
         }
-        match result {
-            Ok(response) => Ok(response),
-            Err(_) if turn.cancel.is_cancelled() => Err(AiTurnEndReason::Stopped),
-            Err(AiError::Cancelled) => Err(AiTurnEndReason::Stopped),
-            Err(e) => {
-                tracing::warn!(
-                    conversation_id,
-                    kind = error_kind(&e),
-                    status = ?e.status(),
-                    "AI request failed"
-                );
-                turn.emit(AiTurnEvent::Error {
-                    status: e.status(),
-                    message: error_text(&e),
-                });
-                Err(AiTurnEndReason::Error)
+        tracing::warn!(
+            conversation_id,
+            kind = error_kind(&failure.error),
+            status = ?failure.error.status(),
+            "AI request failed"
+        );
+        turn.emit(AiTurnEvent::Error {
+            status: failure.error.status(),
+            message: error_text(&failure.error),
+            cause: failure.cause.into(),
+        });
+        Err(AiTurnEndReason::Error)
+    }
+
+    /// Stores what the user saw of a reply whose request failed as a stop does: `interrupted`,
+    /// with a cancelled result for each of its calls, none of which ran. Its `finish` tells it
+    /// from a stop.
+    fn store_broken_off(
+        &self,
+        vault: &SharedVault,
+        env: &dyn AiEnv,
+        conversation_id: &str,
+        turn: &Turn,
+    ) -> Result<(), Halt> {
+        {
+            let mut v = lock(vault);
+            // The stop took and stored it.
+            if turn.cancel.is_cancelled() || !v.is_unlocked() {
+                return Err(Halt::Stopped);
+            }
+            let streamed = guard(&turn.streamed).take();
+            let Some(streamed) = streamed.filter(|s| !s.is_blank()) else {
+                return Ok(());
+            };
+            let response = AssistantEntry {
+                finish: Finish::Length,
+                ..streamed.into_entry(turn.context.connected())
+            };
+            turn.replace_cut_off(&mut v, conversation_id)?;
+            let mut cached = turn.synced_entries(&v, conversation_id)?;
+            let entry = AiEntry::assistant(now_ms(), response);
+            let entry_id = append(&mut v, conversation_id, &entry)?;
+            turn.emit(AiTurnEvent::Entry {
+                entry: entry_view(&entry_id, &entry),
+            });
+            cached.entries.push(entry_id, entry);
+            let results =
+                cancel_open_calls(&mut v, conversation_id, &mut cached.entries, HashMap::new())?;
+            for entry in results {
+                turn.emit(AiTurnEvent::Entry { entry });
             }
         }
+        env.changed();
+        Ok(())
     }
 
     /// Stored under the vault guard, so the `entry` and `done` events keep the store's order
@@ -972,6 +1051,7 @@ impl AiManager {
             // Stored whole now, so a stop no longer stores the part that streamed.
             guard(&turn.streamed).take();
             let entry = Arc::new(AiEntry::assistant(now_ms(), response));
+            turn.replace_cut_off(&mut v, conversation_id)?;
             let before = v.ai_entries_stamp();
             let entry_id = append(&mut v, conversation_id, &entry)?;
             let after = v.ai_entries_stamp();
@@ -1110,6 +1190,7 @@ fn halted(turn: &Turn, conversation_id: &str, halt: Halt) -> AiTurnEndReason {
             turn.emit(AiTurnEvent::Error {
                 status: None,
                 message,
+                cause: AiErrorCause::Other,
             });
             AiTurnEndReason::Error
         }

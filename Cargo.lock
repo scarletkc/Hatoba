@@ -2364,6 +2364,7 @@ dependencies = [
  "hatoba-core",
  "htmd",
  "html5ever 0.40.1",
+ "httpdate",
  "insta",
  "markup5ever_rcdom",
  "process-wrap",

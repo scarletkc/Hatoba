@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
-use hatoba_ai::AiError;
-use hatoba_ai::chat::{StreamEvent, stream_chat};
+use hatoba_ai::chat::{ChatError, Output, StreamEvent, stream_chat_retrying};
 use hatoba_ai::entry::{
     AiEntry, AssistantEntry, EntryBody, ToolStatus, Usage, fix_up_missing_results,
 };
@@ -16,7 +15,7 @@ use super::entries::find_conversation;
 use super::notes::{mcp_note, next_message_notes, skills_note};
 use super::request::{next_request, prompt, turn_server_id};
 use super::setup::setup_notes;
-use super::view::error_kind;
+use super::view::{error_kind, retry_view};
 use super::{AiEnv, AiManager, Request, unlocked};
 use crate::dto::{AiSideAnswer, AiSideEvent, AiSideQuestionInput, AiTurnContext};
 use crate::error::{AppError, AppResult, ErrorCode};
@@ -72,7 +71,7 @@ impl AiManager {
         };
         let cancel = side.token().clone();
         let response = match self
-            .side_answer(&conversation_id, request, &cancel, on_event)
+            .side_answer(vault, &conversation_id, request, &cancel, on_event)
             .await
         {
             Ok(response) => response,
@@ -80,8 +79,8 @@ impl AiManager {
             Err(e) => {
                 tracing::warn!(
                     conversation_id = %conversation_id,
-                    kind = error_kind(&e),
-                    status = ?e.status(),
+                    kind = error_kind(&e.error),
+                    status = ?e.error.status(),
                     "AI side question failed"
                 );
                 return Err(e.into());
@@ -115,16 +114,17 @@ impl AiManager {
     /// system prompt that says so. Returns the last answer.
     async fn side_answer(
         &self,
+        vault: &SharedVault,
         conversation_id: &str,
         request: SideRequest,
         cancel: &CancellationToken,
         on_event: &(dyn Fn(AiSideEvent) + Send + Sync),
-    ) -> Result<AssistantEntry, AiError> {
+    ) -> Result<AssistantEntry, ChatError> {
         let SideRequest {
             mut request,
             plain_system,
+            ..
         } = request;
-        let http = self.http();
         // Nothing reaches the panel once the side question is stopped.
         let send = |event: AiSideEvent| {
             if !cancel.is_cancelled() {
@@ -144,12 +144,15 @@ impl AiManager {
                 raw_ignored.store(true, std::sync::atomic::Ordering::Relaxed);
                 self.note_raw_ignored(conversation_id, last_entry_id.as_deref());
             }
+            StreamEvent::Retrying(next) => send(AiSideEvent::Retrying {
+                retry: retry_view(&next),
+            }),
             _ => {}
         };
-        let response = stream_chat(
-            &http,
-            &request.provider,
+        let response = stream_chat_retrying(
+            &|| self.route(vault, &request),
             &request.chat(),
+            Output::Shown,
             cancel,
             &mut forward,
         )
@@ -165,10 +168,10 @@ impl AiManager {
         );
         send(AiSideEvent::Restarted);
         without_tools(&mut request, plain_system, &raw_ignored);
-        let response = stream_chat(
-            &http,
-            &request.provider,
+        let response = stream_chat_retrying(
+            &|| self.route(vault, &request),
             &request.chat(),
+            Output::Shown,
             cancel,
             &mut forward,
         )
@@ -272,6 +275,8 @@ pub(super) const SIDE_PENDING: &str =
 pub(super) struct SideRequest {
     pub(super) request: Request,
     pub(super) plain_system: String,
+    /// For a running turn, which would ask for its last results again without them.
+    pub(super) keeps_last_reply: bool,
 }
 
 /// The fallback when the provider answered with tool calls: the same request, without tools.
@@ -302,6 +307,7 @@ impl SideRequest {
         Self {
             request: next,
             plain_system,
+            keeps_last_reply: false,
         }
     }
 

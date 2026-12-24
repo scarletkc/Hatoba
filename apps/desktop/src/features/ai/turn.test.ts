@@ -95,14 +95,49 @@ describe("reduceTurnEvent", () => {
     expect(run([{ kind: "request_started" }], s).turn?.live?.thinking).toBe(false);
   });
 
+  it("starts the reply over when its request goes again, until something of it comes", () => {
+    const retry = {
+      cause: "provider",
+      status: 529,
+      message: "Overloaded",
+      wait_ms: 8000,
+      attempt: 2,
+      attempts: 10,
+    } as const;
+    const s = run([{ kind: "request_started" }, { kind: "thinking" }, { kind: "retrying", retry }]);
+    expect(s.turn?.live?.thinking).toBe(false);
+    expect(s.turn?.retry).toMatchObject(retry);
+    expect(s.turn?.retry?.until).toBeGreaterThan(Date.now());
+    const arrived: AiTurnEvent[] = [
+      { kind: "request_started" },
+      { kind: "thinking" },
+      { kind: "text", delta: "The" },
+      { kind: "entry", entry: assistant },
+      { kind: "done", finish: "tool_calls" },
+    ];
+    for (const ev of arrived) expect(run([ev], s).turn?.retry, ev.kind).toBeNull();
+  });
+
+  it("drops the part of a reply that a retry asks for again", () => {
+    const user: AiEntryView = { role: "user", entry_id: "e1", created_at: 0, text: "df?" };
+    const s = run([{ kind: "removed", entry_id: "e2" }], { ...start, entries: [user, assistant] });
+    expect(s.entries).toEqual([user]);
+  });
+
   it("ends with the reason and keeps the provider error for Retry", () => {
     const s = run([
       { kind: "request_started" },
-      { kind: "error", status: 529, message: "Overloaded" },
+      { kind: "error", status: 529, message: "Overloaded", cause: "provider" },
       { kind: "turn_ended", reason: "error" },
     ]);
     expect(s.turn).toBeNull();
-    expect(s.outcome).toEqual({ reason: "error", status: 529, message: "Overloaded" });
+    expect(s.outcome).toEqual({
+      reason: "error",
+      status: 529,
+      message: "Overloaded",
+      cause: "provider",
+      contextStart: null,
+    });
 
     expect(run([{ kind: "turn_ended", reason: "length" }]).outcome).toEqual({ reason: "length" });
     expect(run([{ kind: "turn_ended", reason: "completed" }]).outcome).toBeNull();
@@ -264,6 +299,9 @@ describe("a stopped turn", () => {
     expect(endsStopped([])).toBe(false);
     expect(endsStopped([user, blank, { ...user, entry_id: "u2" }])).toBe(false);
     expect(endsStopped([user, assistant, result("c1", "ok"), result("c2", "ok")])).toBe(false);
+    const brokenOff: AiEntryView = { ...assistant, finish: "length", interrupted: true };
+    expect(endsStopped([user, { ...brokenOff, tool_calls: [] }])).toBe(false);
+    expect(endsStopped([user, brokenOff, result("c1", "cancelled"), result("c2", "cancelled")])).toBe(false);
     expect(endsStopped([user, assistant, result("c1", "cancelled"), { ...assistant, entry_id: "e3" }])).toBe(false);
   });
 });

@@ -228,7 +228,25 @@ The labels that these files name in English, as the interface shows them in Simp
 | The response hit the model’s output limit and was cut off. | 回复达到了模型的输出上限，后面的内容被截断了。 |
 | The model declined to respond. | 模型拒绝了这次请求。 |
 | The model ended its reply without an answer. | 模型结束了回复，但没有给出回答。 |
+| The last request still has no answer. | 上一次请求还没有得到回答。 |
 | The request failed | 请求失败 |
+| The provider refused the API key or sign-in | 服务商拒绝了 API 密钥或登录 |
+| The provider doesn’t offer this model | 服务商没有这个模型 |
+| The conversation no longer fits the model’s context window | 对话太长，超出了模型的上下文窗口 |
+| The account’s quota is used up | 账户的额度已用完 |
+| The provider’s rate limit was reached | 请求过于频繁，被服务商限流了 |
+| The provider is having trouble | 服务商暂时出了问题 |
+| The connection to the provider failed | 与服务商的连接失败 |
+| Choose Model | 选择模型 |
+| Compact and Retry | 压缩并重试 |
+| Open Settings → AI | 打开设置 → AI |
+| Overloaded | 服务过载 |
+| Provider error | 服务商出错 |
+| Rate limited | 请求过于频繁 |
+| Connection lost | 连接中断 |
+| Can’t reach the provider | 无法连接到服务商 |
+| retrying in {s} s | {s} 秒后重试 |
+| attempt {n}/{total} | 第 {n}/{total} 次尝试 |
 | The model gave no answer. | 模型没有给出回答。 |
 | Add a model in Settings → AI first. | 请先在设置 → AI 中添加模型。 |
 | This conversation can’t be opened. | 无法打开这个对话。 |
@@ -236,7 +254,6 @@ The labels that these files name in English, as the interface shows them in Simp
 | The search failed. | 搜索失败。 |
 | Stop | 停止 |
 | Retry | 重试 |
-| Compact Conversation | 压缩对话 |
 | Auth Header | 认证头 |
 | Replace | 替换 |
 | Fetch Models | 获取模型列表 |

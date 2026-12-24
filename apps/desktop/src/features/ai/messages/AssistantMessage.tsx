@@ -5,9 +5,10 @@ import type { AiFileChange, AiToolCall } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { ToolBlock, type CallView } from "../calls/ToolBlock";
 import type { HostInfo } from "../calls/hostInfo";
-import { callRevealKey, type LiveResponse } from "../turn";
+import { callRevealKey, type LiveResponse, type RetryWait } from "../turn";
 import { Markdown } from "./Markdown";
 import { CopyButton, ForkButton, MessageTime } from "./MessageActions";
+import { RetryLine } from "./RetryLine";
 import s from "./Messages.module.css";
 
 const EMPTY_CALLS: readonly AiToolCall[] = [];
@@ -17,11 +18,13 @@ export const LiveMessage = memo(function LiveMessage({
   slotId,
   live,
   pending,
+  retry,
   host,
 }: {
   slotId: string;
   live: LiveResponse | null;
   pending: MessageKey | null;
+  retry: RetryWait | null;
   host: HostInfo | null;
 }) {
   const calls = live?.toolCalls ?? EMPTY_CALLS;
@@ -37,6 +40,7 @@ export const LiveMessage = memo(function LiveMessage({
         host={host}
         streaming
         pending={pending}
+        retry={retry}
       />
     </div>
   );
@@ -73,6 +77,7 @@ interface AssistantMessageProps {
   replyAt?: number;
   onFork?: (entryId: string) => void;
   pending?: MessageKey | null;
+  retry?: RetryWait | null;
 }
 
 function sameList<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): boolean {
@@ -99,7 +104,8 @@ function sameAssistantProps(prev: AssistantMessageProps, next: AssistantMessageP
     prev.replyText === next.replyText &&
     prev.replyAt === next.replyAt &&
     prev.onFork === next.onFork &&
-    prev.pending === next.pending
+    prev.pending === next.pending &&
+    prev.retry === next.retry
   );
 }
 
@@ -120,11 +126,16 @@ export const AssistantMessage = memo(function AssistantMessage({
   replyAt,
   onFork,
   pending,
+  retry,
 }: AssistantMessageProps) {
   const thinking = !!streaming && !text && calls.length === 0;
   return (
     <div className={s.assistant}>
-      {pending && <PendingLine label={pending} />}
+      {pending && (
+        <RetryLine retry={retry}>
+          <PendingLine label={pending} />
+        </RetryLine>
+      )}
       {reasoning && <Reasoning text={reasoning} active={thinking} />}
       {text && <Markdown text={text} streaming={streaming && calls.length === 0} />}
       {!text.trim() && calls.length === 0 && !streaming && !noAnswerShown && <EmptyReply />}

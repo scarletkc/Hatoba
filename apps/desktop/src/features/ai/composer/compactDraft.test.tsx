@@ -13,6 +13,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
   api: {
     ai_compact: ipc.compact,
     ai_conversation_get: ipc.get,
+    ai_stop: () => Promise.resolve(),
     ai_allowances_list: () => Promise.resolve([]),
   },
 }));

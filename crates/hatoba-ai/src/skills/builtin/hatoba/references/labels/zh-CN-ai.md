@@ -30,7 +30,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Send | 发送 |
 | Stop | 停止 |
 | Stop and Send the Queued Message | 停止并发送排队的消息 |
-| Queued: sends when the turn ends | 排队中，当前任务结束后发送 |
+| Queued: sends when the assistant finishes | 排队中，当前任务结束后发送 |
 | Edit | 编辑 |
 | Remove the Queued Message | 删除排队的消息 |
 | Add Files and More | 添加文件等 |
@@ -133,7 +133,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Hidden characters shown as escapes | 不可见的字符已显示为转义 |
 | Always Allow “{prefix}” on This Host | 在此主机上总是允许“{prefix}” |
 | Stopped | 已停止 |
-| Previous reply stopped | 上一条回复已被停止 |
+| Previous reply cut off | 上一条回复中断了 |
 
 ## `references/ai-history.md`
 

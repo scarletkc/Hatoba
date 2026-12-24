@@ -1,7 +1,7 @@
 import { useApp } from "@/app/store";
 import { api } from "@/ipc/api";
 import type { AiTurnContext } from "@/ipc/types";
-import { getSlot, inBackground, patchSlot, slotOf, useAi, type Slot, type Suggestion } from "../store";
+import { getSlot, inBackground, isWorking, patchSlot, slotOf, useAi, type Slot, type Suggestion } from "../store";
 
 let suggestionSeq = 0;
 
@@ -12,14 +12,7 @@ function startedMessage(slot: Slot): boolean {
 
 /** A suggestion stands for the next message, so it waits for an idle conversation and an empty input area. */
 function canSuggest(slot: Slot): boolean {
-  return (
-    !!slot.conversationId &&
-    !slot.turn &&
-    !slot.remoteRunning &&
-    !slot.compacting &&
-    !slot.queued &&
-    !startedMessage(slot)
-  );
+  return !!slot.conversationId && !isWorking(slot) && !slot.queued && !startedMessage(slot);
 }
 
 /** Still the slot's conversation, and nothing after its reply, such as entries a sync brings. */

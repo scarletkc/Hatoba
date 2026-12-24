@@ -215,6 +215,11 @@ struct Turn {
     ended: AtomicBool,
     /// A stop takes it under the vault guard and stores what the user saw.
     streamed: Mutex<Option<Streamed>>,
+    /// The reply that broke off and that the turn asks for again. The turn's requests leave it
+    /// out, and it stays stored until something takes its place ([`Self::replace_cut_off`]), so a
+    /// retry that gets nothing loses nothing. A summary written before the retry's answer keeps it
+    /// for good.
+    cut_off: Mutex<Option<CutOff>>,
     /// Entry id of the newest response the turn stored, where an open call's checks read from
     /// when the turn's entries are behind ([`AiManager::open_entries`]).
     response: Mutex<Option<String>>,
@@ -233,6 +238,12 @@ struct Turn {
 struct Relisted {
     after: String,
     notes: Arc<AiEntry>,
+}
+
+struct CutOff {
+    entry_id: String,
+    /// The panel still shows it.
+    shown: bool,
 }
 
 #[derive(Default)]
@@ -265,6 +276,10 @@ struct Streamed {
 }
 
 impl Streamed {
+    fn is_blank(&self) -> bool {
+        self.text.trim().is_empty() && self.tool_calls.is_empty()
+    }
+
     /// Stored without the reasoning (a signed thinking block cannot be replayed half done) or a
     /// `raw`, so later requests rebuild it from its fields. Also when nothing had arrived, since
     /// only this entry keeps that the user stopped the turn.
@@ -308,6 +323,57 @@ impl Turn {
         }
     }
 
+    fn leave_out_cut_off(&self, entries: &mut entries::Entries) {
+        if let Some(CutOff { entry_id, .. }) = guard(&self.cut_off).as_ref()
+            && entries.cut_off_reply().as_ref() == Some(entry_id)
+        {
+            entries.truncate_from(entry_id);
+        }
+    }
+
+    /// The panel shows the new reply instead, once some of it is there to be kept.
+    fn hide_cut_off(&self) {
+        if let Some(CutOff { entry_id, shown }) = guard(&self.cut_off).as_mut()
+            && std::mem::take(shown)
+        {
+            self.emit(AiTurnEvent::Removed {
+                entry_id: entry_id.clone(),
+            });
+        }
+    }
+
+    fn has_cut_off(&self) -> bool {
+        guard(&self.cut_off).is_some()
+    }
+
+    fn shows_cut_off(&self) -> bool {
+        guard(&self.cut_off).as_ref().is_some_and(|c| c.shown)
+    }
+
+    /// Deletes the reply that broke off, just before the turn stores what takes its place, and
+    /// returns its id. When another device went on with the conversation meanwhile, it stays, and
+    /// a panel that no longer shows it gets it back with what followed.
+    fn replace_cut_off(&self, v: &mut Vault, conversation_id: &str) -> AppResult<Option<String>> {
+        let kept = guard(&self.cut_off)
+            .as_ref()
+            .map(|c| (c.entry_id.clone(), c.shown));
+        let Some((entry_id, shown)) = kept else {
+            return Ok(None);
+        };
+        let stored = entries::Entries::load_from(v, conversation_id, &entry_id)?;
+        let last = stored.cut_off_reply().as_ref() == Some(&entry_id);
+        if last {
+            v.ai_delete_entries_from(conversation_id, &entry_id)?;
+            self.hide_cut_off();
+        } else if !shown {
+            for entry in stored.views() {
+                self.emit(AiTurnEvent::Entry { entry });
+            }
+        }
+        *guard(&self.cut_off) = None;
+        Ok(last.then_some(entry_id))
+    }
+
     /// Runs `f` on the conversation's entries, synced under the vault guard `v`.
     fn with_entries<T>(
         &self,
@@ -329,6 +395,7 @@ impl Turn {
                 .cached
                 .insert(entries::CachedEntries::load(v, conversation_id)?),
         };
+        self.leave_out_cut_off(&mut cached.entries);
         f(cached)
     }
 
@@ -348,6 +415,7 @@ impl Turn {
             && cached.stamp.rewrite_version == v.ai_entries_stamp().rewrite_version
         {
             cached.sync(v, conversation_id)?;
+            self.leave_out_cut_off(&mut cached.entries);
             return f(&cached.entries);
         }
         drop(held);
@@ -393,13 +461,15 @@ impl Turn {
         v: &Vault,
         conversation_id: &str,
     ) -> AppResult<entries::CachedEntries> {
-        match self.take_entries() {
+        let mut cached = match self.take_entries() {
             Some(mut cached) => {
                 cached.sync(v, conversation_id)?;
-                Ok(cached)
+                cached
             }
-            None => entries::CachedEntries::load(v, conversation_id),
-        }
+            None => entries::CachedEntries::load(v, conversation_id)?,
+        };
+        self.leave_out_cut_off(&mut cached.entries);
+        Ok(cached)
     }
 
     fn drop_entries(&self) {

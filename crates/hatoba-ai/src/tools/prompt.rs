@@ -17,8 +17,8 @@ pub enum PromptTools {
 const ATTACHMENTS: &str = "<attachments>\n\
      A user message can start with blocks before the text the user typed. First come notes \
      that Hatoba adds:\n\
-     - <interrupted>: answer this message rather than finishing the reply the user stopped, \
-     unless they ask you to go on.\n\
+     - <interrupted>: answer this message rather than finishing the reply that was cut off, \
+     unless the user asks you to go on.\n\
      - <host_change from=\"…\" to=\"…\">: with this message the conversation moved to another \
      host.\n\
      - <terminal_change to=\"…\">: with this message a terminal became available \
@@ -380,7 +380,7 @@ mod tests {
 
 <attachments>
 A user message can start with blocks before the text the user typed. First come notes that Hatoba adds:
-- <interrupted>: answer this message rather than finishing the reply the user stopped, unless they ask you to go on.
+- <interrupted>: answer this message rather than finishing the reply that was cut off, unless the user asks you to go on.
 - <host_change from="…" to="…">: with this message the conversation moved to another host.
 - <terminal_change to="…">: with this message a terminal became available (to="attached") or stopped being available (to="detached"), as when a session opens or closes, or its connection comes back or drops.
 - <shell_change from="…" to="…">: with this message the conversation moved to a local terminal of the same computer that runs another shell.

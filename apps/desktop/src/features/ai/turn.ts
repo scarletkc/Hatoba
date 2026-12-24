@@ -1,7 +1,9 @@
 import type {
   AiAutoVerdict,
   AiEntryView,
+  AiErrorCause,
   AiFileChange,
+  AiRetry,
   AiToolCall,
   AiTurnEvent,
   AiUsage,
@@ -31,15 +33,35 @@ export interface CallInfo {
   auto?: AutoAsk | null;
 }
 
+/** A failed request goes again at `until`, by this computer's clock. */
+export interface RetryWait extends AiRetry {
+  until: number;
+}
+
+export function retryWait(retry: AiRetry): RetryWait {
+  return { ...retry, until: Date.now() + retry.wait_ms };
+}
+
+export interface RequestError {
+  status: number | null;
+  message: string;
+  cause: AiErrorCause;
+  /**
+   * Where the context of the failed request started. Once the conversation's starts elsewhere, it was
+   * compacted since, here or on another device.
+   */
+  contextStart: string | null;
+}
+
 export interface TurnState {
   phase: "starting" | "waiting" | "streaming" | "tools";
   live: LiveResponse | null;
+  retry: RetryWait | null;
   calls: CallInfo[];
-  error: { status: number | null; message: string } | null;
+  error: RequestError | null;
 }
 
-export type TurnOutcome =
-  { reason: "stopped" | "length" | "refused" | "empty" } | { reason: "error"; status: number | null; message: string };
+export type TurnOutcome = { reason: "stopped" | "length" | "refused" | "empty" } | ({ reason: "error" } & RequestError);
 
 export interface TurnSnapshot {
   entries: AiEntryView[];
@@ -50,7 +72,7 @@ export interface TurnSnapshot {
 }
 
 export function newTurn(): TurnState {
-  return { phase: "starting", live: null, calls: [], error: null };
+  return { phase: "starting", live: null, retry: null, calls: [], error: null };
 }
 
 export function withCall(calls: readonly CallInfo[], call: CallInfo): CallInfo[] {
@@ -107,11 +129,17 @@ export function reduceTurnEvent(s: TurnSnapshot, ev: AiTurnEvent): TurnSnapshot 
       return {
         ...s,
         outcome: null,
-        turn: { ...(turn ?? newTurn()), phase: "waiting", live: emptyLive(), error: null },
+        turn: { ...(turn ?? newTurn()), phase: "waiting", live: emptyLive(), retry: null, error: null },
       };
+    case "retrying":
+      if (!turn) return s;
+      return { ...s, turn: { ...turn, live: turn.live && emptyLive(), retry: retryWait(ev.retry) } };
     case "thinking":
       if (!turn) return s;
-      return { ...s, turn: { ...turn, phase: "streaming", live: { ...(turn.live ?? emptyLive()), thinking: true } } };
+      return {
+        ...s,
+        turn: { ...turn, phase: "streaming", live: { ...(turn.live ?? emptyLive()), thinking: true }, retry: null },
+      };
     case "text":
     case "reasoning":
     case "tool_call":
@@ -135,24 +163,31 @@ export function reduceTurnEvent(s: TurnSnapshot, ev: AiTurnEvent): TurnSnapshot 
                     cache_write_tokens: ev.cache_write_tokens,
                   },
                 };
-      return { ...s, turn: { ...turn, phase: "streaming", live: next } };
+      return { ...s, turn: { ...turn, phase: "streaming", live: next, retry: null } };
     }
     case "entry": {
-      const entries = upsertEntry(s.entries, ev.entry);
-      if (ev.entry.role === "summary") return { ...s, entries, contextStart: ev.entry.entry_id };
-      if (!turn || ev.entry.role !== "assistant") return { ...s, entries };
-      return { ...s, entries, turn: { ...turn, live: null } };
+      const next = { ...s, entries: upsertEntry(s.entries, ev.entry), turn: turn && { ...turn, retry: null } };
+      if (ev.entry.role === "summary") return { ...next, contextStart: ev.entry.entry_id };
+      if (!next.turn || ev.entry.role !== "assistant") return next;
+      return { ...next, turn: { ...next.turn, live: null } };
     }
     case "done":
       if (!turn) return s;
-      return { ...s, turn: { ...turn, live: null, phase: ev.finish === "tool_calls" ? "tools" : turn.phase } };
+      return {
+        ...s,
+        turn: { ...turn, live: null, retry: null, phase: ev.finish === "tool_calls" ? "tools" : turn.phase },
+      };
+    case "removed":
+      return { ...s, entries: entriesBefore(s.entries, ev.entry_id) };
     case "effort_ignored":
       return { ...s, effortIgnored: true };
     case "tool_ran":
       return s;
-    case "error":
-      if (!turn) return { ...s, outcome: { reason: "error", status: ev.status, message: ev.message } };
-      return { ...s, turn: { ...turn, error: { status: ev.status, message: ev.message } } };
+    case "error": {
+      const { status, message, cause } = ev;
+      const error: RequestError = { status, message, cause, contextStart: s.contextStart };
+      return turn ? { ...s, turn: { ...turn, error } } : { ...s, outcome: { reason: "error", ...error } };
+    }
     case "turn_ended": {
       let outcome: TurnOutcome | null;
       switch (ev.reason) {
@@ -164,7 +199,7 @@ export function reduceTurnEvent(s: TurnSnapshot, ev: AiTurnEvent): TurnSnapshot 
             ? { reason: "error", ...turn.error }
             : s.outcome?.reason === "error"
               ? s.outcome
-              : { reason: "error", status: null, message: "" };
+              : { reason: "error", status: null, message: "", cause: "other", contextStart: s.contextStart };
           break;
         default:
           outcome = { reason: ev.reason };
@@ -192,14 +227,15 @@ export function blankStop(entry: AiEntryView): boolean {
   return entry.role === "assistant" && entry.interrupted && !entry.text.trim() && entry.tool_calls.length === 0;
 }
 
-/** Whether the user stopped the last turn, as its entries tell once its outcome is gone. */
+/**
+ * Whether the user stopped the last turn, as its entries tell once its outcome is gone. A reply that a failed
+ * request cut off is `interrupted` too and its calls are cancelled, but its `finish` is `length`.
+ */
 export function endsStopped(entries: AiEntryView[]): boolean {
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const e = entries[i];
-    if (e.role === "tool" && e.status !== "cancelled") continue;
-    return e.role === "tool" || (e.role === "assistant" && e.interrupted);
-  }
-  return false;
+  const i = entries.findLastIndex((e) => e.role !== "tool");
+  const last = entries[i];
+  if (last?.role !== "assistant" || last.finish === "length") return false;
+  return last.interrupted || entries.slice(i + 1).some((e) => e.role === "tool" && e.status === "cancelled");
 }
 
 export function entriesBefore(entries: AiEntryView[], entryId: string): AiEntryView[] {

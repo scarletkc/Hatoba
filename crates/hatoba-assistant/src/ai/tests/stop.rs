@@ -292,12 +292,7 @@ async fn sending_while_a_reply_streams_keeps_the_part_that_streamed() {
 async fn a_stop_noted_on_a_message_without_a_reply_is_not_noted_again() {
     use hatoba_ai::tools::interrupted_block;
 
-    let f = Fixture::new(vec![
-        ResponseTemplate::new(500).set_body_json(json!({"error": {"message": "overloaded"}})),
-        answer("Two."),
-        answer("Three."),
-    ])
-    .await;
+    let f = Fixture::new(vec![refused(), answer("Two."), answer("Three.")]).await;
     let conv = {
         let mut v = lock(&f.vault);
         let conv = v
