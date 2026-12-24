@@ -174,11 +174,6 @@ export function createAiShared(deps: AiMockDeps) {
   const replyTerminal = new Map<string, boolean>();
   const replyShell = new Map<string, string>();
   const cameFrom = new Map<string, Recorded>();
-  /**
-   * Like Rust's `AssistantEntry.interrupted`, which the view does not carry: replies the user
-   * stopped.
-   */
-  const interrupted = new Set<string>();
   const sides = new Map<string, { question: number; stop: () => void }>();
   const verdicts = new Map<string, AiAutoVerdict>();
   let lastMs = 0;
@@ -254,7 +249,6 @@ export function createAiShared(deps: AiMockDeps) {
     replyTerminal,
     replyShell,
     cameFrom,
-    interrupted,
     sides,
     verdicts,
     newId,

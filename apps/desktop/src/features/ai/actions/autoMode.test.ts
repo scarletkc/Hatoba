@@ -223,6 +223,7 @@ function answer(emit: Emit, entryId: string, calls: AiToolCall[]) {
       tool_calls: calls,
       finish: "tool_calls",
       usage: null,
+      interrupted: false,
     },
   });
   emit({ kind: "done", finish: "tool_calls" });

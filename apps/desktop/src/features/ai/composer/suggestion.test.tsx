@@ -81,6 +81,7 @@ beforeEach(() => {
             tool_calls: [],
             finish: "stop",
             usage: null,
+            interrupted: false,
           },
         ],
         suggestion: { id: 1, conversationId: conv.id, reply: "e2", text: "and the load?" },
