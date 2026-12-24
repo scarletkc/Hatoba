@@ -81,6 +81,9 @@ importers:
       lowlight:
         specifier: 3.3.0
         version: 3.3.0
+      mdast-util-from-markdown:
+        specifier: 2.1.0
+        version: 2.1.0
       react:
         specifier: ^19.3.0
         version: 19.3.0

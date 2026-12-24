@@ -1,5 +1,6 @@
 import type { AiEntryView } from "@/ipc/types";
 import { pairResults } from "@/lib/ai/fork";
+import { blankStop } from "../turn";
 
 export interface ReplyEnd {
   text: string;
@@ -29,7 +30,7 @@ export function replies(entries: AiEntryView[]): Replies {
   let reply: Reply | null = null;
   for (const [i, e] of entries.entries()) {
     if (e.role === "user") reply = null;
-    if (e.role !== "assistant") continue;
+    if (e.role !== "assistant" || blankStop(e)) continue;
     if (!reply) list.push((reply = { last: e.entry_id, parts: [], at: 0 }));
     reply.last = e.entry_id;
     reply.at = Math.max(reply.at, e.created_at);

@@ -43,7 +43,6 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     replyTerminal,
     replyShell,
     cameFrom,
-    interrupted,
     verdicts,
     newId,
     fail,
@@ -87,7 +86,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     const stored: AiEntryView[] = [];
     const part = turn?.streamed;
     if (turn) turn.streamed = null;
-    if (c && part && (part.text.trim() || part.calls.length > 0)) {
+    if (c && part) {
       const entry: Assistant = {
         role: "assistant",
         entry_id: newId(),
@@ -99,10 +98,10 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
         tool_calls: part.calls,
         finish: part.calls.length > 0 ? "tool_calls" : "stop",
         usage: null,
+        interrupted: true,
       };
       replyTerminal.set(entry.entry_id, turn.context.tab);
       recordShell(entry.entry_id, turn.context);
-      interrupted.add(entry.entry_id);
       store(c, entry);
       stored.push(entry);
     }
@@ -201,6 +200,12 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     if (!c || turn.ended) return;
     if (!(await autoCompact(c, turn))) return;
     turn.emit({ kind: "request_started" });
+    const part = (turn.streamed = {
+      provider_id: turn.context.provider_id,
+      model_id: turn.context.model_id,
+      text: "",
+      calls: [] as AiToolCall[],
+    });
     if (!(await sleep(turn, 450))) return;
     if (flags.has("effortfail") && (await sentEffort(turn))) turn.emit({ kind: "effort_ignored" });
     if (flags.has("error") && !errorShown) {
@@ -215,12 +220,6 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     }
     const p = await plan(c, turn);
     if (turn.ended) return;
-    const part = (turn.streamed = {
-      provider_id: turn.context.provider_id,
-      model_id: turn.context.model_id,
-      text: "",
-      calls: [] as AiToolCall[],
-    });
     // Like Rust, a thinking block says the model thinks before any reasoning text comes.
     const silent = flags.has("updates");
     const reasoning = silent ? "" : p.reasoning;
@@ -261,6 +260,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
       tool_calls: p.calls,
       finish: p.finish,
       usage,
+      interrupted: false,
     };
     // Like Rust's `AssistantEntry.terminal` and `shell`, which the view does not carry.
     replyTerminal.set(entry.entry_id, turn.context.tab);
@@ -368,7 +368,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     if (earlier.length === 0) return permission.map((n) => `${noteBlock(n)}\n\n`).join("") + screen;
     for (const e of [...earlier].reverse()) {
       if (e.role === "assistant") {
-        if (interrupted.has(e.entry_id)) notes.push({ kind: "interrupted" });
+        if (e.interrupted) notes.push({ kind: "interrupted" });
         break;
       }
       if (

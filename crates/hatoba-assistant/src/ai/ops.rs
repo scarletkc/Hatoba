@@ -489,10 +489,8 @@ impl AiManager {
             if !waited.is_empty() {
                 stored.extend(entries.newest_results(waited));
             }
-            if let Some(response) =
-                streamed.and_then(|(streamed, terminal)| streamed.into_entry(terminal))
-            {
-                let entry = AiEntry::assistant(now_ms(), response);
+            if let Some((streamed, terminal)) = streamed {
+                let entry = AiEntry::assistant(now_ms(), streamed.into_entry(terminal));
                 match append(v, conversation_id, &entry) {
                     Ok(entry_id) => {
                         stored.push(entry_view(&entry_id, &entry));

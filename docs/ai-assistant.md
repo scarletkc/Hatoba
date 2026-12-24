@@ -14,7 +14,7 @@ Rust holds the API keys, this device's ChatGPT sessions, and the conversations, 
 - A conversation the session stops showing keeps the turn it is running in the session's background, as in Claude Code, Codex, and Cursor, and its tools still act on that session. The session's conversations share its interactive shell, so the first turn that types into it with `send_input` holds it until that turn ends, and `send_input` from another conversation's turn fails meanwhile.
 - Consecutive calls that only read and show no approval card run together, as in Claude Code and Codex. Two limits hold per session, across its conversations: at most 4 calls that hold an exec channel on the session's connection, since OpenSSH allows 10 session channels per connection by default (`MaxSessions`) and the shell, the resource usage readout, and SFTP may hold some; and one `web_search` at a time while a search provider is chosen, since search providers limit requests per second. Every other call runs alone, in order. Results are stored in the order of the calls, whichever finishes first.
 - A turn has no limit on the number of tool calls.
-- **Stop** and the lock give every call without a result a cancelled result and end the commands `run_command` runs (§13.4). A reply that was streaming is stored as an `interrupted` entry without its reasoning and without `raw` (§13.7), since a signed thinking block cannot be replayed half done, and the next message starts with an `interrupted` note. The assistant never acts behind the lock screen, also while sessions stay connected (§4.3).
+- **Stop** and the lock give every call without a result a cancelled result and end the commands `run_command` runs (§13.4). A reply that was streaming, or whose request had brought nothing yet, is stored as an `interrupted` entry without its reasoning and without `raw` (§13.7), since a signed thinking block cannot be replayed half done, and the next message starts with an `interrupted` note. The assistant never acts behind the lock screen, also while sessions stay connected (§4.3).
 - Before each request, a stored call without a result, as after a crash or after entries from two devices merge (§13.7), gets a cancelled one, so every request is valid.
 - A message queued while a turn runs is kept in memory only, never stored or synced. A turn waiting for approval is still running, and queuing neither approves nor rejects a call.
 
@@ -83,7 +83,7 @@ What does this error mean?
 
 | Block | Written by | Attributes, in this order | Body |
 |---|---|---|---|
-| `interrupted` | Hatoba | None | That the user stopped the previous reply, and what it was still writing was not kept |
+| `interrupted` | Hatoba | None | That the user stopped the reply to their previous message, and what it was still writing was not kept |
 | `host_change` | Hatoba | `from`, `to`: a host's display name (empty for a deleted host), a quick-connect target as `user@host:port` with the address in lowercase, or a local computer's name followed by ` (local terminal)` | That the conversation moved, and which host the earlier screens and output came from |
 | `terminal_change` | Hatoba | `to`: `attached` or `detached` | That a terminal is attached, or no longer is, from this message on |
 | `shell_change` | Hatoba | `from`, `to`: shells as the system prompt names them | That the conversation moved to a local terminal of the same computer with another shell. None with a `host_change` note |
