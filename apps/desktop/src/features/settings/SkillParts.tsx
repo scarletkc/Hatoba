@@ -3,8 +3,9 @@ import { Button, ErrorText, Group, HintText, Icon, LinkButton, Section } from "@
 import { errorMessage } from "@/app/errors";
 import { formatBytes, useT } from "@/i18n";
 import type { AppError, SkillFileView } from "@/ipc/types";
+import { byteCount } from "@/lib/bytes";
 import { cx } from "@/lib/cx";
-import { SKILL_FILE_MAX_BYTES, SKILL_MD, byteLength } from "./skillsLogic";
+import { SKILL_FILE_MAX_BYTES, SKILL_MD } from "./skillsLogic";
 import s from "./SkillsSection.module.css";
 
 /** Why a skill didn't load, and a way to try again. */
@@ -92,7 +93,7 @@ function ContentBlock({
   onToggle: () => void;
 }) {
   const t = useT();
-  const bytes = byteLength(content);
+  const bytes = byteCount(content);
   return (
     <div className={cx(s.block, open && s.blockOpen)}>
       <button

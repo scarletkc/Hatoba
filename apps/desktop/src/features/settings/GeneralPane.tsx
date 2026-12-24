@@ -4,10 +4,10 @@ import {
   Group,
   Icon,
   Menu,
+  PopupButton,
   PopupSelect,
   StatusLine,
   Switch,
-  controlStyles,
   toast,
   useMenu,
   type MenuEntry,
@@ -161,19 +161,15 @@ function LanguageRow() {
   ]);
   return (
     <SettingRow label={t("settings.language")}>
-      <button
+      <PopupButton
         ref={button}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={!!menu.anchor}
+        open={!!menu.anchor}
+        icon="translate"
+        label={languages.find((l) => l.value === prefs.language)?.label}
         aria-label={t("settings.language")}
-        className={cx(controlStyles.popup, s.langButton)}
+        className={s.langButton}
         onClick={() => button.current && menu.openBelow(button.current, true)}
-      >
-        <Icon name="translate" className={controlStyles.popupIcon} style={{ fontSize: 14 }} />
-        <span className={controlStyles.popupLabel}>{languages.find((l) => l.value === prefs.language)?.label}</span>
-        <Icon name="caret-up-down" className={controlStyles.popupCaret} />
-      </button>
+      />
       {menu.anchor && <Menu anchor={menu.anchor} onClose={menu.close} minWidth={200} entries={entries} />}
     </SettingRow>
   );
