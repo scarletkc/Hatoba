@@ -353,6 +353,11 @@ async fn only_a_compaction_between_turns_leaves_out_the_last_results() {
         too_long(),
         // The turn would call the same tools again, and fill the context again.
         too_long(),
+        // So would a retry, before its first request and in the turn.
+        too_long(),
+        too_long(),
+        too_long(),
+        too_long(),
         // The user can still compact the conversation, and go on with something smaller.
         too_long(),
         too_long(),
@@ -386,13 +391,28 @@ async fn only_a_compaction_between_turns_leaves_out_the_last_results() {
     assert!(summaries(&sink).is_empty());
 
     f.idle(&conv).await;
+    let retry = f.retry(&conv, f.context()).unwrap();
+    assert_eq!(retry.ended().await, AiTurnEndReason::Error);
+    let requests = f.requests().await;
+    assert_eq!(
+        requests[4..].iter().map(sent).collect::<Vec<_>>(),
+        [
+            [true, true, true],
+            [true, false, true],
+            [true, true, true],
+            [true, false, true]
+        ]
+    );
+    assert!(summaries(&retry).is_empty());
+
+    f.idle(&conv).await;
     f.manager
         .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
         .await
         .unwrap();
     let requests = f.requests().await;
     assert_eq!(
-        requests[4..].iter().map(sent).collect::<Vec<_>>(),
+        requests[8..].iter().map(sent).collect::<Vec<_>>(),
         [
             [true, true, true],
             [true, false, true],

@@ -228,6 +228,7 @@ impl AiManager {
     }
 
     /// The conversation counts as compacting from the start, which refuses a side question.
+    /// `keeps_last_reply`: for a retry, which goes on from the last results.
     pub(super) async fn compact_before(
         &self,
         vault: &SharedVault,
@@ -235,6 +236,7 @@ impl AiManager {
         conversation_id: &str,
         turn: &Turn,
         offer: &Arc<Offer>,
+        keeps_last_reply: bool,
     ) -> Result<(), CompactFailure> {
         let _compaction = self.start_compaction(conversation_id);
         let compact = {
@@ -242,19 +244,24 @@ impl AiManager {
             if turn.cancel.is_cancelled() || !v.is_unlocked() {
                 return Err(CompactFailure::Stopped);
             }
-            self.compact_request(
-                &v,
-                conversation_id,
-                Some(turn),
-                &turn.context,
-                turn.server_id.as_deref(),
-                COMPACT_INSTRUCTION,
-            )
-            .map_err(|e| CompactFailure::Failed {
-                status: None,
-                message: e.detail,
-                cause: AiErrorCause::Other,
-            })?
+            let compact = self
+                .compact_request(
+                    &v,
+                    conversation_id,
+                    Some(turn),
+                    &turn.context,
+                    turn.server_id.as_deref(),
+                    COMPACT_INSTRUCTION,
+                )
+                .map_err(|e| CompactFailure::Failed {
+                    status: None,
+                    message: e.detail,
+                    cause: AiErrorCause::Other,
+                })?;
+            SideRequest {
+                keeps_last_reply,
+                ..compact
+            }
         };
         self.auto_compact(vault, env, conversation_id, turn, compact, offer)
             .await
