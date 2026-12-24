@@ -1,11 +1,12 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AiErrorCause, AiProviderView, AiRetry, AiTurnEvent } from "@/ipc/types";
+import type { AiConversationView, AiErrorCause, AiProviderView, AiRetry, AiTurnEvent } from "@/ipc/types";
 import type { Slot } from "../store";
 
 const ipc = vi.hoisted(() => ({
   compact: vi.fn(),
+  get: vi.fn(),
   stop: vi.fn(() => Promise.resolve()),
   retry: vi.fn(() => Promise.resolve()),
 }));
@@ -13,6 +14,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
   ...(await importActual<typeof import("@/ipc/api")>()),
   api: {
     ai_compact: ipc.compact,
+    ai_conversation_get: ipc.get,
     ai_stop: ipc.stop,
     ai_retry: ipc.retry,
     ai_allowances_list: () => Promise.resolve([]),
@@ -23,6 +25,7 @@ vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, remo
 
 const { useApp } = await import("@/app/store");
 const { Composer } = await import("../composer/Composer");
+const { reloadSlot } = await import("../actions/slots");
 const { compactConversation } = await import("../actions/turns");
 const { newSideQuestion, reduceSideEvent } = await import("../side");
 const { blankSlot, getSlot, useAi } = await import("../store");
@@ -54,12 +57,33 @@ const overloaded: AiRetry = {
 };
 const asked = { role: "user" as const, entry_id: "u1", created_at: 0, text: "check the disk" };
 const summary = { role: "summary" as const, entry_id: "s1", created_at: 1, text: "They checked the disk." };
+const conversation: AiConversationView = {
+  id: "c1",
+  title: "Disk",
+  host_id: null,
+  quick_target: null,
+  origin: null,
+  local: null,
+  pinned: false,
+  context_start: null,
+  effort: null,
+  created_at: 0,
+  updated_at: 0,
+  last_activity: 0,
+};
+const compactedDetail = {
+  conversation: { ...conversation, context_start: "s1" },
+  entries: [asked, summary],
+  running: false,
+  file_changes: [],
+};
 const catalog = useAi.getState().catalog;
 
 let unmount: (() => void) | null = null;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  ipc.get.mockResolvedValue(compactedDetail);
 });
 afterEach(() => {
   act(() => unmount?.());
@@ -78,6 +102,7 @@ function mount(patch: Partial<Slot>): HTMLDivElement {
       home: {
         ...blankSlot(),
         conversationId: "c1",
+        conversation,
         entries: [asked],
         model: { provider_id: "p1", model_id: "m1" },
         ...patch,
@@ -161,7 +186,7 @@ describe("a request that goes again", () => {
 
 describe("a request that failed", () => {
   const failed = (cause: AiErrorCause, status: number | null = null): HTMLDivElement =>
-    mount({ outcome: { reason: "error", status, message: "Their words.", cause } });
+    mount({ outcome: { reason: "error", status, message: "Their words.", cause, contextStart: null } });
 
   it("keeps the status, the provider's words and Retry, whatever the cause", () => {
     const texts: [AiErrorCause, number | null, string][] = [
@@ -201,10 +226,10 @@ describe("a request that failed", () => {
     expect(useAi.getState().modelMenu).toBeNull();
   });
 
-  const side = (cause: AiErrorCause) => ({
+  const side = (cause: AiErrorCause, contextStart: string | null = null) => ({
     ...newSideQuestion(1, "c1", "why?", "why?"),
     phase: "error" as const,
-    error: { status: null, message: "Their words.", cause },
+    error: { status: null, message: "Their words.", cause, contextStart },
   });
 
   it("offers a side question of a running turn only what helps it", () => {
@@ -254,17 +279,17 @@ describe("a request that failed", () => {
     expect(button(host, "Compact and Retry")).toBeDefined();
   });
 
-  it("only offers to ask again once the conversation was compacted from elsewhere", async () => {
+  it.each([
+    ["here", () => compactConversation("home")],
+    ["on another device", () => reloadSlot("home")],
+  ])("only offers to ask again once the conversation was compacted %s", async (_where, compact) => {
     for (const [cause, says] of [
       ["context_too_long", "The last request still has no answer."],
       ["quota", "The account’s quota is used upTheir words."],
     ] as const) {
       ipc.compact.mockResolvedValueOnce(summary);
-      const host = mount({
-        outcome: { reason: "error", status: null, message: "Their words.", cause },
-        side: side(cause),
-      });
-      await act(async () => void (await compactConversation("home")));
+      const host = mount({ outcome: { reason: "error", ...side(cause).error }, side: side(cause) });
+      await act(async () => void (await compact()));
       expect(host.textContent!.split(says)).toHaveLength(3);
       expect(host.textContent).not.toContain("no longer fits");
       expect(button(host, "Compact and Retry")).toBeUndefined();
@@ -294,9 +319,9 @@ describe("a request that failed", () => {
   it("does not offer to compact a conversation that is only a summary", () => {
     const host = mount({
       entries: [asked, summary],
-      conversation: { context_start: "s1" } as Slot["conversation"],
-      outcome: { reason: "error", status: 400, message: "Their words.", cause: "context_too_long" },
-      side: side("context_too_long"),
+      conversation: compactedDetail.conversation,
+      outcome: { reason: "error", ...side("context_too_long", "s1").error },
+      side: side("context_too_long", "s1"),
     });
     expect(host.textContent!.split("no longer fits")).toHaveLength(3);
     expect(button(host, "Retry")).toBeDefined();

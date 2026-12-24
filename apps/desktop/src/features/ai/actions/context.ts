@@ -16,10 +16,10 @@ export function aiErrorMessage(e: unknown, tr: (key: MessageKey, params?: Params
 }
 
 /** The provider's own message goes as it is; any other failure in the user's language. */
-export function requestError(e: unknown): RequestError {
+export function requestError(e: unknown, contextStart: string | null): RequestError {
   const err = toAppError(e);
   const message = err.code === "ai" ? err.detail : aiErrorMessage(err);
-  return { status: err.http_status, message, cause: err.ai_cause ?? "other" };
+  return { status: err.http_status, message, cause: err.ai_cause ?? "other", contextStart };
 }
 
 export function attachedTab(slotId: string): { tab: SessionTab; session: LiveSession | undefined } | null {

@@ -30,7 +30,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Send | 傳送 |
 | Stop | 停止 |
 | Stop and Send the Queued Message | 停止並傳送排隊的訊息 |
-| Queued: sends when the turn ends | 排隊中，目前任務結束後傳送 |
+| Queued: sends when the assistant finishes | 排隊中，目前任務結束後傳送 |
 | Edit | 編輯 |
 | Remove the Queued Message | 刪除排隊的訊息 |
 | Add Files and More | 新增檔案等 |

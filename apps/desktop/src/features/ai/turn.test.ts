@@ -131,7 +131,13 @@ describe("reduceTurnEvent", () => {
       { kind: "turn_ended", reason: "error" },
     ]);
     expect(s.turn).toBeNull();
-    expect(s.outcome).toEqual({ reason: "error", status: 529, message: "Overloaded", cause: "provider" });
+    expect(s.outcome).toEqual({
+      reason: "error",
+      status: 529,
+      message: "Overloaded",
+      cause: "provider",
+      contextStart: null,
+    });
 
     expect(run([{ kind: "turn_ended", reason: "length" }]).outcome).toEqual({ reason: "length" });
     expect(run([{ kind: "turn_ended", reason: "completed" }]).outcome).toBeNull();

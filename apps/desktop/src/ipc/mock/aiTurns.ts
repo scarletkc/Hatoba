@@ -107,7 +107,9 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     if (turns.get(turn.convId) === turn) turns.delete(turn.convId);
   }
 
+  /** Like Rust's stop, which every message, edit and retry does first: it ends a compaction too. */
   function stopTurn(convId: string): AiEntryView[] {
+    compacting.delete(convId);
     const turn = turns.get(convId);
     const c = convs.get(convId);
     if (turn) turn.timers.forEach((t) => clearTimeout(t));

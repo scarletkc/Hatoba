@@ -6,8 +6,8 @@ import type { AiErrorCause } from "@/ipc/types";
 import { compactable } from "@/lib/ai/compaction";
 import { cx } from "@/lib/cx";
 import { slotModel } from "../actions/context";
-import { compactAndRetry, retryTurn } from "../actions/turns";
-import { useAi } from "../store";
+import { compactConversation, retryTurn } from "../actions/turns";
+import { contextStartOf, isWorking, useAi } from "../store";
 import type { RequestError, RetryWait, TurnOutcome, TurnState } from "../turn";
 import { RetryLine } from "./RetryLine";
 import s from "./Messages.module.css";
@@ -79,7 +79,7 @@ const CAUSE_TEXT: Partial<Record<AiErrorCause, MessageKey>> = {
  */
 export function ErrorBanner({
   slotId,
-  error: { status, message, cause, compacted },
+  error: { status, message, cause, contextStart },
   retry,
 }: {
   slotId: string;
@@ -87,12 +87,13 @@ export function ErrorBanner({
   retry?: (slotId: string) => void;
 }) {
   const t = useT();
-  const inTurn = useAi(({ slots: { [slotId]: slot } }) => !!slot && (!!slot.turn || slot.remoteRunning));
+  const working = useAi((st) => isWorking(st.slots[slotId]));
+  const startsNow = useAi((st) => contextStartOf(st.slots[slotId]));
   const canCompact = useAi(
-    ({ slots: { [slotId]: slot } }) => !!slot && compactable(slot.entries, slot.conversation?.context_start ?? null),
+    ({ slots: { [slotId]: slot } }) => !!slot && compactable(slot.entries, contextStartOf(slot)),
   );
   const onRetry = retry && (() => retry(slotId));
-  if (compacted)
+  if (cause === "context_too_long" && startsNow !== contextStart)
     return <Banner icon="chat-circle-slash" tone="warn" text={t("ai.outcome.unanswered")} onRetry={onRetry} />;
   const known = CAUSE_TEXT[cause];
   const text = !known
@@ -108,18 +109,18 @@ export function ErrorBanner({
         <Button
           size="sm"
           icon="gear-six"
-          onClick={() => openAiSettings(inTurn ? undefined : slotModel(slotId)?.provider_id)}
+          onClick={() => openAiSettings(working ? undefined : slotModel(slotId)?.provider_id)}
         >
           {t("ai.noProvider.open")}
         </Button>
       )}
-      {!inTurn && (cause === "unknown_model" || cause === "rate_limit" || cause === "provider") && (
+      {!working && (cause === "unknown_model" || cause === "rate_limit" || cause === "provider") && (
         <Button size="sm" icon="cube" onClick={() => useAi.setState({ modelMenu: slotId })}>
           {t("ai.outcome.chooseModel")}
         </Button>
       )}
-      {!inTurn && retry && canCompact && cause === "context_too_long" && (
-        <Button size="sm" icon="arrows-in-line-vertical" onClick={() => void compactAndRetry(slotId, retry)}>
+      {!working && retry && canCompact && cause === "context_too_long" && (
+        <Button size="sm" icon="arrows-in-line-vertical" onClick={() => void compactConversation(slotId, null, retry)}>
           {t("ai.outcome.compactRetry")}
         </Button>
       )}

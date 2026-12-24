@@ -35,7 +35,7 @@ import { chats, hasModels } from "@/lib/ai/models";
 import { connectionFor, movedFrom, placeLabel } from "@/lib/ai/place";
 import { sideRunning } from "./side";
 import { aiTextScale } from "@/lib/ai/textSize";
-import { getSlot, HOME_SLOT, offersHomeConversation, useAi } from "./store";
+import { getSlot, HOME_SLOT, isWorking, offersHomeConversation, useAi } from "./store";
 import s from "./AiPanel.module.css";
 
 export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: boolean }) {
@@ -48,7 +48,7 @@ export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: 
         conversationId: slot?.conversationId ?? null,
         conversationTitle: slot?.conversation?.title ?? "",
         hasEntries: (slot?.entries.length ?? 0) > 0,
-        busy: !!(slot?.turn || slot?.remoteRunning),
+        busy: isWorking(slot),
         loadFailed: !!slot?.loadFailed,
       };
     }),
@@ -96,7 +96,7 @@ export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: 
     if (sideRunning(cur.side)) {
       e.preventDefault();
       stopSideQuestion(slotId);
-    } else if (cur.turn || cur.remoteRunning || cur.compacting) {
+    } else if (isWorking(cur)) {
       e.preventDefault();
       void stopTurn(slotId);
     }

@@ -17,6 +17,9 @@ const ipc = vi.hoisted(() => ({
   send: vi.fn<(input: AiSendInput, onEvent: (event: AiTurnEvent) => void) => Promise<AiSendStarted>>(),
   stop: vi.fn<(conversationId: string) => Promise<void>>(),
   get: vi.fn<(id: string) => Promise<AiConversationDetail>>(),
+  compact: vi.fn<() => Promise<AiEntryView>>(),
+  retry: vi.fn<(id: string, context: unknown, onEvent: (event: AiTurnEvent) => void) => Promise<void>>(),
+  edit: vi.fn(),
 }));
 vi.mock("@/ipc/api", async (importActual) => ({
   ...(await importActual<typeof import("@/ipc/api")>()),
@@ -24,6 +27,10 @@ vi.mock("@/ipc/api", async (importActual) => ({
     ai_send: ipc.send,
     ai_stop: ipc.stop,
     ai_conversation_get: ipc.get,
+    ai_compact: ipc.compact,
+    ai_retry: ipc.retry,
+    ai_edit_resend: ipc.edit,
+    ai_file_changes: () => Promise.resolve([]),
     notification_show: () => Promise.resolve(),
   },
 }));
@@ -33,10 +40,11 @@ vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, remo
 const { askAiAboutConnection, noteSelection, selectionAttachment, tabSelection } = await import("./actions/attach");
 const { discardQueued, editQueued, queueMessage, removeQueuedAttachment } = await import("./actions/queued");
 const { newConversation, reloadSlot, resetForLock } = await import("./actions/slots");
-const { sendMessage, stopTurn } = await import("./actions/turns");
+const { compactConversation, editAndResend, retryTurn, sendMessage, stopTurn } = await import("./actions/turns");
+const { AiPanel } = await import("./AiPanel");
 const { Composer } = await import("./composer/Composer");
 const { joinMessages, messageBack, sendsQueued, takenBeside } = await import("./queue");
-const { blankSlot, getSlot, HOME_SLOT, patchSlot, useAi } = await import("./store");
+const { assistantUnfinished, blankSlot, getSlot, HOME_SLOT, patchSlot, tabActivity, useAi } = await import("./store");
 const { newTurn } = await import("./turn");
 type Slot = import("./store").Slot;
 type QueuedMessage = import("./store").QueuedMessage;
@@ -105,8 +113,13 @@ async function running(sent: ReturnType<typeof turns>, slotId = HOME_SLOT, text 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 beforeEach(() => {
+  // Drops the runner of a turn that the test before left going.
+  resetForLock();
   ipc.send.mockReset();
   ipc.stop.mockReset().mockResolvedValue(undefined);
+  ipc.compact.mockReset();
+  ipc.retry.mockReset().mockResolvedValue(undefined);
+  ipc.edit.mockReset();
   ipc.get.mockReset().mockResolvedValue({ conversation: view, entries, running: false, file_changes: [] });
   useAi.setState({
     slots: { [HOME_SLOT]: slot(), [TAB]: slot({ conversationId: "c2", conversation: { ...view, id: "c2" } }) },
@@ -383,6 +396,68 @@ describe("the queued message", () => {
   });
 });
 
+describe("a message queued during a compaction", () => {
+  const summary: AiEntryView = { role: "summary", entry_id: "s1", created_at: 1, text: "They asked about nginx." };
+
+  function compacting(then?: (slotId: string) => void) {
+    let settle!: { store: (e: AiEntryView) => void; fail: (e: unknown) => void };
+    ipc.compact.mockImplementationOnce(
+      () => new Promise((resolve, reject) => (settle = { store: resolve, fail: reject })),
+    );
+    const done = compactConversation(HOME_SLOT, null, then);
+    queueMessage(HOME_SLOT, "check the logs");
+    patchSlot(HOME_SLOT, { draft: "still typing" });
+    return { ...settle, done };
+  }
+
+  it("is sent once the summary is stored", async () => {
+    const sent = turns();
+    const { store, done } = compacting();
+    expect(sent).toHaveLength(0);
+    const conversation = { ...view, context_start: "s1" };
+    ipc.get.mockResolvedValue({ conversation, entries: [...entries, summary], running: false, file_changes: [] });
+    store(summary);
+    expect(await done).toBe(true);
+    expect(sent.map((x) => x.text)).toEqual(["check the logs"]);
+    expect(getSlot(HOME_SLOT)).toMatchObject({
+      compacting: false,
+      queued: null,
+      draft: "still typing",
+      conversation: { context_start: "s1" },
+    });
+  });
+
+  it("is sent once Stop has stopped the compaction", async () => {
+    const sent = turns();
+    const { fail, done } = compacting();
+    await stopTurn(HOME_SLOT);
+    expect(ipc.stop).toHaveBeenCalledExactlyOnceWith("c1");
+    fail({ code: "cancelled", detail: "compaction was stopped" });
+    expect(await done).toBe(false);
+    expect(sent.map((x) => x.text)).toEqual(["check the logs"]);
+  });
+
+  it("goes back into the input area when the compaction fails", async () => {
+    const { fail, done } = compacting();
+    fail({ code: "ai", detail: "overloaded" });
+    expect(await done).toBe(false);
+    expect(getSlot(HOME_SLOT)).toMatchObject({ queued: null, draft: "check the logs\n\nstill typing" });
+    expect(ipc.send).not.toHaveBeenCalled();
+  });
+
+  it("goes after the reply that Compact and Retry asks for", async () => {
+    const sent = turns();
+    const { store, done } = compacting((slotId) => void retryTurn(slotId));
+    store(summary);
+    await done;
+    expect(ipc.retry).toHaveBeenCalledOnce();
+    expect(sent).toHaveLength(0);
+    ipc.retry.mock.calls[0][2]({ kind: "turn_ended", reason: "completed" });
+    await flush();
+    expect(sent.map((x) => x.text)).toEqual(["check the logs"]);
+  });
+});
+
 describe("Ctrl+Enter during a turn", () => {
   it("stops the turn and sends the queued message with the box at once", async () => {
     const sent = turns();
@@ -438,11 +513,11 @@ describe("the input area", () => {
     unmount = null;
   });
 
-  function render(): HTMLTextAreaElement {
+  function render(ui = <Composer slotId={HOME_SLOT} tools={false} />): HTMLTextAreaElement {
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root = createRoot(host);
-    act(() => root.render(<Composer slotId={HOME_SLOT} tools={false} />));
+    act(() => root.render(ui));
     unmount = () => {
       root.unmount();
       host.remove();
@@ -471,6 +546,32 @@ describe("the input area", () => {
     key(box, { key: "ArrowUp", keyCode: 38 });
     expect(getSlot(HOME_SLOT)).toMatchObject({ queued: null, draft: "日本語" });
     expect(ipc.send).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Partial<Slot>]>([
+    ["a turn", { turn: { ...newTurn(), phase: "streaming" } }],
+    ["what an earlier page started", { remoteRunning: true }],
+    ["a compaction", { compacting: true }],
+  ])("waits for %s everywhere alike", async (_what, working) => {
+    patchSlot(HOME_SLOT, { ...working, draft: "next" });
+    const box = render(<AiPanel slotId={HOME_SLOT} animate={false} />);
+    expect(document.querySelector('button[aria-label="Stop"]')).not.toBeNull();
+    expect(document.querySelector('button[aria-label="Send"]')).toBeNull();
+    expect(box.placeholder).toContain("Enter queues");
+    expect(tabActivity(useAi.getState(), HOME_SLOT)).toBe("running");
+    expect(assistantUnfinished()).toBe(true);
+
+    key(box, { key: "Enter", keyCode: 13 });
+    expect(getSlot(HOME_SLOT)).toMatchObject({ queued: { typed: "next" }, draft: "" });
+    await retryTurn(HOME_SLOT);
+    expect(await editAndResend(HOME_SLOT, "e1", "edited")).toBe(false);
+    expect(await compactConversation(HOME_SLOT)).toBe(false);
+    for (const start of [ipc.send, ipc.retry, ipc.edit, ipc.compact]) expect(start).not.toHaveBeenCalled();
+
+    if (working.turn) return; // Its runner stops it, which this slot has none of.
+    key(box, { key: "Escape", keyCode: 27 });
+    expect(ipc.stop).toHaveBeenCalledExactlyOnceWith("c1");
+    await act(flush);
   });
 
   it("sends with Enter and with Ctrl+Enter while no turn runs", async () => {

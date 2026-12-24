@@ -19,6 +19,7 @@ import {
   getSlot,
   HOME_SLOT,
   inBackground,
+  isWorking,
   offersHomeConversation,
   patchNewDraft,
   patchSlot,
@@ -182,8 +183,7 @@ export async function reloadSlot(slotId: string) {
 }
 
 export function slotWorking(slotId: string): boolean {
-  const s = getSlot(slotId);
-  return !!s.turn || s.remoteRunning || s.compacting || runners.has(slotId);
+  return isWorking(getSlot(slotId)) || runners.has(slotId);
 }
 
 export function slotBusy(slotId: string): boolean {

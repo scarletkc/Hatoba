@@ -291,7 +291,12 @@ describe("leaving a conversation while its turn runs", () => {
     await openConversation(OTHER, nginx.id);
     expect(held()).toBe(OTHER);
     expect(useTabs.getState().active).toBe(OTHER);
-    expect(getSlot(OTHER).outcome).toEqual({ reason: "error", status: 529, message: "overloaded", cause: "provider" });
+    expect(getSlot(OTHER).outcome).toMatchObject({
+      reason: "error",
+      status: 529,
+      message: "overloaded",
+      cause: "provider",
+    });
     expect(useAi.getState().background).toEqual({});
   });
 

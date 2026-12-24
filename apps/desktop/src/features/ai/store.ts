@@ -12,7 +12,7 @@ import type {
 import type { Attachment, DiagnosticsAttachment, SelectionAttachment, SelectionState } from "@/lib/ai/attachments";
 import type { EffortPick } from "@/lib/ai/effort";
 import { sideRunning, type SideQuestion } from "./side";
-import { approvalOf, type RequestError, type RetryWait, type TurnOutcome, type TurnState } from "./turn";
+import { approvalOf, type RetryWait, type TurnOutcome, type TurnState } from "./turn";
 
 export const HOME_SLOT = "home";
 
@@ -222,18 +222,17 @@ export function catalogSyncState() {
   };
 }
 
-/** Every compaction reaches the panel through this, so that no error banner still says what was true before it. */
-export function afterCompaction(
-  { conversation, outcome, side }: Pick<Slot, "conversation" | "outcome" | "side">,
-  contextStart: string,
-): Pick<Slot, "conversation" | "outcome" | "side"> {
-  const settle = <E extends RequestError>(error: E): E =>
-    error.cause === "context_too_long" ? { ...error, compacted: true } : error;
-  return {
-    conversation: conversation && { ...conversation, context_start: contextStart },
-    outcome: outcome?.reason === "error" ? settle(outcome) : outcome,
-    side: side?.error ? { ...side, error: settle(side.error) } : side,
-  };
+/**
+ * A turn or a compaction runs, here or only in Rust since the window was reloaded. All that waits for the
+ * assistant asks this: a message queues, Stop and Esc end what runs, and nothing else starts.
+ */
+export function isWorking(slot: Pick<Slot, "turn" | "remoteRunning" | "compacting"> | undefined): boolean {
+  return !!slot && (!!slot.turn || slot.remoteRunning || slot.compacting);
+}
+
+/** Where the model's context starts: the last summary, or the first message while there is none. */
+export function contextStartOf(slot: Pick<Slot, "conversation"> | undefined): string | null {
+  return slot?.conversation?.context_start ?? null;
 }
 
 export function patchSlot(id: string, patch: Partial<Slot> | ((slot: Slot) => Partial<Slot>)) {
@@ -325,14 +324,12 @@ export type Activity = "idle" | "running" | "waiting";
 export function slotActivity(slot: Slot | undefined): Activity {
   if (!slot) return "idle";
   if (approvalOf(slot.turn)) return "waiting";
-  return slot.turn || slot.remoteRunning ? "running" : "idle";
+  return isWorking(slot) ? "running" : "idle";
 }
 
 /** Whether closing Hatoba would cut off a turn, one that waits for an approval too, a compaction or a side question. */
 export function assistantUnfinished(): boolean {
-  return Object.values(useAi.getState().slots).some(
-    (s) => s.compacting || sideRunning(s.side) || slotActivity(s) !== "idle",
-  );
+  return Object.values(useAi.getState().slots).some((s) => isWorking(s) || sideRunning(s.side));
 }
 
 export function tabActivity(st: Pick<AiState, "slots" | "background">, tabId: string): Activity {
@@ -354,8 +351,8 @@ export function conversationTitle(st: Pick<AiState, "slots" | "history">, conver
 
 /** A turn or a compaction finishes where it started. */
 export function offersHomeConversation(slot: Slot | undefined, home: Slot | undefined): boolean {
-  if (slot && (slot.conversationId || slot.entries.length > 0 || slot.turn || slot.compacting)) return false;
-  return !!home?.conversationId && home.entries.length > 0 && !home.turn && !home.remoteRunning && !home.compacting;
+  if (slot && (slot.conversationId || slot.entries.length > 0 || isWorking(slot))) return false;
+  return !!home?.conversationId && home.entries.length > 0 && !isWorking(home);
 }
 
 export function updateConversation(view: AiConversationView) {

@@ -46,8 +46,11 @@ export interface RequestError {
   status: number | null;
   message: string;
   cause: AiErrorCause;
-  /** The conversation was too long, and was compacted since. */
-  compacted?: boolean;
+  /**
+   * Where the context of the failed request started. Once the conversation's starts elsewhere, it was
+   * compacted since, here or on another device.
+   */
+  contextStart: string | null;
 }
 
 export interface TurnState {
@@ -181,7 +184,8 @@ export function reduceTurnEvent(s: TurnSnapshot, ev: AiTurnEvent): TurnSnapshot 
     case "tool_ran":
       return s;
     case "error": {
-      const error: RequestError = { status: ev.status, message: ev.message, cause: ev.cause };
+      const { status, message, cause } = ev;
+      const error: RequestError = { status, message, cause, contextStart: s.contextStart };
       return turn ? { ...s, turn: { ...turn, error } } : { ...s, outcome: { reason: "error", ...error } };
     }
     case "turn_ended": {
@@ -195,7 +199,7 @@ export function reduceTurnEvent(s: TurnSnapshot, ev: AiTurnEvent): TurnSnapshot 
             ? { reason: "error", ...turn.error }
             : s.outcome?.reason === "error"
               ? s.outcome
-              : { reason: "error", status: null, message: "", cause: "other" };
+              : { reason: "error", status: null, message: "", cause: "other", contextStart: s.contextStart };
           break;
         default:
           outcome = { reason: ev.reason };

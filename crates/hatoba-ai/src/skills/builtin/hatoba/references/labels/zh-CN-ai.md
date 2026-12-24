@@ -30,7 +30,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Send | 发送 |
 | Stop | 停止 |
 | Stop and Send the Queued Message | 停止并发送排队的消息 |
-| Queued: sends when the turn ends | 排队中，当前任务结束后发送 |
+| Queued: sends when the assistant finishes | 排队中，当前任务结束后发送 |
 | Edit | 编辑 |
 | Remove the Queued Message | 删除排队的消息 |
 | Add Files and More | 添加文件等 |

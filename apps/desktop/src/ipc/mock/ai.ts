@@ -319,18 +319,20 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
       const c = convs.get(id);
       if (c?.runningUntil) c.runningUntil = 0;
       stopTurn(id);
-      compacting.delete(id);
     },
     ai_compact: async (id, context, _instructions, onRetry) => {
       const c = need(id);
       if (turns.has(id)) fail("invalid_input", "a turn is running");
       if (!compactable(contextOf(c), null)) fail("invalid_input", "nothing to compact");
       compacting.add(id);
+      const pause = async (ms: number) => {
+        for (let left = ms; left > 0 && compacting.has(id); left -= 100) await delay(100);
+      };
       for (const retry of failures()) {
         onRetry(retry);
-        for (let left = retry.wait_ms; left > 0 && compacting.has(id); left -= 100) await delay(100);
+        await pause(retry.wait_ms);
       }
-      if (compacting.has(id)) await delay(1500);
+      await pause(1500);
       const text = await summaryText(
         c,
         context,
