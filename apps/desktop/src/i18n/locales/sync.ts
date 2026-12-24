@@ -295,6 +295,7 @@ export default defineMessages({
     "sync.state.deleted": "已删除",
     "sync.value.true": "是",
     "sync.value.false": "否",
+    "sync.value.systemDefault": "默认（因系统而异）",
   },
   en: {
     "sync.step.method": "Method",
@@ -608,6 +609,7 @@ export default defineMessages({
     "sync.state.deleted": "Deleted",
     "sync.value.true": "Yes",
     "sync.value.false": "No",
+    "sync.value.systemDefault": "Default (depends on the system)",
   },
   ja: {
     "sync.step.method": "接続方法",
@@ -921,6 +923,7 @@ export default defineMessages({
     "sync.state.deleted": "削除済み",
     "sync.value.true": "はい",
     "sync.value.false": "いいえ",
+    "sync.value.systemDefault": "既定（OS によって異なる）",
   },
   "zh-TW": {
     "sync.step.method": "連線方式",
@@ -1212,5 +1215,6 @@ export default defineMessages({
     "sync.state.deleted": "已刪除",
     "sync.value.true": "是",
     "sync.value.false": "否",
+    "sync.value.systemDefault": "預設（依系統而異）",
   },
 });

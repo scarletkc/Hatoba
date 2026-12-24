@@ -207,7 +207,8 @@ const CHOICE_NAMES: Partial<Record<ConflictFieldName, Record<string, MessageKey>
   right_click: {
     copy_paste: "settings.rightClick.copyPaste",
     menu: "settings.rightClick.menu",
-  } satisfies Record<RightClick, MessageKey>,
+    device_default: "sync.value.systemDefault",
+  } satisfies Record<RightClick | "device_default", MessageKey>,
   search_provider: { ...SEARCH_NAMES, native: "aiSettings.search.native", none: "aiSettings.search.none" },
 };
 

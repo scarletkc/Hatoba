@@ -519,8 +519,8 @@ fn terminal_rows(settings: &TerminalSettings) -> Vec<Row<'_>> {
         light_scheme,
         cursor_style,
         scrollback,
-        // These three are read below with their defaults: one never set shows what it reads as.
-        right_click: _,
+        right_click,
+        // These two are read below with their defaults: one never set shows what it reads as.
         confirm_multiline_paste: _,
         suggest_commands: _,
     } = settings;
@@ -532,7 +532,11 @@ fn terminal_rows(settings: &TerminalSettings) -> Vec<Row<'_>> {
         choice(Field::TerminalColors, theme),
         scheme(Field::DarkScheme, dark_scheme),
         scheme(Field::LightScheme, light_scheme),
-        choice(Field::RightClick, settings.right_click()),
+        // Its default is not the same on every system, so one never set is not this one's default.
+        match right_click {
+            Some(value) => choice(Field::RightClick, value),
+            None => choice(Field::RightClick, "device_default"),
+        },
         flag(
             Field::ConfirmMultilinePaste,
             settings.confirm_multiline_paste(),
@@ -678,7 +682,7 @@ pub fn conflict_view(c: &ConflictEntry, v: &Vault) -> ConflictView {
 #[cfg(test)]
 mod tests {
     use hatoba_core::KdfParams;
-    use hatoba_core::model::{AiEffort, SearchKind, ThemeMode};
+    use hatoba_core::model::{AiEffort, RightClick, SearchKind, ThemeMode};
 
     use super::*;
 
@@ -745,6 +749,23 @@ mod tests {
 
     fn values(value: &str) -> BTreeMap<String, Zeroizing<String>> {
         BTreeMap::from([("TOKEN".to_owned(), Zeroizing::new(value.to_owned()))])
+    }
+
+    #[test]
+    fn a_right_click_never_set_differs_from_this_systems_default() {
+        let set = RightClick::platform_default();
+        assert_eq!(
+            shown(
+                &vault(),
+                settings(|s| s.terminal.right_click = Some(set)),
+                settings(|_| ()),
+            ),
+            [(
+                Field::RightClick,
+                choice(Field::RightClick, set).shown,
+                named("device_default"),
+            )]
+        );
     }
 
     #[test]

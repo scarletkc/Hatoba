@@ -785,7 +785,13 @@ pub fn spawn_scheduler(app: AppHandle) {
             }
             let due = trigger.is_some() || !woke;
             let manual = trigger == Some(Trigger::Manual);
-            if !due || st.sync.backend().is_none() || !(manual || st.vault().sync_auto()) {
+            if !due {
+                continue;
+            }
+            // Only a round that runs sets the next retry: one that is skipped below would leave a
+            // time in the past, and this loop without a wait.
+            retry_at = None;
+            if st.sync.backend().is_none() || !(manual || st.vault().sync_auto()) {
                 continue;
             }
             let state = st.sync.inner().state;
@@ -793,14 +799,11 @@ pub fn spawn_scheduler(app: AppHandle) {
                 continue; // needs the user first
             }
             match run_round(&app).await {
-                Ok(()) => {
-                    backoff.reset();
-                    retry_at = None;
-                }
+                Ok(()) => backoff.reset(),
                 Err(e) if matches!(e.code, ErrorCode::SyncOffline | ErrorCode::Sync) => {
                     retry_at = Some(tokio::time::Instant::now() + backoff.next_delay());
                 }
-                Err(_) => retry_at = None,
+                Err(_) => {}
             }
         }
     });
