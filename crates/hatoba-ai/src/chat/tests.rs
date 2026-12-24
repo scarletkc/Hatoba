@@ -1102,18 +1102,6 @@ fn retry_conditions() {
         "stream_options".into()
     )));
 
-    for (status, message) in ALTERNATION_REFUSALS {
-        assert!(rejects_adjacent_users(&http(status, message)), "{message}");
-    }
-    assert!(!rejects_adjacent_users(&http(400, "bad model")));
-    assert!(!rejects_adjacent_users(&http(
-        500,
-        "Jinja Exception: Only user and assistant roles are supported!"
-    )));
-    assert!(!rejects_adjacent_users(&AiError::Network(
-        "roles must alternate".into()
-    )));
-
     assert!(rejects_replayed_raw(&http(
         400,
         "messages.1.content.0: Invalid `signature` in `thinking` block"
@@ -1191,7 +1179,7 @@ fn consecutive_results_share_one_user_message_with_status_wording() {
             ]}
         ])
     );
-    let cc = request::chat_completions(&request(&model, &entries, &tools), true, true, false).body;
+    let cc = request::chat_completions(&request(&model, &entries, &tools), true, true).body;
     assert_eq!(
         cc["messages"][2]["tool_calls"][0]["function"]["arguments"], "{\"command\":\"rm x\"}",
         "Chat Completions sends the arguments of a call as stored when they are a JSON object"
@@ -1250,7 +1238,7 @@ fn missing_late_orphaned_and_reused_results_still_make_a_valid_request() {
         ])
     );
 
-    let cc = request::chat_completions(&request(&model, &entries, &tools), false, true, false).body;
+    let cc = request::chat_completions(&request(&model, &entries, &tools), false, true).body;
     let roles: Vec<&str> = cc["messages"]
         .as_array()
         .unwrap()
@@ -1299,7 +1287,7 @@ fn sent_user_parts(text: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
             (&json!("message"), &json!("user"))
         );
     }
-    let mut chat = request::chat_completions(&req, true, true, false).body;
+    let mut chat = request::chat_completions(&req, true, true).body;
     let chat = chat["messages"].as_array_mut().unwrap().split_off(1);
     (
         texts(&messages[0]["content"], "text"),
@@ -1360,83 +1348,12 @@ fn notes_go_apart_from_what_the_user_sent() {
             (apart.clone(), apart.clone(), apart),
             "{name}"
         );
-        let entries = [AiEntry::user(0, &text)];
-        let model = ModelSpec::new("m");
-        let merged = request::chat_completions(&request(&model, &entries, &[]), true, true, true);
-        assert_eq!(chat_users(&merged.body), [text], "{name}: joined again");
     }
     // A blank part is not sent.
     let (anthropic, responses, chat) = sent_user_parts(&format!("{notes} \n"));
     assert_eq!(anthropic, [notes]);
     assert_eq!(responses, [notes]);
     assert_eq!(chat, [notes]);
-}
-
-fn chat_users(body: &Value) -> Vec<&str> {
-    let messages = body["messages"].as_array().unwrap().iter();
-    messages
-        .filter(|message| message["role"] == "user")
-        .map(|message| message["content"].as_str().unwrap())
-        .collect()
-}
-
-#[test]
-fn a_merged_request_joins_every_run_of_user_messages() {
-    use crate::tools::{PermissionMode, permission_mode_block};
-    let mode = permission_mode_block(PermissionMode::Auto);
-    let summary = request::summary_text("We cleaned /tmp.");
-    let entries = vec![
-        AiEntry::summary(0, "We cleaned /tmp."),
-        AiEntry::user(0, format!("{mode}Why?")),
-        assistant_with(&[("a", "{}"), ("b", "{}")], ""),
-        AiEntry::tool(0, "a", ToolStatus::Ok, "one\n"),
-        AiEntry::tool(0, "b", ToolStatus::Ok, "two"),
-        AiEntry::user(0, "Go on."),
-        AiEntry::user(0, "Now."),
-    ];
-    let model = ModelSpec::new("m");
-    let tools = terminal_tools();
-    let roles = |body: &Value| -> Vec<String> {
-        let messages = body["messages"].as_array().unwrap().iter();
-        messages
-            .map(|m| m["role"].as_str().unwrap().to_owned())
-            .collect()
-    };
-
-    let apart = request::chat_completions(&request(&model, &entries, &tools), true, true, false);
-    assert!(apart.adjacent_users);
-    assert_eq!(
-        chat_users(&apart.body),
-        [&summary, &mode, "Why?", "Go on.", "Now."]
-    );
-    let merged = request::chat_completions(&request(&model, &entries, &tools), true, true, true);
-    assert!(!merged.adjacent_users);
-    assert_eq!(
-        roles(&merged.body),
-        ["system", "user", "assistant", "tool", "tool", "user"]
-    );
-    assert_eq!(
-        chat_users(&merged.body),
-        [
-            format!("{summary}\n\n{mode}Why?"),
-            "Go on.\n\nNow.".to_owned()
-        ]
-    );
-    assert_eq!(merged.body["messages"][2], apart.body["messages"][4]);
-
-    // Without tools the results are user messages too.
-    let merged = request::chat_completions(&request(&model, &entries, &[]), true, true, true);
-    assert!(!merged.adjacent_users);
-    assert_eq!(roles(&merged.body), ["system", "user", "assistant", "user"]);
-    assert_eq!(
-        chat_users(&merged.body)[1],
-        "[Tool result: run_command (id: a), status: ok]\none\n\n\
-         [Tool result: run_command (id: b), status: ok]\ntwo\n\nGo on.\n\nNow."
-    );
-
-    let alone = [AiEntry::user(0, "Why?")];
-    let built = request::chat_completions(&request(&model, &alone, &[]), true, true, false);
-    assert!(!built.adjacent_users);
 }
 
 #[test]
@@ -1470,19 +1387,20 @@ fn only_a_user_entry_is_sent_in_parts() {
         "the results stay first"
     );
     // Without tools the result is a user message too, and stays whole.
-    let body = request::responses(&request(&model, &entries, &[]), true, true, None).body;
-    let sent: Vec<&str> = body["input"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|item| item["role"] == "user")
-        .map(|item| item["content"].as_str().unwrap())
-        .collect();
     let result = format!("[Tool result: run_command (id: a), status: ok]\n{user}");
-    let expected = [&summary, &mode, "Why?", &result, &mode, "Why?"];
-    assert_eq!(sent, expected);
-    let chat = request::chat_completions(&request(&model, &entries, &[]), true, true, false).body;
-    assert_eq!(chat_users(&chat), expected);
+    let req = request(&model, &entries, &[]);
+    let responses = request::responses(&req, true, true, None).body;
+    let chat = request::chat_completions(&req, true, true).body;
+    for sent in [&responses["input"], &chat["messages"]] {
+        let sent: Vec<&str> = sent
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["role"] == "user")
+            .map(|item| item["content"].as_str().unwrap())
+            .collect();
+        assert_eq!(sent, [&summary, &mode, "Why?", &result, &mode, "Why?"]);
+    }
 }
 
 #[test]
@@ -1546,7 +1464,7 @@ fn the_verdict_of_auto_mode_never_reaches_the_model() {
             serde_json::to_string(&request::anthropic(r, true, true, true).body)
         };
         let chat = |r: &ChatRequest<'_>| {
-            serde_json::to_string(&request::chat_completions(r, true, true, false).body)
+            serde_json::to_string(&request::chat_completions(r, true, true).body)
         };
         assert_eq!(anthropic(&a).unwrap(), anthropic(&b).unwrap());
         assert_eq!(chat(&a).unwrap(), chat(&b).unwrap());
@@ -1724,7 +1642,7 @@ fn a_compact_request_keeps_the_next_requests_prefix() {
                 let req = with_effort(request(&model, entries, &tools), Some(High));
                 match protocol {
                     Protocol::Anthropic => request::anthropic(&req, true, true, true),
-                    Protocol::ChatCompletions => request::chat_completions(&req, true, true, false),
+                    Protocol::ChatCompletions => request::chat_completions(&req, true, true),
                     Protocol::Responses => request::responses(&req, true, true, None),
                     Protocol::SystemOne => unreachable!("System One does not chat"),
                 }
@@ -2059,7 +1977,7 @@ fn anthropic_without_tools_sends_calls_and_results_as_text() {
 fn chat_completions_without_tools_sends_calls_and_results_as_text() {
     let model = ModelSpec::new("deepseek-reasoner");
     let entries = tool_history(Protocol::ChatCompletions, &model.id);
-    let built = request::chat_completions(&request(&model, &entries, &[]), true, true, false);
+    let built = request::chat_completions(&request(&model, &entries, &[]), true, true);
     let body = &built.body;
     assert_eq!(
         body["messages"],
@@ -2083,7 +2001,7 @@ fn chat_completions_without_tools_sends_calls_and_results_as_text() {
     assert_no_chat_tool_messages(body);
     assert_eq!(body["stream_options"], json!({"include_usage": true}));
 
-    let retry = request::chat_completions(&request(&model, &entries, &[]), false, true, false);
+    let retry = request::chat_completions(&request(&model, &entries, &[]), false, true);
     assert!(retry.body.get("stream_options").is_none());
     assert_eq!(retry.body["messages"], body["messages"]);
 }
@@ -2141,7 +2059,7 @@ fn requests_with_tools_keep_structured_tool_blocks() {
 
     let model = ModelSpec::new("deepseek-reasoner");
     let entries = tool_history(Protocol::ChatCompletions, &model.id);
-    let built = request::chat_completions(&request(&model, &entries, &tools), true, true, false);
+    let built = request::chat_completions(&request(&model, &entries, &tools), true, true);
     assert_eq!(
         built.body["messages"],
         json!([
@@ -2173,7 +2091,7 @@ fn requests_with_tools_keep_structured_tool_blocks() {
         "the other assistant entries still replay raw"
     );
     let other = ModelSpec::new("gpt-4.1");
-    let rebuilt = request::chat_completions(&request(&other, &entries, &tools), true, true, false);
+    let rebuilt = request::chat_completions(&request(&other, &entries, &tools), true, true);
     assert_eq!(
         rebuilt.body["messages"][2]["tool_calls"][2],
         json!({"id": "c3", "type": "function",
@@ -2229,7 +2147,7 @@ fn cut_off_chat_completions_arguments_are_never_sent() {
 
     let raw = chat_message(&[("c1", "run_command", json!(cut))]);
     let entries = entries_with(raw.clone(), vec![call("c1", "run_command", cut)]);
-    let built = request::chat_completions(&request(&model, &entries, &tools), true, true, false);
+    let built = request::chat_completions(&request(&model, &entries, &tools), true, true);
     assert!(
         !built.used_raw,
         "a raw message with cut-off arguments is not replayed"
@@ -2245,8 +2163,7 @@ fn cut_off_chat_completions_arguments_are_never_sent() {
     let valid_raw = chat_message(&[("c1", "run_command", json!("{}"))]);
     for raw in [valid_raw, raw] {
         let entries = entries_with(raw, vec![call("c1", "run_command", cut)]);
-        let built =
-            request::chat_completions(&request(&other, &entries, &tools), true, true, false);
+        let built = request::chat_completions(&request(&other, &entries, &tools), true, true);
         assert!(!built.used_raw);
         assert_eq!(sent_arguments(&built.body, 2), ["{}"]);
     }
@@ -2275,7 +2192,7 @@ fn cut_off_chat_completions_arguments_are_never_sent() {
         AiEntry::user(1, "go"),
         assistant_entry(&other.id, "", calls, json!(null)),
     ];
-    let built = request::chat_completions(&request(&other, &entries, &tools), true, true, false);
+    let built = request::chat_completions(&request(&other, &entries, &tools), true, true);
     let expected: Vec<&str> = stored.iter().map(|(_, _, sent)| *sent).collect();
     assert_eq!(sent_arguments(&built.body, 2), expected);
 }
@@ -2289,7 +2206,7 @@ fn chat_completions_raw_is_replayed_only_with_object_arguments() {
             AiEntry::user(1, "go"),
             assistant_entry(&model.id, "Listing.", vec![call("c1", "f", "{}")], raw),
         ];
-        request::chat_completions(&request(&model, &entries, &tools), true, true, false).used_raw
+        request::chat_completions(&request(&model, &entries, &tools), true, true).used_raw
     };
     let one = |arguments: Value| chat_message(&[("c1", "f", arguments)]);
 
@@ -2355,7 +2272,7 @@ fn a_stopped_response_is_rebuilt_from_its_text() {
 
     let chat = ModelSpec::new("gpt-4.1");
     let entries = vec![AiEntry::user(1, "df?"), stopped(&chat.id), next.clone()];
-    let built = request::chat_completions(&request(&chat, &entries, &tools), true, true, false);
+    let built = request::chat_completions(&request(&chat, &entries, &tools), true, true);
     assert!(!built.used_raw);
     assert_eq!(
         built.body["messages"][2],
@@ -2438,14 +2355,14 @@ fn raw_holding_tool_blocks_is_not_replayed_without_tools() {
             assistant_entry(&chat.id, "Searched.", vec![], raw.clone()),
             AiEntry::user(2, "and?"),
         ];
-        let built = request::chat_completions(&request(&chat, &entries, &[]), true, true, false);
+        let built = request::chat_completions(&request(&chat, &entries, &[]), true, true);
         assert!(!built.used_raw);
         assert_eq!(
             built.body["messages"][2],
             json!({"role": "assistant", "content": "Searched."})
         );
         assert_no_chat_tool_messages(&built.body);
-        let built = request::chat_completions(&request(&chat, &entries, &tools), true, true, false);
+        let built = request::chat_completions(&request(&chat, &entries, &tools), true, true);
         assert!(built.used_raw);
         assert_eq!(built.body["messages"][2], raw);
     }
@@ -2455,7 +2372,7 @@ fn raw_holding_tool_blocks_is_not_replayed_without_tools() {
         AiEntry::user(1, "hi"),
         assistant_entry(&chat.id, "Hi.", vec![], raw.clone()),
     ];
-    let built = request::chat_completions(&request(&chat, &entries, &[]), true, true, false);
+    let built = request::chat_completions(&request(&chat, &entries, &[]), true, true);
     assert!(built.used_raw);
     assert_eq!(built.body["messages"][2], raw);
 }
@@ -2755,7 +2672,7 @@ fn chat_completions_sends_reasoning_effort_within_the_models_levels() {
     let entries = vec![AiEntry::user(1, "hi")];
     let sent = |model: &ModelSpec, effort: Option<Effort>, with: bool| {
         let req = with_effort(request(model, &entries, &[]), effort);
-        let built = request::chat_completions(&req, true, with, false);
+        let built = request::chat_completions(&req, true, with);
         assert_eq!(
             built.sent_effort,
             built.body.get("reasoning_effort").is_some()
@@ -2903,13 +2820,13 @@ fn a_gateway_model_thinks_with_what_models_dev_says() {
     let mut gpt = ModelSpec::new("openai/gpt-5.5");
     gpt.fill_known(Protocol::ChatCompletions);
     let req = with_effort(request(&gpt, &entries, &[]), Some(Max));
-    let body = request::chat_completions(&req, true, true, false).body;
+    let body = request::chat_completions(&req, true, true).body;
     assert_eq!(body["reasoning_effort"], json!("xhigh"));
     // GPT-4o does not reason, so no level is sent.
     let mut gpt_4o = ModelSpec::new("gpt-4o");
     gpt_4o.fill_known(Protocol::ChatCompletions);
     let req = with_effort(request(&gpt_4o, &entries, &[]), Some(High));
-    let body = request::chat_completions(&req, true, true, false).body;
+    let body = request::chat_completions(&req, true, true).body;
     assert!(body.get("reasoning_effort").is_none());
 }
 
@@ -3639,41 +3556,11 @@ impl wiremock::Respond for Sequence {
     }
 }
 
-const VLLM_ALTERNATION: (u16, &str) = (
-    400,
-    "Conversation roles must alternate user/assistant/user/assistant/...",
-);
-const LLAMA_CPP_ALTERNATION: (u16, &str) = (
-    500,
-    "\n------------\nWhile executing CallExpression at line 189, column 32 in source:\n\
-     ...== 0) %}↵            {{- raise_exception('After the optional system message, con...\n\
-     \u{20}                                          ^\nError: Jinja Exception: After the optional \
-     system message, conversation roles must alternate user and assistant roles except for tool \
-     calls and results.",
-);
-const ALTERNATION_REFUSALS: [(u16, &str); 3] = [
-    VLLM_ALTERNATION,
-    LLAMA_CPP_ALTERNATION,
-    (
-        400,
-        "After the optional system message, conversation roles must alternate \
-         user/assistant/user/assistant/...",
-    ),
-];
-
-fn has_adjacent_users(body: &Value) -> bool {
-    let messages = body["messages"].as_array().unwrap();
-    messages
-        .windows(2)
-        .any(|pair| pair.iter().all(|message| message["role"] == "user"))
-}
-
 #[derive(Debug, PartialEq, Eq)]
 enum ReqShape {
     ChatCompletions {
         effort: bool,
         stream_options: bool,
-        merged: bool,
     },
     Anthropic {
         replayed_raw: bool,
@@ -3695,7 +3582,6 @@ fn describe_request(protocol: Protocol, req: &wiremock::Request) -> ReqShape {
         Protocol::ChatCompletions => ReqShape::ChatCompletions {
             effort: body.get("reasoning_effort").is_some(),
             stream_options: body.get("stream_options").is_some(),
-            merged: !has_adjacent_users(&body),
         },
         Protocol::Anthropic => {
             let replayed_raw = body["messages"]
@@ -3770,14 +3656,6 @@ async fn refusal_table_produces_expected_retry_requests() {
         ReqShape::ChatCompletions {
             effort,
             stream_options,
-            merged: false,
-        }
-    }
-    const fn merged(effort: bool, stream_options: bool) -> ReqShape {
-        ReqShape::ChatCompletions {
-            effort,
-            stream_options,
-            merged: true,
         }
     }
     const fn ant(
@@ -3868,65 +3746,6 @@ async fn refusal_table_produces_expected_retry_requests() {
             succeeds_after: false,
             expected_effort_ignored: 0,
             expected: &[cc(true, true)],
-        },
-        Case {
-            name: "cc_alternation_400",
-            protocol: ChatCompletions,
-            model: "ministral-3",
-            effort: Some(High),
-            refusals: &[VLLM_ALTERNATION],
-            succeeds_after: true,
-            expected_effort_ignored: 0,
-            expected: &[cc(true, true), merged(true, true)],
-        },
-        Case {
-            name: "cc_alternation_500",
-            protocol: ChatCompletions,
-            model: "devstral",
-            effort: Some(High),
-            refusals: &[LLAMA_CPP_ALTERNATION],
-            succeeds_after: true,
-            expected_effort_ignored: 0,
-            expected: &[cc(true, true), merged(true, true)],
-        },
-        Case {
-            name: "cc_alternation_refused_again",
-            protocol: ChatCompletions,
-            model: "devstral",
-            effort: Some(High),
-            refusals: &[LLAMA_CPP_ALTERNATION, LLAMA_CPP_ALTERNATION],
-            succeeds_after: false,
-            expected_effort_ignored: 0,
-            expected: &[cc(true, true), merged(true, true)],
-        },
-        Case {
-            name: "cc_alternation_then_effort_then_stream_options",
-            protocol: ChatCompletions,
-            model: "gemma-2",
-            effort: Some(High),
-            refusals: &[
-                VLLM_ALTERNATION,
-                (400, "reasoning_effort is unsupported"),
-                (400, "stream_options not supported"),
-            ],
-            succeeds_after: true,
-            expected_effort_ignored: 1,
-            expected: &[
-                cc(true, true),
-                merged(true, true),
-                merged(false, true),
-                merged(false, false),
-            ],
-        },
-        Case {
-            name: "cc_stream_options_then_alternation",
-            protocol: ChatCompletions,
-            model: "gemma-2",
-            effort: Some(High),
-            refusals: &[(400, "stream_options not supported"), VLLM_ALTERNATION],
-            succeeds_after: true,
-            expected_effort_ignored: 0,
-            expected: &[cc(true, true), cc(true, false), merged(true, false)],
         },
         Case {
             name: "anthropic_only_replayed_raw_keeps_updates_and_effort",
@@ -4184,10 +4003,6 @@ async fn refusal_table_produces_expected_retry_requests() {
                 ),
                 AiEntry::user(3, "Next?"),
             ],
-            ChatCompletions => vec![
-                AiEntry::summary(1, "We cleaned /tmp."),
-                AiEntry::user(2, "How full is the disk?"),
-            ],
             _ => vec![AiEntry::user(1, "How full is the disk?")],
         };
         let req = with_effort(request(&model, &entries, &tools), case.effort);
@@ -4364,172 +4179,4 @@ async fn chat_completions_stream_options_strikes_clear_on_accept_and_ignore_fail
     let failed_sent = bodies(&failing).await;
     assert_eq!(failed_sent.len(), 6);
     assert!(failed_sent[4].get("stream_options").is_some());
-}
-
-fn sends_adjacent_users(req: &wiremock::Request) -> bool {
-    has_adjacent_users(&serde_json::from_slice(&req.body).unwrap())
-}
-
-/// How many requests each turn took, and whether its last one was sent merged.
-async fn turn(server: &MockServer, p: &ProviderConfig, req: &ChatRequest<'_>) -> (usize, bool) {
-    let before = bodies(server).await.len();
-    run(p, req).await.0.unwrap();
-    let sent = bodies(server).await;
-    (
-        sent.len() - before,
-        !has_adjacent_users(sent.last().unwrap()),
-    )
-}
-
-#[tokio::test]
-async fn chat_completions_remembers_that_roles_must_alternate_after_strikes() {
-    let server = MockServer::start().await;
-    let (status, message) = LLAMA_CPP_ALTERNATION;
-    Mock::given(sends_adjacent_users)
-        .respond_with(error_response(Protocol::ChatCompletions, status, message))
-        .with_priority(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .respond_with(sse(OPENAI_TEXT))
-        .mount(&server)
-        .await;
-    let p = provider(&server, Protocol::ChatCompletions);
-    let model = ModelSpec::new("devstral");
-    let after_summary = [
-        AiEntry::summary(1, "We cleaned /tmp."),
-        AiEntry::user(2, "hi"),
-    ];
-    let alone = [AiEntry::user(1, "hi")];
-    let req = request(&model, &after_summary, &[]);
-
-    assert_eq!(turn(&server, &p, &req).await, (2, true));
-    // It has nothing to merge, so its success says nothing about the refusal before it.
-    assert_eq!(
-        turn(&server, &p, &request(&model, &alone, &[])).await,
-        (1, true)
-    );
-    assert_eq!(turn(&server, &p, &req).await, (2, true));
-    assert_eq!(turn(&server, &p, &req).await, (1, true));
-    let sent = bodies(&server).await;
-    assert!(
-        sent.last().unwrap().get("stream_options").is_some(),
-        "what else was sent stays"
-    );
-
-    let other = ModelSpec::new("mistral-small");
-    let other = request(&other, &after_summary, &[]);
-    assert_eq!(turn(&server, &p, &other).await, (2, true));
-
-    let accepting = MockServer::start().await;
-    Mock::given(method("POST"))
-        .respond_with(sse(OPENAI_TEXT))
-        .mount(&accepting)
-        .await;
-    let p = provider(&accepting, Protocol::ChatCompletions);
-    assert_eq!(turn(&accepting, &p, &req).await, (1, false));
-}
-
-#[tokio::test]
-async fn chat_completions_alternation_strikes_clear_on_accept_and_ignore_failed_retries() {
-    let (status, message) = VLLM_ALTERNATION;
-    let refusal = || error_response(Protocol::ChatCompletions, status, message);
-    let entries = [
-        AiEntry::summary(1, "We cleaned /tmp."),
-        AiEntry::user(2, "hi"),
-    ];
-    let model = ModelSpec::new("gemma-2");
-    let req = request(&model, &entries, &[]);
-
-    let server = MockServer::start().await;
-    let replies = [
-        refusal(),
-        sse(OPENAI_TEXT),
-        sse(OPENAI_TEXT),
-        refusal(),
-        sse(OPENAI_TEXT),
-        sse(OPENAI_TEXT),
-    ];
-    Mock::given(method("POST"))
-        .respond_with(Sequence(std::sync::Mutex::new(replies.into())))
-        .mount(&server)
-        .await;
-    let p = provider(&server, Protocol::ChatCompletions);
-    for expected in [(2, true), (1, false), (2, true), (1, false)] {
-        assert_eq!(turn(&server, &p, &req).await, expected);
-    }
-
-    let failing = MockServer::start().await;
-    Mock::given(sends_adjacent_users)
-        .respond_with(refusal())
-        .with_priority(1)
-        .mount(&failing)
-        .await;
-    Mock::given(method("POST"))
-        .respond_with(sse(OPENAI_ERROR))
-        .mount(&failing)
-        .await;
-    let p = provider(&failing, Protocol::ChatCompletions);
-    for _ in 0..3 {
-        run(&p, &req).await.0.unwrap_err();
-    }
-    let sent = bodies(&failing).await;
-    assert_eq!(sent.len(), 6);
-    assert!(has_adjacent_users(&sent[4]));
-}
-
-#[tokio::test]
-async fn chat_completions_remembers_two_refusals_side_by_side() {
-    let server = MockServer::start().await;
-    let (status, message) = VLLM_ALTERNATION;
-    Mock::given(sends_adjacent_users)
-        .respond_with(error_response(Protocol::ChatCompletions, status, message))
-        .with_priority(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .and(body_partial_json(
-            json!({"stream_options": {"include_usage": true}}),
-        ))
-        .respond_with(error_response(
-            Protocol::ChatCompletions,
-            400,
-            "stream_options not supported",
-        ))
-        .with_priority(2)
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .respond_with(sse(OPENAI_TEXT))
-        .mount(&server)
-        .await;
-    let p = provider(&server, Protocol::ChatCompletions);
-    let model = ModelSpec::new("gemma-2");
-    let entries = [
-        AiEntry::summary(1, "We cleaned /tmp."),
-        AiEntry::user(2, "hi"),
-    ];
-    let req = request(&model, &entries, &[]);
-    for requests in [3, 3, 1] {
-        assert_eq!(turn(&server, &p, &req).await, (requests, true));
-    }
-}
-
-#[tokio::test]
-async fn chat_completions_does_not_repeat_a_request_with_nothing_to_merge() {
-    let server = MockServer::start().await;
-    let (status, message) = LLAMA_CPP_ALTERNATION;
-    Mock::given(method("POST"))
-        .respond_with(error_response(Protocol::ChatCompletions, status, message))
-        .mount(&server)
-        .await;
-    let model = ModelSpec::new("devstral");
-    let entries = [AiEntry::user(1, "hi")];
-    let (result, _) = run(
-        &provider(&server, Protocol::ChatCompletions),
-        &request(&model, &entries, &[]),
-    )
-    .await;
-    assert_eq!(result.unwrap_err().status(), Some(500));
-    assert_eq!(bodies(&server).await.len(), 1);
 }

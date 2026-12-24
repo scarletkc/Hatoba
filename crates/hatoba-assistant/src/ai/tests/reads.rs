@@ -230,6 +230,7 @@ async fn edit_resend_of_first_message_truncates_cache_cleanly() {
         user_messages(&sent[0]),
         sent_apart(&[manual("brand new start")])
     );
+    assert_eq!(messages(&sent[0]).len(), 3, "no reply from before the edit");
 }
 
 #[tokio::test]

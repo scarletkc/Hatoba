@@ -1,9 +1,7 @@
 //! - Chat Completions: a server that rejects `stream_options` gets the request again without it,
 //!   and usage is then estimated. When that happens twice in a row for a base URL and model, each
 //!   time with the retry arriving whole, their requests omit `stream_options` until the app
-//!   restarts. A server whose chat template wants `user` and `assistant` messages to alternate gets
-//!   the request again with every run of `user` messages joined into one, and is remembered by the
-//!   same rule.
+//!   restarts.
 //! - Anthropic Messages: no `temperature`, other beta headers or `eager_input_streaming`, so any
 //!   Anthropic-compatible vendor accepts the request. A 4xx that may refuse `display: "updates"`
 //!   (not one about the key, the URL, the size or the rate) sends the request once more with
@@ -182,7 +180,7 @@ pub(crate) trait Assembler: Sized {
 pub(crate) type RefusalKey = (String, String);
 
 /// One refusal could be a passing error, so it takes this many in a row, each confirmed by the
-/// retry without what was refused.
+/// retry without the refused field.
 pub(crate) const REFUSAL_STRIKES: u8 = 2;
 
 fn empty_refusal_map() -> Mutex<HashMap<RefusalKey, u8>> {
@@ -352,17 +350,6 @@ pub(crate) fn rejects_stream_options(err: &AiError) -> bool {
                 || message.contains("include_usage")
                 || message.contains("stream options")
         }
-        _ => false,
-    }
-}
-
-/// The words of the chat templates of Mistral and Gemma models. The status says nothing: vLLM
-/// answers with a 400 and llama.cpp with a 500.
-pub(crate) fn rejects_adjacent_users(err: &AiError) -> bool {
-    match err {
-        AiError::Http { message, .. } => message
-            .to_ascii_lowercase()
-            .contains("roles must alternate"),
         _ => false,
     }
 }

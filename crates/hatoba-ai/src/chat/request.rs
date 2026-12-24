@@ -16,9 +16,6 @@
 //!   `{}` for them ([`chat_arguments`]).
 //! - A user entry's notes, which Hatoba wrote, go apart from what the user sent: in a text block of
 //!   their own to Anthropic, in a `user` message of their own to the other two.
-//! - Chat Completions with `merge_users` (the retry after a refusal of two `user` messages in a
-//!   row) joins every run of `user` messages into one: the parts of an entry, a summary and the
-//!   message after it, and results sent as text.
 //! - An assistant entry with blank text and no tool calls is skipped: no protocol accepts an empty
 //!   assistant message, and it carries nothing the model needs.
 //! - **A request that offers no tools has no structured tool blocks.** The history may hold calls
@@ -95,9 +92,6 @@ pub(crate) struct Built {
     pub sent_summary: bool,
     pub effort: Option<Effort>,
     pub beta: Option<&'static str>,
-    /// A Chat Completions request with two `user` messages in a row, which some chat templates
-    /// refuse.
-    pub adjacent_users: bool,
 }
 
 fn encode_built<T: Serialize>(
@@ -125,7 +119,6 @@ fn encode_built<T: Serialize>(
         sent_summary,
         effort,
         beta,
-        adjacent_users: false,
     }
 }
 
@@ -588,23 +581,12 @@ struct CcBody<'a> {
     tools: Option<Vec<CcTool<'a>>>,
 }
 
-/// Joins two messages as paragraphs of one. Notes end with a blank line, so the parts of an entry
-/// become its stored text again.
-fn push_paragraph(text: &mut String, next: &str) {
-    while !text.ends_with("\n\n") {
-        text.push('\n');
-    }
-    text.push_str(next);
-}
-
 pub(crate) fn chat_completions<E: Borrow<AiEntry>>(
     req: &ChatRequest<'_, E>,
     stream_options: bool,
     with_effort: bool,
-    merge_users: bool,
 ) -> Built {
     let (turns, used_raw) = plan(req, Protocol::ChatCompletions, 0);
-    let mut adjacent_users = false;
     let mut messages = Vec::with_capacity(turns.len() + 1);
     if !req.system.is_empty() {
         messages.push(CcMessage::Plain {
@@ -615,25 +597,11 @@ pub(crate) fn chat_completions<E: Borrow<AiEntry>>(
     for turn in turns {
         match turn {
             Turn::User(text) => {
-                if text.trim().is_empty() {
-                    continue;
-                }
-                let previous = match messages.last_mut() {
-                    Some(CcMessage::Plain {
+                if !text.trim().is_empty() {
+                    messages.push(CcMessage::Plain {
                         role: "user",
-                        content,
-                    }) => Some(content),
-                    _ => None,
-                };
-                match previous {
-                    Some(previous) if merge_users => push_paragraph(previous.to_mut(), &text),
-                    previous => {
-                        adjacent_users |= previous.is_some();
-                        messages.push(CcMessage::Plain {
-                            role: "user",
-                            content: text,
-                        });
-                    }
+                        content: text,
+                    });
                 }
             }
             Turn::Assistant { entry, raw: true } => {
@@ -701,10 +669,7 @@ pub(crate) fn chat_completions<E: Borrow<AiEntry>>(
         }),
         tools,
     };
-    Built {
-        adjacent_users,
-        ..encode_built(&payload, used_raw, effort.is_some(), false, effort, None)
-    }
+    encode_built(&payload, used_raw, effort.is_some(), false, effort, None)
 }
 
 /// Serializes a replayed Responses item without its `"id"` field, without cloning the item.
