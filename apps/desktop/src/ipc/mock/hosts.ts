@@ -3,7 +3,7 @@ import type { Platform } from "@/lib/platform";
 import { appError, type HatobaApi } from "../api";
 import type { AppError, GroupView, HostView, ImportProblem } from "../types";
 import * as D from "./data";
-import { allHosts, checkHostInput, delay, editHosts, fail, liveGroup, type MockDeps } from "./shared";
+import { allHosts, delay, editHosts, fail, savedHostFields, type MockDeps } from "./shared";
 
 /** As `PLACE_STEP` in Rust. */
 const PLACE_STEP = 1 << 16;
@@ -87,7 +87,7 @@ export function createHostsMock(ctx: HostsMockDeps): HostsApi & { placeNewHost(a
     },
     host_save: async (input) => {
       needUnlocked();
-      checkHostInput(state, input);
+      const fields = savedHostFields(state, input);
       const env = input.env.map((v) => ({ name: v.name.trim(), value: v.value }));
       if (
         env.length > ENV_MAX_VARS ||
@@ -103,27 +103,16 @@ export function createHostsMock(ctx: HostsMockDeps): HostsApi & { placeNewHost(a
         fail("invalid_input", "key not found", { field: "key_id" });
       const existing = input.id ? state.hosts.find((h) => h.id === input.id) : undefined;
       const view: HostView = {
+        ...fields,
         id: existing?.id ?? id("h"),
-        name: input.name.trim() || Array.from(input.address.trim()).slice(0, 128).join(""),
-        address: input.address.trim(),
-        port: input.port,
-        username: input.username.trim(),
         auth_kind: input.auth_kind,
         has_password:
           input.auth_kind === "password" &&
           (input.password !== null ? input.password.length > 0 : !!existing?.has_password),
         key_id: input.auth_kind === "key" ? input.key_id : null,
-        group_id: liveGroup(state, input.group_id),
-        tags: input.tags,
-        favorite: input.favorite,
         sort: existing?.sort ?? placeNewHost(),
         jump_host_id: input.jump_host_id,
-        proxy_mode: input.proxy_mode,
-        proxy_id: input.proxy_mode === "proxy" ? input.proxy_id : null,
-        note: input.note,
-        ai_notes: input.ai_notes,
         env,
-        updated_at: Date.now(),
         last_connected_at: existing?.last_connected_at ?? null,
         os: existing?.os ?? null,
         show_stats: existing?.show_stats ?? false,

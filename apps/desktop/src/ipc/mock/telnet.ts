@@ -3,7 +3,7 @@ import type { FrameHandler, HatobaApi } from "../api";
 import { FRAME_CLOSED, FRAME_DATA, type TelnetHostView } from "../types";
 import * as D from "./data";
 import { FakeConsole } from "./fakeConsole";
-import { checkHostInput, delay, fail, frame, liveGroup, sessionStates, type MockDeps } from "./shared";
+import { delay, fail, frame, savedHostFields, sessionStates, type MockDeps } from "./shared";
 
 type TelnetApi = Pick<
   HatobaApi,
@@ -57,26 +57,15 @@ export function createTelnetMock(ctx: MockDeps): TelnetApi {
     },
     telnet_host_save: async (input) => {
       ctx.needUnlocked();
-      checkHostInput(state, input);
+      const fields = savedHostFields(state, input);
       for (const field of ["username", "password"] as const)
         if (byteCount(input[field] ?? "") > 255) fail("invalid_input", `${field} is not valid`, { field });
       const existing = input.id ? state.telnetHosts.find((h) => h.id === input.id) : undefined;
       const view: TelnetHostView = {
+        ...fields,
         id: existing?.id ?? ctx.id("t"),
-        name: input.name.trim() || Array.from(input.address.trim()).slice(0, 128).join(""),
-        address: input.address.trim(),
-        port: input.port,
-        username: input.username.trim(),
         has_password: input.password !== null ? input.password.length > 0 : !!existing?.has_password,
-        group_id: liveGroup(state, input.group_id),
-        tags: input.tags,
-        favorite: input.favorite,
         sort: existing?.sort ?? ctx.placeNewHost(),
-        proxy_mode: input.proxy_mode,
-        proxy_id: input.proxy_mode === "proxy" ? input.proxy_id : null,
-        note: input.note,
-        ai_notes: input.ai_notes,
-        updated_at: Date.now(),
         last_connected_at: existing?.last_connected_at ?? null,
       };
       state.telnetHosts = existing
