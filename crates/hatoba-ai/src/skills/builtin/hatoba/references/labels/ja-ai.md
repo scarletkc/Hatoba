@@ -193,6 +193,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | en | ja |
 |---|---|
 | Context usage | コンテキストの使用量 |
+| Cache hit rate: {share} | キャッシュヒット率：{share} |
+| No cached input reported | キャッシュヒットの報告なし |
 | Compact Conversation | 会話を圧縮 |
 | Everything above is outside the context | ここより上はコンテキストに含まれません |
 | Context | コンテキスト |

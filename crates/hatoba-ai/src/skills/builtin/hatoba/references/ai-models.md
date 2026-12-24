@@ -23,6 +23,8 @@ Under the current model, the same menu has a **Thinking Level** row. It lists **
 
 The context meter left of the **Model** button is a ring showing how much of the window the conversation uses (a token count when the model's context window is unknown); hover or click it for the percentage and the numbers. "≈" marks an estimate. At 80% it turns orange, and at 90% red: the next message compacts the conversation first; the window comes from the model's **Context** value in the provider.
 
+Clicking the meter also shows how much of the input sent to the provider came from its prompt cache, which providers usually charge less for: **Cache hit rate: {share}**, or one figure for the last response and one for the whole conversation. Responses whose usage is an estimate don't count. **No cached input reported** means that nothing was served from a cache or that the provider doesn't say.
+
 Other labels: **Context usage**.
 
 - **Compact Conversation** (in the meter's menu, or `/compact` in the input box) asks the model to summarize the conversation. Text after `/compact`, such as `/compact keep the nginx changes`, tells the summary what to keep. `/model` opens the **Model** picker. The summary becomes the start of the context; earlier messages stay visible, marked "Everything above is outside the context". The menu item is unavailable while the assistant is working, and while the messages since the last summary are too short for a new one to save anything (under about 2,000 tokens, with less than 80% of the window used).
