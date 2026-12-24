@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   deploy_inspect: vi.fn(),
   deploy_join: vi.fn(),
   deploy_cancel: vi.fn(),
+  sync_test: vi.fn(),
+  sync_configure: vi.fn(),
 }));
 vi.mock("@/ipc/api", async (importActual) => ({
   ...(await importActual<typeof import("@/ipc/api")>()),
@@ -55,8 +57,7 @@ afterEach(() => {
 const press = async (label: RegExp) =>
   act(async () => [...host!.querySelectorAll("button")].find((b) => label.test(b.textContent ?? ""))!.click());
 
-function type(value: string) {
-  const input = host!.querySelector("input")!;
+function type(value: string, input = host!.querySelector("input")!) {
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -87,5 +88,41 @@ describe("joining the vault of a Worker found with a Cloudflare sign-in", () => 
     expect(mocks.deploy_cancel).not.toHaveBeenCalled();
     await press(/^Connect$/);
     expect(host!.querySelector("input")).not.toBeNull();
+  });
+});
+
+describe("a Setup Token that is refused", () => {
+  it.each([
+    ["a deployed Worker", /Connect a deployed Worker/],
+    ["a self-hosted server", /Self-host the sync server/],
+  ])("returns to its field for %s", async (_, method) => {
+    mocks.sync_test.mockResolvedValue({
+      ok: true,
+      initialized: false,
+      version: null,
+      latency_ms: null,
+      databases: null,
+      error: null,
+    });
+    mocks.sync_configure.mockRejectedValue(appError("setup_token", "invalid setup token"));
+    const fields = () => [...host!.querySelectorAll<HTMLInputElement>("input")];
+
+    await press(method);
+    await press(/^Continue$/);
+    type("https://sync.example.com", fields()[0]);
+    type("wrong", fields()[1]);
+    await press(/^Test Connection$/);
+    await press(/^Continue$/);
+    type("the master password");
+    await press(/^Finish Setup$/);
+
+    expect(host!.textContent).toContain("Incorrect Setup Token.");
+    const [url, token] = fields();
+    expect([url.value, token.value]).toEqual(["https://sync.example.com", "wrong"]);
+    expect(token.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(token);
+
+    type("right", token);
+    expect(host!.textContent).not.toContain("Incorrect Setup Token.");
   });
 });

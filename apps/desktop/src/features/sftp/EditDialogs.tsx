@@ -77,9 +77,10 @@ export function EditDialogs({ locked }: { locked: boolean }) {
 
 /** A tab's host may have a newer name than when the file was opened; a reload leaves only that one. */
 function useHostNames(edits: RemoteEditView[]): string {
+  const t = useT();
   return useTabs((st) => {
     const names = edits.map((e) => st.tabs.find((x) => x.id === e.tab_id)?.title ?? e.host);
-    return [...new Set(names)].join(", ");
+    return [...new Set(names)].join(t("list.sep"));
   });
 }
 

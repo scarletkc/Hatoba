@@ -122,7 +122,7 @@ export default defineMessages({
     "sync.footer.offline": "离线",
     "sync.footer.offline_sub": "{n} 项更改待上传",
     "sync.footer.offline_sub_none": "将自动重试",
-    "sync.footer.auth": "认证失效",
+    "sync.footer.auth": "已登出",
     "sync.footer.auth_sub": "请重新输入主密码",
     "sync.footer.token": "API Token 无法使用",
     "sync.footer.token_sub": "Token 可用后才会继续同步",
@@ -144,6 +144,8 @@ export default defineMessages({
     "time.todayAt": "今天 {time}",
     "time.yesterdayAt": "昨天 {time}",
     "time.never": "从未",
+
+    "list.sep": "、",
 
     "err.locked": "保险库已锁定。",
     "err.not_initialized": "尚未创建保险库。",
@@ -380,6 +382,8 @@ export default defineMessages({
     "time.yesterdayAt": "Yesterday {time}",
     "time.never": "Never",
 
+    "list.sep": ", ",
+
     "err.locked": "The vault is locked.",
     "err.not_initialized": "No vault has been created yet.",
     "err.already_initialized": "A vault already exists.",
@@ -605,7 +609,7 @@ export default defineMessages({
     "sync.footer.offline": "オフライン",
     "sync.footer.offline_sub": "{n} 件の変更が未送信",
     "sync.footer.offline_sub_none": "自動的に再試行します",
-    "sync.footer.auth": "認証切れ",
+    "sync.footer.auth": "ログアウト済み",
     "sync.footer.auth_sub": "マスターパスワードを再入力してください",
     "sync.footer.token": "API トークンを使えません",
     "sync.footer.token_sub": "トークンが使えるようになると同期を再開します",
@@ -627,6 +631,8 @@ export default defineMessages({
     "time.todayAt": "今日 {time}",
     "time.yesterdayAt": "昨日 {time}",
     "time.never": "なし",
+
+    "list.sep": "、",
 
     "err.locked": "保管庫はロックされています。",
     "err.not_initialized": "保管庫がまだ作成されていません。",
@@ -855,7 +861,7 @@ export default defineMessages({
     "sync.footer.offline": "離線",
     "sync.footer.offline_sub": "{n} 項變更待上傳",
     "sync.footer.offline_sub_none": "將自動重試",
-    "sync.footer.auth": "驗證失效",
+    "sync.footer.auth": "已登出",
     "sync.footer.auth_sub": "請重新輸入主密碼",
     "sync.footer.token": "API 權杖無法使用",
     "sync.footer.token_sub": "權杖可用後才會繼續同步",
@@ -877,6 +883,8 @@ export default defineMessages({
     "time.todayAt": "今天 {time}",
     "time.yesterdayAt": "昨天 {time}",
     "time.never": "從未",
+
+    "list.sep": "、",
 
     "err.locked": "保險庫已鎖定。",
     "err.not_initialized": "尚未建立保險庫。",

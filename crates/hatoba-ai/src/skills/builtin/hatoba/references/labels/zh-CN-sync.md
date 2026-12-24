@@ -13,7 +13,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Syncing… | 正在同步… |
 | Offline | 离线 |
 | Will retry automatically | 将自动重试 |
-| Signed out | 认证失效 |
+| Signed out | 已登出 |
 | Enter your master password again | 请重新输入主密码 |
 | Can’t use the API token | API Token 无法使用 |
 | Sync error | 同步出错 |
@@ -220,7 +220,7 @@ The labels that these files name in English, as the interface shows them in Simp
 |---|---|
 | Offline | 离线 |
 | Will retry automatically | 将自动重试 |
-| Signed out | 认证失效 |
+| Signed out | 已登出 |
 | Enter your master password again | 请重新输入主密码 |
 | Can’t use the API token | API Token 无法使用 |
 | Sync error | 同步出错 |

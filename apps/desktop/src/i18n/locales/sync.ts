@@ -188,7 +188,6 @@ export default defineMessages({
     "sync.count.hosts": "{n} 台主机",
     "sync.count.keys": "{n} 把密钥",
     "sync.count.groups": "{n} 个分组",
-    "sync.count.sep": "、",
     "sync.token.sub":
       "Cloudflare 不接受这个 Token，或者它缺少“Account · D1 · Edit”权限。在 Cloudflare 中改好后，选择“立即同步”。如果这台设备上已经没有这个 Token，或者要换一个，请断开云同步后重新设置。",
     "sync.auth.sub": "请重新输入主密码。如果它已在其他设备上更改，请输入新的主密码。",
@@ -514,7 +513,6 @@ export default defineMessages({
     "sync.count.keys_one": "1 key",
     "sync.count.groups": "{n} groups",
     "sync.count.groups_one": "1 group",
-    "sync.count.sep": ", ",
     "sync.token.sub":
       "Cloudflare refuses the token, or it lacks “Account · D1 · Edit”. Fix it in Cloudflare, then choose Sync Now. If it’s gone or you want another, disconnect and set up sync again.",
     "sync.auth.sub": "Enter your master password again. If it was changed on another device, enter the new one.",
@@ -843,7 +841,6 @@ export default defineMessages({
     "sync.count.hosts": "ホスト {n} 台",
     "sync.count.keys": "鍵 {n} 本",
     "sync.count.groups": "グループ {n} 個",
-    "sync.count.sep": "、",
     "sync.token.sub":
       "Cloudflare がこのトークンを受け付けないか、「Account · D1 · Edit」の権限がありません。Cloudflare で修正してから「今すぐ同期」を選んでください。このデバイスにトークンが残っていない場合や、別のトークンを使う場合は、クラウド同期を解除して設定し直してください。",
     "sync.auth.sub":
@@ -1153,7 +1150,6 @@ export default defineMessages({
     "sync.count.hosts": "{n} 台主機",
     "sync.count.keys": "{n} 把金鑰",
     "sync.count.groups": "{n} 個群組",
-    "sync.count.sep": "、",
     "sync.token.sub":
       "Cloudflare 不接受這個權杖，或者它缺少「Account · D1 · Edit」權限。在 Cloudflare 中改好後，選擇「立即同步」。如果這台裝置上已經沒有這個權杖，或者要換一個，請中斷雲端同步後重新設定。",
     "sync.auth.sub": "請重新輸入主密碼。如果它已在其他裝置上變更，請輸入新的主密碼。",

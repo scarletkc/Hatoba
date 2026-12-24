@@ -13,7 +13,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Syncing… | 同期中… |
 | Offline | オフライン |
 | Will retry automatically | 自動的に再試行します |
-| Signed out | 認証切れ |
+| Signed out | ログアウト済み |
 | Enter your master password again | マスターパスワードを再入力してください |
 | Can’t use the API token | API トークンを使えません |
 | Sync error | 同期エラー |
@@ -220,7 +220,7 @@ The labels that these files name in English, as the interface shows them in Japa
 |---|---|
 | Offline | オフライン |
 | Will retry automatically | 自動的に再試行します |
-| Signed out | 認証切れ |
+| Signed out | ログアウト済み |
 | Enter your master password again | マスターパスワードを再入力してください |
 | Can’t use the API token | API トークンを使えません |
 | Sync error | 同期エラー |

@@ -42,8 +42,18 @@ export function SyncWizard() {
     const submit = (() => {
       switch (remote.kind) {
         case "config":
-          return (pw: string) =>
-            remote.join ? api.sync_join(remote.config, pw) : api.sync_configure(remote.config, pw);
+          return async (pw: string) => {
+            try {
+              await (remote.join ? api.sync_join(remote.config, pw) : api.sync_configure(remote.config, pw));
+            } catch (e) {
+              // Only the setup itself checks the token, whose field is a step back.
+              if (toAppError(e).code === "setup_token") {
+                patch(method === "server" ? setServer : setWorker)({ tokenRejected: true });
+                setStep(2);
+              }
+              throw e;
+            }
+          };
         case "deployed":
           return (pw: string) => api.deploy_setup(remote.handle, pw);
         case "existing":

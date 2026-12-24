@@ -13,7 +13,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Syncing… | 正在同步… |
 | Offline | 離線 |
 | Will retry automatically | 將自動重試 |
-| Signed out | 驗證失效 |
+| Signed out | 已登出 |
 | Enter your master password again | 請重新輸入主密碼 |
 | Can’t use the API token | API 權杖無法使用 |
 | Sync error | 同步錯誤 |
@@ -220,7 +220,7 @@ The labels that these files name in English, as the interface shows them in Trad
 |---|---|
 | Offline | 離線 |
 | Will retry automatically | 將自動重試 |
-| Signed out | 驗證失效 |
+| Signed out | 已登出 |
 | Enter your master password again | 請重新輸入主密碼 |
 | Can’t use the API token | API 權杖無法使用 |
 | Sync error | 同步錯誤 |

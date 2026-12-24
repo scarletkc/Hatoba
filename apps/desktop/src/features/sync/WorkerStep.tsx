@@ -125,7 +125,7 @@ export function WorkerStep({
             trailing={ok ? <Icon name="check-circle" fill size={16} color="var(--green)" /> : undefined}
             onChange={(e) => {
               request.current++;
-              update({ url: e.target.value, test: { status: "idle" } });
+              update({ url: e.target.value, tokenRejected: false, test: { status: "idle" } });
             }}
             onKeyDown={(e) => e.key === "Enter" && !isImeEvent(e) && void runTest()}
           />
@@ -134,13 +134,16 @@ export function WorkerStep({
           label={t("sync.setupToken")}
           htmlFor={tokenId}
           hint={t(server ? "sync.server.setupToken.hint" : "sync.setupToken.hint")}
+          error={form.tokenRejected && t("err.setup_token")}
         >
           <TextField
             id={tokenId}
             large
             secret
             value={form.token}
-            onChange={(e) => update({ token: e.target.value })}
+            invalid={form.tokenRejected}
+            autoFocus={form.tokenRejected}
+            onChange={(e) => update({ token: e.target.value, tokenRejected: false })}
             onKeyDown={(e) => e.key === "Enter" && !isImeEvent(e) && void runTest()}
           />
         </Field>
