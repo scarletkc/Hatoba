@@ -874,6 +874,66 @@ async fn a_retry_after_a_compact_finds_the_lists_in_the_summary() {
     f.mcp.shutdown().await;
 }
 
+/// A message stores the lists, and a retry stores none: its requests show what changed since.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_lists_the_tools_and_skills_that_changed_since_the_message() {
+    let failed =
+        || ResponseTemplate::new(400).set_body_json(json!({"error": {"message": "refused"}}));
+    let f = Fixture::new(vec![
+        failed(),
+        failed(),
+        calls_of(&[call_proxy("c1", "mcp__files__echo", json!({"text": "hi"}))]),
+        answer("Done."),
+        answer("Again."),
+    ])
+    .await;
+    f.add_skill("nginx", "Debug nginx", &[]);
+    let (conv, reason) = f.exchange(None, "hello", f.context()).await;
+    assert_eq!(reason, AiTurnEndReason::Error);
+    let sink = f.retry(&conv, f.context()).unwrap();
+    assert_eq!(sink.ended().await, AiTurnEndReason::Error);
+    f.idle(&conv).await;
+
+    let files = put_server(&f.vault, stdio_server("files"));
+    set_enabled(&f.vault, &files, true);
+    let nginx = lock(&f.vault).skills().remove(0).0;
+    crate::skills::set_skill_enabled(&mut lock(&f.vault), &nginx, false).unwrap();
+    let sink = f.retry(&conv, f.context()).unwrap();
+    sink.tool_calls_done(1).await;
+    let c1 = f.run(&conv, "c1", None, None).await.unwrap();
+    assert_eq!(view_content(&c1), ("c1", AiToolStatus::Ok, "hi"));
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv).await;
+    let stored = user_texts(&f, &conv);
+    f.exchange(Some(&conv), "again", f.context()).await;
+
+    let requests = f.requests().await;
+    assert_eq!(user_messages(&requests[1]), stored, "nothing changed yet");
+    let retried = user_messages(&requests[2]);
+    let [message, lists] = &retried[..] else {
+        panic!("{retried:?}");
+    };
+    assert_eq!(
+        stored,
+        std::slice::from_ref(message),
+        "a retry stores no message"
+    );
+    assert!(lists.starts_with(&listed(1, 5)), "{lists}");
+    assert!(
+        lists.ends_with(hatoba_ai::tools::skills_block([]).trim_end()),
+        "{lists}"
+    );
+    assert_eq!(user_messages(&requests[3]), retried);
+    let sent = requests[2]["messages"].as_array().unwrap();
+    let next = requests[3]["messages"].as_array().unwrap();
+    assert_eq!(next[..sent.len()], sent[..], "the lists keep their place");
+    assert_eq!(
+        user_messages(&requests[4]),
+        [message.clone(), format!("{lists}\n\nagain")]
+    );
+    f.mcp.shutdown().await;
+}
+
 async fn turn_registered(f: &Fixture) {
     let deadline = Instant::now() + Duration::from_secs(20);
     while crate::ai::guard(&f.manager.0.turns).is_empty() {

@@ -212,9 +212,12 @@ impl AiManager {
                     }
                     SideTiming::DuringTurn { .. } => String::new(),
                 };
-                let raw_from = self.raw_from(conversation_id, &entries.ids[from..]);
+                let mut raw_from = self.raw_from(conversation_id, &entries.ids[from..]);
                 let last_entry_id = entries.ids.last().cloned();
-                let list = entries.list[from..].to_vec();
+                let mut list = entries.list[from..].to_vec();
+                if let Some(turn) = self.running(conversation_id) {
+                    turn.add_relisted(&entries.ids[from..], &mut list, &mut raw_from);
+                }
                 Ok((notes, list, raw_from, last_entry_id))
             })?;
         if let SideTiming::DuringTurn { approval } = timing {

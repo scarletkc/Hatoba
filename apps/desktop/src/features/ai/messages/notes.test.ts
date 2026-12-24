@@ -174,6 +174,8 @@ describe("the note of MCP servers that came or went, from older versions", () =>
       attachments: [],
       typed: "which MCP servers?",
     });
+    const twice = stored.replace("which MCP servers?", stored);
+    expect(parseMessage(twice)).toEqual({ notes: [], attachments: [], typed: stored });
     const odd = stored.replace('unavailable="1"', 'unavailable="x"');
     expect(parseMessage(odd).typed).toBe(odd);
   });

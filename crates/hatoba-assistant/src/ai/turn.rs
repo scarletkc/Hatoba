@@ -24,7 +24,8 @@ use super::request::{nothing_to_send, turn_server_id};
 use super::side::SideRequest;
 use super::view::{conversation_view, entry_view, error_kind, error_text, stream_event};
 use super::{
-    AiEnv, AiManager, EventSink, Halt, Request, Streamed, Turn, TurnTask, guard, lock, unlocked,
+    AiEnv, AiManager, EventSink, Halt, Relisted, Request, Streamed, Turn, TurnTask, guard, lock,
+    unlocked,
 };
 use crate::dto::{
     AiEntryView, AiSendInput, AiSendStarted, AiTurnContext, AiTurnEndReason, AiTurnEvent,
@@ -199,7 +200,7 @@ impl AiManager {
         } else {
             tracing::info!(conversation_id = %id, "AI turn started");
         }
-        Ok((started, self.task(vault.clone(), env, id, turn, false)))
+        Ok((started, self.task(vault.clone(), env, id, turn, None)))
     }
 
     fn abort_turn(&self, conversation_id: &str, turn: &Arc<Turn>) {
@@ -623,7 +624,7 @@ impl AiManager {
         }
         let (turn, compact) = registered?;
         tracing::info!(conversation_id = %conversation_id, "AI turn retried");
-        Ok(self.task(vault.clone(), env, conversation_id, turn, compact))
+        Ok(self.task(vault.clone(), env, conversation_id, turn, Some(compact)))
     }
 
     fn open_retry_locked(
@@ -667,17 +668,18 @@ impl AiManager {
         Ok((turn, compact))
     }
 
+    /// `retry`: for a retry, whether the conversation is compacted first.
     fn task(
         &self,
         vault: SharedVault,
         env: Arc<dyn AiEnv>,
         conversation_id: String,
         turn: Arc<Turn>,
-        compact: bool,
+        retry: Option<bool>,
     ) -> TurnTask {
         let manager = self.clone();
         Box::pin(async move {
-            let compacted = if compact {
+            let compacted = if retry == Some(true) {
                 let offer = manager
                     .0
                     .mcp
@@ -700,6 +702,9 @@ impl AiManager {
                             "AI turn retried without compaction"
                         );
                     }
+                    if retry.is_some() {
+                        manager.relist(&vault, &conversation_id, &turn).await;
+                    }
                     manager
                         .turn_loop(&vault, env.as_ref(), &conversation_id, &turn)
                         .await
@@ -709,6 +714,37 @@ impl AiManager {
             manager.forget(&conversation_id, &turn);
             tracing::info!(conversation_id = %conversation_id, ?reason, "AI turn ended");
         })
+    }
+
+    /// Tells a retried turn which MCP tools and skills there are, when its context shows others: one
+    /// was turned on or off since the message that has no answer yet.
+    async fn relist(&self, vault: &SharedVault, conversation_id: &str, turn: &Turn) {
+        let offer = self.0.mcp.offer(vault, &turn.context, &turn.cancel).await;
+        let v = lock(vault);
+        if turn.cancel.is_cancelled() || !v.is_unlocked() {
+            return;
+        }
+        // The turn's first request reports a conversation that cannot be read.
+        let Ok(conversation) = find_conversation(&v, conversation_id) else {
+            return;
+        };
+        let relisted = turn.with_entries(&v, conversation_id, |cached| {
+            let entries = &cached.entries;
+            let from = entries.context_from(conversation.context_start.as_deref());
+            let lists = list_notes(&v, &turn.context, &entries.list[from..], &offer);
+            Ok(entries
+                .ids
+                .last()
+                .filter(|_| !lists.is_empty())
+                .map(|after| Relisted {
+                    after: after.clone(),
+                    lists: Arc::new(AiEntry::user(now_ms(), lists.trim_end())),
+                }))
+        });
+        if let Ok(Some(relisted)) = relisted {
+            *guard(&turn.relisted) = Some(relisted);
+            self.0.mcp.record_offer(conversation_id, offer);
+        }
     }
 
     async fn turn_loop(

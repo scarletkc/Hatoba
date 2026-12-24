@@ -108,7 +108,7 @@ What does this error mean?
 - Attribute values write `&`, `"`, `<`, and `>` as `&amp;`, `&quot;`, `&lt;`, and `&gt;`. In the body, every `</` followed by the block's own tag name, in any letter case, gets a backslash after its `<`, and so does every such sequence that already has backslashes there, so the body never ends the block early and reads back exactly. A block ends at the first closing tag of its kind followed by a line break or the end of the text.
 - Order: Hatoba's notes (`interrupted`, `host_change`, `terminal_change`, `shell_change`, `model_change`, `permission_mode`, `memory`, a `file_revert` for each reverted call oldest first, `terminal_state`, `mcp_tools`, then `skills`), then the diagnostics, the selection, and the other attachments in the order the user added them, a skill or MCP prompt that a `/` command attached first. A note after an attachment block, a second note of a kind other than `file_revert`, or a second `connection_diagnostics` or `terminal_selection` block, is typed text.
 - The panel never sends a note: Rust adds them when it stores the message. Typed text that starts with a block in a note's format reads back as that note, since nothing tells the two apart; it is the user's own word to the model.
-- A change is noted once: a change noted on a message that got no reply is not noted again, and a retry stores no message, so it notes nothing.
+- A change is noted once: a change noted on a message that got no reply is not noted again, and a retry stores no message, so it notes nothing. Only the lists of MCP tools and skills follow what a retry goes on from, in its requests alone, when they changed since.
 
 ## 13.4 Tools
 

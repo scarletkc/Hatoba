@@ -13,6 +13,7 @@ fn bare_turn(f: &Fixture) -> Turn {
         streamed: Mutex::new(None),
         response: Mutex::new(None),
         entries: Mutex::default(),
+        relisted: Mutex::default(),
     }
 }
 

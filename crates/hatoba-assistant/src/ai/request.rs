@@ -19,7 +19,7 @@ use zeroize::Zeroizing;
 use super::entries::{cancel_open_calls, find_conversation};
 use super::job::web_search_for;
 use super::places::{local_name, quick_label, saved_host};
-use super::{AiEnv, AiManager, Halt, Request, Turn, chatgpt, lock, memory};
+use super::{AiEnv, AiManager, Halt, Relisted, Request, Turn, chatgpt, guard, lock, memory};
 use crate::dto::{
     AiAuthHeader, AiEffort, AiLocalTab, AiProtocol, AiTurnContext, AiTurnEvent, LocalShellKind,
 };
@@ -62,10 +62,11 @@ impl AiManager {
         let from = cached
             .entries
             .context_from(conversation.context_start.as_deref());
-        let raw_from = self.raw_from(conversation_id, &cached.entries.ids[from..]);
+        let mut raw_from = self.raw_from(conversation_id, &cached.entries.ids[from..]);
         let last_entry_id = cached.entries.ids.last().cloned();
         // `Arc<AiEntry>` handles: the request shares the entries rather than copying them.
-        let context = cached.entries.list[from..].to_vec();
+        let mut context = cached.entries.list[from..].to_vec();
+        turn.add_relisted(&cached.entries.ids[from..], &mut context, &mut raw_from);
         turn.seed_entries(cached);
         for entry in cancelled {
             turn.emit(AiTurnEvent::Entry { entry });
@@ -100,13 +101,39 @@ impl AiManager {
         let (list, raw_from, last_entry_id) =
             self.turn_entries(v, conversation_id, turn, |entries| {
                 let from = entries.context_from(conversation.context_start.as_deref());
-                let raw_from = self.raw_from(conversation_id, &entries.ids[from..]);
+                let mut raw_from = self.raw_from(conversation_id, &entries.ids[from..]);
                 let last_entry_id = entries.ids.last().cloned();
-                let list = entries.list[from..].to_vec();
+                let mut list = entries.list[from..].to_vec();
+                if let Some(turn) = turn {
+                    turn.add_relisted(&entries.ids[from..], &mut list, &mut raw_from);
+                }
                 Ok((list, raw_from, last_entry_id))
             })?;
         next_request(v, context, server_id, list, raw_from, last_entry_id)
             .map_err(|message| AppError::invalid("model_id", message))
+    }
+}
+
+impl Turn {
+    /// `ids` are those of the entries in `context`. A summary stored since replaces what the lists
+    /// follow, and starts with the lists itself.
+    pub(super) fn add_relisted(
+        &self,
+        ids: &[String],
+        context: &mut Vec<Arc<AiEntry>>,
+        raw_from: &mut usize,
+    ) {
+        let relisted = guard(&self.relisted);
+        let Some(Relisted { after, lists }) = relisted.as_ref() else {
+            return;
+        };
+        let Some(at) = ids.iter().rposition(|id| id == after) else {
+            return;
+        };
+        context.insert(at + 1, Arc::clone(lists));
+        if *raw_from > at + 1 {
+            *raw_from += 1;
+        }
     }
 }
 

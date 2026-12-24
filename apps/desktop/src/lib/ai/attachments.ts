@@ -675,6 +675,7 @@ function leadingBlock(text: string): { block: Block; rest: string } | null {
  */
 export function parseMessage(text: string): MessageParts {
   const parts: MessageParts = { notes: [], attachments: [], typed: text };
+  let old = false;
   for (;;) {
     const b = leadingBlock(parts.typed);
     if (!b) return parts;
@@ -682,10 +683,11 @@ export function parseMessage(text: string): MessageParts {
       const note = b.block.note;
       if (
         parts.attachments.length > 0 ||
-        (note && note.kind !== "file_revert" && parts.notes.some((n) => n.kind === note.kind))
+        (note ? note.kind !== "file_revert" && parts.notes.some((n) => n.kind === note.kind) : old)
       )
         return parts;
       if (note) parts.notes.push(note);
+      else old = true;
     } else {
       const a = b.block.attachment;
       const single = a.kind === "diagnostics" || a.kind === "selection";

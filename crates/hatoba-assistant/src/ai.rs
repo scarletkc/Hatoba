@@ -224,6 +224,16 @@ struct Turn {
     /// stay in memory no longer than the turn. No `AiManager` map lock is held while it is
     /// locked, so code holding it may take them.
     entries: Mutex<TurnEntries>,
+    /// Set when a retry starts and its context shows other MCP tools or skills than there are now.
+    relisted: Mutex<Option<Relisted>>,
+}
+
+/// The lists of MCP tools and skills that a retried turn's requests have, as an entry of their own
+/// that is never stored, right after the entry the retry went on from. A retry stores no message,
+/// and the conversation's next one has them if they still hold.
+struct Relisted {
+    after: String,
+    lists: Arc<AiEntry>,
 }
 
 #[derive(Default)]
