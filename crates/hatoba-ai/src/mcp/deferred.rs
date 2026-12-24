@@ -11,7 +11,9 @@ use serde_json::{Map, Value};
 
 use super::McpTool;
 pub use super::check::{check_arguments, mismatch_result};
-use crate::tools::{CALL_MCP_TOOL, MAX_RESULT_CHARS, SEARCH_TOOLS, escape_closing_tag, one_line};
+use crate::tools::{
+    CALL_MCP_TOOL, MAX_MCP_RESULT_CHARS, SEARCH_TOOLS, escape_closing_tag, one_line,
+};
 
 pub const LIST_PERCENT: u64 = 2;
 /// Smaller than most, since a server listed by its count alone only costs a search.
@@ -303,7 +305,7 @@ fn rank(docs: &[Vec<String>], terms: &[String]) -> Vec<usize> {
     scored.into_iter().map(|(i, _)| i).collect()
 }
 
-/// The first match is shown whatever its size.
+/// The first match is shown whatever its size, and the others while they fit an MCP result.
 #[must_use]
 pub fn search_result(tools: &[ListedTool<'_>], matches: &[usize], query: &str) -> String {
     let total = tools.len();
@@ -355,7 +357,7 @@ pub fn search_result(tools: &[ListedTool<'_>], matches: &[usize], query: &str) -
             },
             serde_json::to_string(&tool.tool.input_schema).unwrap_or_default()
         );
-        let fits = out.chars().count() + section.chars().count() + tail <= MAX_RESULT_CHARS;
+        let fits = out.chars().count() + section.chars().count() + tail <= MAX_MCP_RESULT_CHARS;
         if n == 0 || (left.is_empty() && fits) {
             out.push_str(&section);
         } else {
@@ -553,7 +555,7 @@ mod tests {
         assert!(text.contains(r#""required":["repo","title"]"#));
         assert!(text.ends_with("Call the tool you need with call_mcp_tool, or answer the user."));
 
-        let half = MAX_RESULT_CHARS * 9 / 16;
+        let half = MAX_MCP_RESULT_CHARS * 9 / 16;
         let huge = Catalog::new(&[
             ("big", "a", &"x".repeat(half), json!({})),
             ("big", "b", &"y".repeat(half), json!({})),
@@ -564,9 +566,9 @@ mod tests {
         assert!(text.contains("## mcp__big__a"));
         assert!(!text.contains("## mcp__big__b") && !text.contains("## mcp__big__c"));
         assert!(text.contains("search for one by its name to see it: mcp__big__b, mcp__big__c."));
-        assert!(text.chars().count() <= MAX_RESULT_CHARS);
+        assert!(text.chars().count() <= MAX_MCP_RESULT_CHARS);
 
-        let first = "z".repeat(MAX_RESULT_CHARS * 7 / 8);
+        let first = "z".repeat(MAX_MCP_RESULT_CHARS - 3_750);
         let mut entries = vec![("long", "first".to_owned(), first.as_str())];
         for i in 0..19 {
             entries.push(("long", format!("tool_{i:02}_{}", "x".repeat(48)), "small"));
@@ -582,7 +584,11 @@ mod tests {
         let many = long.listed();
         let all: Vec<usize> = (0..many.len()).collect();
         let text = search_result(&many, &all, "long");
-        assert!(text.chars().count() <= MAX_RESULT_CHARS, "{}", text.len());
+        assert!(
+            text.chars().count() <= MAX_MCP_RESULT_CHARS,
+            "{}",
+            text.len()
+        );
         assert!(text.contains(&format!("tool_18_{}.", "x".repeat(48))));
 
         assert!(search_result(&listed, &[], "nothing").starts_with("No tool of the 3 MCP tools"));
