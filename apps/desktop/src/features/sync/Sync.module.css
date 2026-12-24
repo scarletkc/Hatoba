@@ -258,7 +258,7 @@
   align-items: center;
   gap: var(--space-6);
   /* A long label wraps, and leaves the width to the values. */
-  max-width: 220px;
+  max-width: 150px;
   border-top: 0.5px solid var(--line);
 }
 
