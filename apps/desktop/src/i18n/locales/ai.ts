@@ -365,6 +365,9 @@ export default defineMessages({
     "ai.editFiles.untracked":
       "后面的消息里有调用修改过主机上的文件。这台设备没有保存这些修改，删除消息后它们会留在主机上。",
 
+    "ai.added.view": "查看附加的上下文",
+    "ai.added.title": "附加的上下文",
+    "ai.added.subtitle": "Hatoba 附加给助手的内容，按原文显示。",
     "ai.fork": "从这里创建分支",
     "ai.fork.title": "{title}（分支）",
     "ai.fork.titleNumbered": "{title}（分支 {n}）",
@@ -889,6 +892,9 @@ export default defineMessages({
     "ai.editFiles.untracked":
       "Calls in the later messages changed files on the host. This device keeps no copy of those changes, so they stay when the messages are deleted.",
 
+    "ai.added.view": "View Added Context",
+    "ai.added.title": "Added Context",
+    "ai.added.subtitle": "What Hatoba adds for the assistant, word for word.",
     "ai.fork": "Fork from Here",
     "ai.fork.title": "{title} (fork)",
     "ai.fork.titleNumbered": "{title} (fork {n})",
@@ -1415,6 +1421,9 @@ export default defineMessages({
     "ai.editFiles.untracked":
       "後のメッセージの呼び出しがホスト上のファイルを変更しました。このデバイスにはその変更の記録がないため、メッセージを削除しても変更はホストに残ります。",
 
+    "ai.added.view": "追加されたコンテキストを表示",
+    "ai.added.title": "追加されたコンテキスト",
+    "ai.added.subtitle": "Hatoba がアシスタント向けに追加した内容の原文です。",
     "ai.fork": "ここから分岐",
     "ai.fork.title": "{title}（分岐）",
     "ai.fork.titleNumbered": "{title}（分岐 {n}）",
@@ -1933,6 +1942,9 @@ export default defineMessages({
     "ai.editFiles.untracked":
       "後面的訊息裡有呼叫修改過主機上的檔案。這台裝置沒有儲存這些修改，刪除訊息後它們會留在主機上。",
 
+    "ai.added.view": "檢視附加的上下文",
+    "ai.added.title": "附加的上下文",
+    "ai.added.subtitle": "Hatoba 附加給助理的內容，以原文顯示。",
     "ai.fork": "從這裡建立分支",
     "ai.fork.title": "{title}（分支）",
     "ai.fork.titleNumbered": "{title}（分支 {n}）",

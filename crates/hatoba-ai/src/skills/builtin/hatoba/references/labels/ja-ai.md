@@ -43,6 +43,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Continue Here | ここで続ける |
 | Connect to {host} | {host} に接続 |
 | Moved to {to} (was on {from}) | {to} に移りました（以前は {from}） |
+| View Added Context | 追加されたコンテキストを表示 |
 
 ### `/` commands and `@` mentions
 
@@ -280,6 +281,12 @@ The labels that these files name in English, as the interface shows them in Japa
 | Needs a connected terminal | 接続中のターミナルが必要です |
 | Send with Each Message by Default | 既定でメッセージごとに送信 |
 | Terminal screen · {n} lines | ターミナル画面 · {n} 行 |
+
+### What Hatoba adds
+
+| en | ja |
+|---|---|
+| View Added Context | 追加されたコンテキストを表示 |
 
 ### Does it fit the model?
 

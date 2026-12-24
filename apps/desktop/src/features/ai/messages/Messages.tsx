@@ -16,7 +16,6 @@ import type { AiEntryView, AiFileChange, AiToolCall } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { forkConversation } from "../actions/conversations";
 import { editAndResend } from "../actions/turns";
-import { splitPermissionNote } from "@/lib/ai/attachments";
 import type { CallView, ToolEntry } from "../calls/ToolBlock";
 import type { HostInfo } from "../calls/hostInfo";
 import { forkPoints } from "@/lib/ai/fork";
@@ -284,7 +283,7 @@ export const MessageList = memo(function MessageList({
             break;
           }
           case "summary":
-            body = <SummaryBlock text={splitPermissionNote(entry.text).summary} flash={flashed} />;
+            body = <SummaryBlock stored={entry.text} flash={flashed} />;
             break;
           case "tool":
             return null;

@@ -43,6 +43,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Continue Here | 在這裡繼續 |
 | Connect to {host} | 連線到 {host} |
 | Moved to {to} (was on {from}) | 已轉到 {to}（之前在 {from}） |
+| View Added Context | 檢視附加的上下文 |
 
 ### `/` commands and `@` mentions
 
@@ -280,6 +281,12 @@ The labels that these files name in English, as the interface shows them in Trad
 | Needs a connected terminal | 需要已連線的終端機 |
 | Send with Each Message by Default | 預設隨每則訊息傳送 |
 | Terminal screen · {n} lines | 終端機螢幕 · {n} 行 |
+
+### What Hatoba adds
+
+| en | zh-TW |
+|---|---|
+| View Added Context | 檢視附加的上下文 |
 
 ### Does it fit the model?
 

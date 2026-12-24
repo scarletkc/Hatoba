@@ -43,6 +43,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Continue Here | 在这里继续 |
 | Connect to {host} | 连接到 {host} |
 | Moved to {to} (was on {from}) | 已转到 {to}（之前在 {from}） |
+| View Added Context | 查看附加的上下文 |
 
 ### `/` commands and `@` mentions
 
@@ -280,6 +281,12 @@ The labels that these files name in English, as the interface shows them in Simp
 | Needs a connected terminal | 需要已连接的终端 |
 | Send with Each Message by Default | 默认随每条消息发送 |
 | Terminal screen · {n} lines | 终端屏幕 · {n} 行 |
+
+### What Hatoba adds
+
+| en | zh-CN |
+|---|---|
+| View Added Context | 查看附加的上下文 |
 
 ### Does it fit the model?
 
