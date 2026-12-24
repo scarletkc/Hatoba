@@ -1,3 +1,9 @@
 packages:
   - apps/*
   - packages/*
+
+# svgo 4.1.0, which astro installs, asks for versions with known vulnerabilities. Remove these once
+# an svgo release asks for the fixed ones: https://github.com/svg/svgo/pull/2357
+overrides:
+  svgo>css-select: ^7.0.0
+  svgo>css-what: ^8.1.0
