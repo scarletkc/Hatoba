@@ -828,7 +828,7 @@ export type AiLocalTab = {
 	device: string,
 	/**
 	 *  The tab's shell, for a local tab: its name as the shell picker shows it in English, and
-	 *  its kind, which decides how the tools run and what the system prompt says of them.
+	 *  its kind, which decides how the tools run and what the model is told of them.
 	 */
 	shell: string | null,
 	kind: LocalShellKind | null,
@@ -1128,7 +1128,7 @@ export type AiTurnContext = {
 	 *  the conversation to that computer.
 	 */
 	local: AiLocalTab | null,
-	/**  A connected terminal tab is attached; `false` offers no terminal tools. */
+	/**  A terminal tab is attached, connected or not; `false` offers no terminal tools. */
 	tab: boolean,
 	/**
 	 *  Set on a Telnet or serial tab: the terminal tools are only `read_terminal` and
@@ -1136,8 +1136,8 @@ export type AiTurnContext = {
 	 */
 	device?: AiDeviceLink | null,
 	/**
-	 *  The tab's SSH session while it is connected, whose server's identification string the
-	 *  system prompt states.
+	 *  The tab's session while it is connected. The `environment` note says when an attached tab
+	 *  has none, and names an SSH session's server by its identification string.
 	 */
 	session_id: string | null,
 	/**  MCP servers switched off for this conversation. */
