@@ -104,10 +104,6 @@
   margin-right: -4px;
 }
 
-.active {
-  background: var(--fill);
-}
-
 .empty {
   padding: 5px 8px;
   color: var(--fg2);
