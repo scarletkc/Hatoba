@@ -1,11 +1,11 @@
 use std::borrow::Cow;
 
 use hatoba_ai::entry::EntryBody;
-use hatoba_core::sync::SharedVault;
-
-use super::blocks::{
+use hatoba_ai::tools::blocks::{
     MCP_CHANGE, MCP_TOOLS, MEMORY, PERMISSION_MODE, SKILLS, TERMINAL_STATE, note_block,
 };
+use hatoba_core::sync::SharedVault;
+
 use super::entries::Entries;
 use super::unlocked;
 use crate::dto::AiSearchHit;
