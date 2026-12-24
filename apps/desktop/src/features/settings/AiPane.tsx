@@ -654,7 +654,7 @@ function JudgeTestResult({ test, details, onDetails }: { test: JudgeTest; detail
   const ranWrongly = outcomes.some((o) => !asExpected(o) && o.verdict.decision === "run");
   const summary = matched === outcomes.length ? "success" : ranWrongly ? "error" : "warning";
   return (
-    <div className={s.judgeResult}>
+    <div>
       <div className={s.judgeStatus}>
         <span role="status">
           <StatusLine tone={summary}>
