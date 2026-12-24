@@ -1,4 +1,5 @@
 import { toast } from "@hatoba/ui";
+import { isDeviceTab } from "@/app/tabs";
 import { api, toAppError } from "@/ipc/api";
 import type {
   AiAutoVerdict,
@@ -20,7 +21,14 @@ import { dialectOf } from "../rules/commandRules";
 import { getSlot, patchSlot, slotOf, tabOf, useAi } from "../store";
 import { CallRoom, nextBatch, runConcurrently } from "../batches";
 import { screenTail } from "../terminal/terminalText";
-import { DISCONNECTED, NO_TAB, readTerminal, sendInput, terminalInUse } from "../terminal/terminalTools";
+import {
+  DEVICE_ONLY_TERMINAL,
+  DISCONNECTED,
+  NO_TAB,
+  readTerminal,
+  sendInput,
+  terminalInUse,
+} from "../terminal/terminalTools";
 import {
   allowanceOf,
   allowanceScope,
@@ -145,9 +153,11 @@ type TurnEnd = (
   context: AiTurnContext,
 ) => Promise<void>;
 
-/** Why the tools that need the tab's session cannot run now, as the result their calls get. */
-function sessionMissing(target: ReturnType<typeof attachedTab>): string | null {
+/** Why a call cannot run in the conversation's session now, as the result it gets. */
+function sessionLacks(kind: ToolKind, target: ReturnType<typeof attachedTab>): string | null {
+  if (!needsSession(kind)) return null;
   if (!target) return NO_TAB;
+  if (isDeviceTab(target.tab) && kind !== "read_terminal" && kind !== "send_input") return DEVICE_ONLY_TERMINAL;
   return target.session?.status === "connected" && target.tab.sessionId ? null : DISCONNECTED;
 }
 
@@ -223,7 +233,8 @@ export class TurnRunner {
   private terminalTaken(): string | null {
     const holder = terminalHolders.get(this.tab);
     if (!holder || holder === this || !holder.active) return null;
-    return terminalInUse(getSlot(holder.slotId).conversation?.title ?? "");
+    const target = this.target();
+    return terminalInUse(getSlot(holder.slotId).conversation?.title ?? "", !!target && isDeviceTab(target.tab));
   }
 
   get gone(): boolean {
@@ -439,7 +450,7 @@ export class TurnRunner {
     this.releases.set(call.id, release);
     try {
       const kind = toolKind(call.name);
-      const missing = needsSession(kind) ? sessionMissing(this.target()) : null;
+      const missing = sessionLacks(kind, this.target());
       if (missing) return await this.answer(convId, call.id, missing);
       if (!this.acting) return;
       this.setCall({ id: call.id, state: "running" });
@@ -452,8 +463,8 @@ export class TurnRunner {
 
   private async handleCall(convId: string, call: AiToolCall) {
     const kind = toolKind(call.name);
-    // Without a connected terminal tab, a terminal tool cannot run, so it gets its error without asking first.
-    const missing = needsSession(kind) ? sessionMissing(this.target()) : null;
+    // Every request offers every tool, so a call that cannot run gets its error without asking first.
+    const missing = sessionLacks(kind, this.target());
     if (missing) return this.answer(convId, call.id, missing);
     // Nor can `send_input` while another conversation's turn holds the tab's terminal.
     const taken = kind === "send_input" ? this.terminalTaken() : null;
@@ -605,8 +616,7 @@ export class TurnRunner {
     const { target, dialect, allows } = this.allowance(convId);
     for (const call of calls) {
       const kind = toolKind(call.name);
-      if (!PREFETCHED.includes(kind) || this.verdicts.has(call.id) || (needsSession(kind) && sessionMissing(target)))
-        continue;
+      if (!PREFETCHED.includes(kind) || this.verdicts.has(call.id) || sessionLacks(kind, target)) continue;
       const args = parseArgs(call.arguments) ?? {};
       if (!mustAsk({ kind, mode: "auto", allowed: allows(kind, args) }) || hardRule({ kind, args, dialect })) continue;
       this.verdicts.set(call.id, this.askJudge(convId, call.id, null));
@@ -644,7 +654,7 @@ export class TurnRunner {
     if (kind === "unknown") return this.report(convId, call.id, error(`There is no tool named "${call.name}".`));
 
     const target = this.target();
-    const missing = needsSession(kind) ? sessionMissing(target) : null;
+    const missing = sessionLacks(kind, target);
     if (missing) return this.report(convId, call.id, error(missing));
     try {
       if (kind === "read_terminal") {

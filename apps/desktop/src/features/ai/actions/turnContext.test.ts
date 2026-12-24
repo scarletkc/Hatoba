@@ -114,7 +114,7 @@ describe("turnContext", () => {
     });
   });
 
-  it("keeps the terminal, and so its tools, while the tab is not connected", () => {
+  it("names the tab, without a session, while it is not connected", () => {
     attach(quickTab.id, view(null, null));
     for (const status of ["connecting", "disconnected", "failed"] as const) {
       useTabs.setState({ tabs: [{ ...quickTab, status }] });
