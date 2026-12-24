@@ -761,6 +761,13 @@ impl Fixture {
             .unwrap();
     }
 
+    fn set_auto_compact_limit(&self, tokens: u64) {
+        let mut v = lock(&self.vault);
+        let mut settings = v.settings();
+        settings.ai.auto_compact_limit = Some(tokens);
+        v.put(Some(SETTINGS_ID), Item::Settings(settings)).unwrap();
+    }
+
     fn set_instructions(&self, text: &str) {
         let mut v = lock(&self.vault);
         let mut settings = v.settings();

@@ -8,6 +8,9 @@ export const WARN_RATIO = 0.8;
 
 export const AUTO_COMPACT_RATIO = 0.9;
 
+/** What Auto stands for, in tokens. Keep in step with `AUTO_COMPACT_LIMIT_AUTO` in hatoba-core's model/settings.rs. */
+export const AUTO_COMPACT_LIMIT_AUTO = 400_000;
+
 export function tokensOfBytes(bytes: number): number {
   return Math.ceil(bytes / BYTES_PER_TOKEN);
 }
@@ -39,13 +42,21 @@ export interface MeterInput {
   contextStart: string | null;
   model: AiModelRef | null;
   contextWindow: number | null;
+  /** The setting: `null` is Auto. */
+  compactLimit: number | null;
   pendingBytes?: number;
 }
 
 export interface MeterState {
   tokens: number;
-  window: number | null;
-  ratio: number | null;
+  /**
+   * What automatic compaction goes by: the model's context window, or the auto-compact limit
+   * when that is smaller or the window is unknown.
+   */
+  window: number;
+  modelWindow: number | null;
+  /** Of `window`. */
+  ratio: number;
   estimated: boolean;
   warn: boolean;
 }
@@ -55,6 +66,7 @@ export function contextUsage({
   contextStart,
   model,
   contextWindow,
+  compactLimit,
   pendingBytes = 0,
 }: MeterInput): MeterState {
   let start = 0;
@@ -90,9 +102,10 @@ export function contextUsage({
   }
 
   const tokens = base + added;
-  const window = contextWindow && contextWindow > 0 ? contextWindow : null;
-  const ratio = window ? tokens / window : null;
-  return { tokens, window, ratio, estimated, warn: ratio !== null && ratio >= WARN_RATIO };
+  const modelWindow = contextWindow && contextWindow > 0 ? contextWindow : null;
+  const window = Math.min(modelWindow ?? Infinity, compactLimit ?? AUTO_COMPACT_LIMIT_AUTO);
+  const ratio = tokens / window;
+  return { tokens, window, modelWindow, ratio, estimated, warn: ratio >= WARN_RATIO };
 }
 
 export interface CacheHits {
@@ -134,15 +147,19 @@ export function formatTokens(n: number): string {
 export type MessageFit = { level: "ok" } | { level: "warn" | "over"; tokens: number; window: number; ratio: number };
 
 /**
- * Compaction cannot shrink the new message, so a message larger than the whole window cannot
- * be sent.
+ * Compaction cannot shrink the new message, so a message larger than the model's whole window
+ * cannot be sent.
  */
 export function messageFit(current: MeterState, messageTokens: number): MessageFit {
-  if (current.window === null) return { level: "ok" };
   const tokens = current.tokens + messageTokens;
   const ratio = tokens / current.window;
-  if (messageTokens > current.window)
-    return { level: "over", tokens: messageTokens, window: current.window, ratio: messageTokens / current.window };
+  if (current.modelWindow !== null && messageTokens > current.modelWindow)
+    return {
+      level: "over",
+      tokens: messageTokens,
+      window: current.modelWindow,
+      ratio: messageTokens / current.modelWindow,
+    };
   if (ratio >= WARN_RATIO) return { level: "warn", tokens, window: current.window, ratio };
   return { level: "ok" };
 }

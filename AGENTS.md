@@ -7,7 +7,7 @@ calls on copy, translations, prompts, docs, comments and shipping.
 
 The owner's sessions follow all of it. An agent that works for an outside contributor follows
 [CONTRIBUTING.md](CONTRIBUTING.md) where it asks for more: the pull request template, a linked
-issue, screenshots, branch names, every check, and a change that keeps to its issue.
+issue, screenshots, branch names, and a change that keeps to its issue.
 
 ## Never
 
@@ -52,9 +52,12 @@ Stated only here, for the owner's sessions.
 - `pnpm dev` runs the frontend in a browser on a mock backend with sample data, and
   `hatoba-desktop` needs one `pnpm build` before the first `cargo` command:
   [development guide](docs/development.md).
-- Stated only here: CI checks every pull request, so locally run only the tests and checks that
-  cover what you changed, and never rerun one on code that hasn't changed since you, the author or
-  CI ran it.
+- Leave tests and checks to CI, which runs them on every pull request: local Rust builds are slow.
+  That includes `cargo test`, clippy, and the format and lint checks, also after merging `main`. The
+  one exception is the few tests this change adds or edits. Run each by its own name, never through
+  a module filter such as `ai::`, a whole crate or the workspace, and never again on code that
+  hasn't changed since you, the author or CI ran it. Commands that write files, such as the one for
+  the bindings below, still run.
 - CI fails on stale TypeScript bindings and on a Worker change without a new Worker version:
   [bindings](docs/development.md#update-the-typescript-bindings),
   [Worker version](docs/development.md#raise-the-worker-version).

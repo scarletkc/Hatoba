@@ -233,10 +233,13 @@ pub struct AiSettingsView {
     pub memory: bool,
     /// The AI panel's conversation and input text size in px, 11 to 24.
     pub text_size: u32,
+    /// The context size, in tokens, that a conversation is compacted near; `None` is Auto.
+    pub auto_compact_limit: Option<u64>,
 }
 
 /// A field left out keeps its stored value. `null` clears the default model, the search
-/// provider and the judge, and sets the default thinking level to Default.
+/// provider and the judge, sets the default thinking level to Default and the auto-compact limit
+/// to Auto.
 #[derive(Debug, Clone, Default, Deserialize, Type)]
 #[serde(default)]
 pub struct AiSettingsPatch {
@@ -255,6 +258,9 @@ pub struct AiSettingsPatch {
     pub memory: Option<bool>,
     /// Kept within 11 to 24.
     pub text_size: Option<u32>,
+    /// At least 100,000.
+    #[specta(type = Option<u64>)]
+    pub auto_compact_limit: Clearable<u64>,
 }
 
 /// A patch field that `null` clears.

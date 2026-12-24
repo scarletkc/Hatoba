@@ -660,6 +660,7 @@ fn ai_items_match_the_spec_shape() {
         provider_id: "p2".into(),
         model_id: "jev-latest".into(),
     });
+    settings.ai.auto_compact_limit = Some(200_000);
     let value = serde_json::to_value(Item::Settings(settings)).unwrap();
     assert_eq!(
         value["ai"],
@@ -673,7 +674,8 @@ fn ai_items_match_the_spec_shape() {
             "send_terminal_screen": true,
             "judge_model": {"provider_id": "p2", "model_id": "jev-latest"},
             "memory": true,
-            "text_size": 13
+            "text_size": 13,
+            "auto_compact_limit": 200_000
         })
     );
     assert_eq!(
@@ -729,6 +731,7 @@ fn ai_items_tolerate_unknown_and_missing_fields() {
     let forgetful = read(json!({"type": "settings", "ai": {"memory": false}}));
     assert!(!forgetful.as_settings().unwrap().ai.memory);
     assert_eq!(ai.text_size, AI_TEXT_SIZE_DEFAULT);
+    assert_eq!(ai.auto_compact_limit(), AUTO_COMPACT_LIMIT_AUTO);
     let memory = read(json!({"type": "ai_memory", "name": "web-1", "extra": 1}));
     assert_eq!(
         memory,
@@ -1931,6 +1934,7 @@ fn golden_json_fixtures_cover_every_item_and_nested_enum() {
                     }),
                     memory: true,
                     text_size: 13,
+                    auto_compact_limit: None,
                 },
                 updated_at: 1_700_000_000_030,
             }),
