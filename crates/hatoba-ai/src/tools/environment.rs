@@ -238,10 +238,10 @@ mod tests {
             environment_block(&SSH),
             "<environment>\nToday's date is 2026-12-24.\nYou are the model \"Claude Opus 5.5\" \
              (claude-opus-5-5), which Hatoba asks for through the provider \"Anthropic\".\nA \
-             session is open over SSH to the host \"prod-db\" as the user \"ops\".\nThe SSH server identifies itself as \
-             \"SSH-2.0-OpenSSH_9.6p1\".\nrun_command runs commands with the user's login shell. \
-             When a tool is denied permission, use send_input with sudo in the terminal \
-             instead.\n</environment>\n\n"
+             session is open over SSH to the host \"prod-db\" as the user \"ops\".\nThe SSH server \
+             identifies itself as \"SSH-2.0-OpenSSH_9.6p1\".\nrun_command runs commands with the \
+             user's login shell. When a tool is denied permission, use send_input with sudo in the \
+             terminal instead.\n</environment>\n\n"
         );
         for (host_name, host_user, open) in [
             (Some("db"), None, "over SSH to the host \"db\"."),
