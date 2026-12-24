@@ -131,6 +131,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | Reason (optional, sent to the model) | 理由（選填，會告訴模型） |
 | Hidden characters shown as escapes | 不可見的字元已顯示為跳脫序列 |
 | Always Allow “{prefix}” on This Host | 在此主機上一律允許「{prefix}」 |
+| Stopped | 已停止 |
+| Previous reply cut off | 上一則回覆中斷了 |
 
 ## `references/ai-history.md`
 

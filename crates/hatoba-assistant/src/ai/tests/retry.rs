@@ -90,7 +90,7 @@ async fn an_overloaded_provider_is_asked_again_within_the_turn() {
 }
 
 #[tokio::test]
-async fn a_stop_or_the_lock_ends_the_wait_and_stores_nothing() {
+async fn a_stop_or_the_lock_ends_the_wait() {
     for lock_vault in [false, true] {
         let f = Fixture::new(vec![overloaded(), answer("Too late.")]).await;
         let (started, sink) = f.send(None, "hi").await;
@@ -107,11 +107,15 @@ async fn a_stop_or_the_lock_ends_the_wait_and_stores_nothing() {
         assert_eq!(sink.ended().await, AiTurnEndReason::Stopped);
         assert!(before.elapsed() < Duration::from_secs(60));
         assert!(!f.manager.is_running(&conv));
-        assert!(sink.errors().is_empty() && sink.entries().is_empty());
+        assert!(sink.errors().is_empty());
         if lock_vault {
             lock(&f.vault).unlock(PW).unwrap();
         }
-        assert_eq!(f.entries(&conv).len(), 1);
+        let entries = f.entries(&conv);
+        assert_eq!(entries.len(), 2);
+        assert!(
+            matches!(&entries[1].body, EntryBody::Assistant(a) if a.text.is_empty() && a.interrupted)
+        );
         assert_eq!(f.requests().await.len(), 1);
     }
 }

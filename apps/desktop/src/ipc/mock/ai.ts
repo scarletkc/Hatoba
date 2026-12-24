@@ -94,7 +94,6 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
     replyTerminal,
     replyShell,
     cameFrom,
-    interrupted,
     sides,
     newId,
     fail,
@@ -191,7 +190,6 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
         if (terminal !== undefined) replyTerminal.set(entry_id, terminal);
         const shell = replyShell.get(e.entry_id);
         if (shell !== undefined) replyShell.set(entry_id, shell);
-        if (interrupted.has(e.entry_id)) interrupted.add(entry_id);
         const recorded = cameFrom.get(e.entry_id);
         if (recorded) cameFrom.set(entry_id, recorded);
         return { ...e, entry_id };

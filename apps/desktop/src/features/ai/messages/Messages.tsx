@@ -22,7 +22,16 @@ import type { HostInfo } from "../calls/hostInfo";
 import { forkPoints } from "@/lib/ai/fork";
 import { useMcp } from "../mcp";
 import { patchSlot, useAi } from "../store";
-import { editedFiles, LOCAL_ENTRY, revealKey, type CallInfo, type TurnState } from "../turn";
+import {
+  blankStop,
+  editedFiles,
+  endsStopped,
+  LOCAL_ENTRY,
+  revealKey,
+  type CallInfo,
+  type TurnOutcome,
+  type TurnState,
+} from "../turn";
 import { AssistantMessage, LiveMessage } from "./AssistantMessage";
 import { useFollowBottom } from "./followBottom";
 import { replies as findReplies } from "./replies";
@@ -39,6 +48,7 @@ const EMPTY_CHANGES: AiFileChange[] = [];
 const EMPTY_STRINGS: string[] = [];
 const EMPTY_VIEWS: readonly CallView[] = [];
 const EMPTY_CALL_CHANGES: readonly (AiFileChange | undefined)[] = [];
+const STOPPED: TurnOutcome = { reason: "stopped" };
 const QUEUED_VIEW: CallView = { kind: "queued" };
 const NONE_VIEW: CallView = { kind: "none" };
 const resultViews = new WeakMap<ToolEntry, CallView>();
@@ -136,6 +146,7 @@ export const MessageList = memo(function MessageList({
     return null;
   }, [entries]);
   const replies = useMemo(() => findReplies(entries), [entries]);
+  const stopped = useMemo(() => endsStopped(entries), [entries]);
   const firstUser = useMemo(() => entries.find((e) => e.role === "user")?.entry_id, [entries]);
   const starting = useMemo(() => startingLists(entries), [entries]);
   const changes = useMemo(
@@ -217,6 +228,7 @@ export const MessageList = memo(function MessageList({
       {isEmpty && !loading && empty}
       {loading && entries.length === 0 && <StatusLine tone="progress">{t("ai.loading")}</StatusLine>}
       {entries.map((entry, i) => {
+        if (blankStop(entry)) return null;
         const outside = contextAt > 0 && i < contextAt;
         const divider =
           i === contextAt && contextAt > 0 ? <div className={s.contextDivider}>{t("ai.outsideContext")}</div> : null;
@@ -302,7 +314,7 @@ export const MessageList = memo(function MessageList({
         slotId={slotId}
         conversationId={conversationId}
         turn={turn}
-        outcome={outcome}
+        outcome={outcome ?? (stopped ? STOPPED : null)}
         remoteRunning={remoteRunning}
         compacting={compacting}
         compactRetry={compactRetry}

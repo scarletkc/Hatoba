@@ -139,9 +139,9 @@ pub struct AssistantEntry {
     /// terminal, without the terminal tools, and in entries from before it was recorded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shell: Option<String>,
-    /// The user stopped the response while it streamed: `text` and `tool_calls` are what had
-    /// arrived, `raw` is empty, and the next message gets an `interrupted` note. Stored only when
-    /// true.
+    /// The user stopped the response while it streamed, or its request failed: `text` and
+    /// `tool_calls` are what had arrived, if anything, `raw` is empty, and the next message gets
+    /// an `interrupted` note. Stored only when true.
     #[serde(skip_serializing_if = "is_false")]
     pub interrupted: bool,
 }

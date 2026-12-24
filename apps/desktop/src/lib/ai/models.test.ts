@@ -32,6 +32,7 @@ const reply = (provider_id: string, model_id: string): AiEntryView => ({
   tool_calls: [],
   finish: "stop",
   usage: null,
+  interrupted: false,
 });
 
 describe("conversationModel", () => {

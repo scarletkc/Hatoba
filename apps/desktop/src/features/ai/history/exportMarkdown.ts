@@ -2,10 +2,11 @@ import type { MessageKey, Params } from "@/i18n";
 import type { AiConversationView, AiEntryView, AiToolCall } from "@/ipc/types";
 import { formatTarget } from "@/session/quickConnect";
 import { folderName, parseMessage, pathName, splitPermissionNote, type Attachment } from "@/lib/ai/attachments";
-import { fenced, quoted } from "./markdownText";
+import { closedFence, fenced, quoted } from "./markdownText";
 import { noteTitle } from "../messages/notes";
 import { localName, placeLabel } from "@/lib/ai/place";
 import { exitStatusOf, prettyArgs, shownCall, toolKind, toolLabel } from "../tools";
+import { blankStop, endsStopped } from "../turn";
 
 type ToolEntry = Extract<AiEntryView, { role: "tool" }>;
 type Tr = (key: MessageKey, params?: Params) => string;
@@ -128,9 +129,10 @@ export function conversationMarkdown({ conversation, entries, host }: ExportSour
         break;
       }
       case "assistant": {
+        if (blankStop(entry)) break;
         blocks.push(`## ${t("ai.export.assistant")} · ${entry.model_id}`);
         if (entry.reasoning?.trim()) blocks.push(quoted(`**${t("ai.reasoning")}**\n\n${entry.reasoning.trim()}`));
-        if (entry.text.trim()) blocks.push(entry.text.trim());
+        if (entry.text.trim()) blocks.push(closedFence(entry.text.trim()));
         for (const call of entry.tool_calls) blocks.push(toolCall(t, call, results.get(call.id)));
         if (!entry.text.trim() && entry.tool_calls.length === 0) blocks.push(`*${t("ai.emptyReply")}*`);
         break;
@@ -142,5 +144,6 @@ export function conversationMarkdown({ conversation, entries, host }: ExportSour
         break;
     }
   });
+  if (endsStopped(entries)) blocks.push(`*${t("ai.outcome.stopped")}*`);
   return `${blocks.join("\n\n")}\n`;
 }

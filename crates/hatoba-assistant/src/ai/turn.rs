@@ -969,9 +969,10 @@ impl AiManager {
                 return Err(Halt::Stopped);
             }
             let streamed = guard(&turn.streamed).take();
-            let Some(response) = streamed.and_then(|s| s.into_entry(turn.context.tab)) else {
+            let Some(streamed) = streamed.filter(|streamed| !streamed.is_blank()) else {
                 return Ok(());
             };
+            let response = streamed.into_entry(turn.context.tab);
             turn.replace_cut_off(&mut v, conversation_id)?;
             let mut cached = turn.synced_entries(&v, conversation_id)?;
             let entry = AiEntry::assistant(now_ms(), response);

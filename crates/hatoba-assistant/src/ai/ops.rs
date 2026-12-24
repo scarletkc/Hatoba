@@ -494,10 +494,13 @@ impl AiManager {
             if !waited.is_empty() {
                 stored.extend(entries.newest_results(waited));
             }
-            if let Some(response) =
-                streamed.and_then(|(streamed, terminal)| streamed.into_entry(terminal))
-            {
-                let entry = AiEntry::assistant(now_ms(), response);
+            // A retry stopped before anything arrived leaves the reply it was to replace, which
+            // says that it was cut off by itself.
+            let streamed = streamed.filter(|(streamed, _)| {
+                !streamed.is_blank() || turn.as_ref().is_none_or(|turn| !turn.has_cut_off())
+            });
+            if let Some((streamed, terminal)) = streamed {
+                let entry = AiEntry::assistant(now_ms(), streamed.into_entry(terminal));
                 let replaced = match &turn {
                     Some(turn) => turn.replace_cut_off(v, conversation_id),
                     None => Ok(None),

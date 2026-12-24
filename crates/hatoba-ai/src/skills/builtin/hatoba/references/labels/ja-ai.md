@@ -131,6 +131,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Reason (optional, sent to the model) | 理由（任意、モデルに伝えられます） |
 | Hidden characters shown as escapes | 見えない文字をエスケープで表示 |
 | Always Allow “{prefix}” on This Host | このホストでは「{prefix}」を常に許可 |
+| Stopped | 停止しました |
+| Previous reply cut off | 前の返信は途中で切れました |
 
 ## `references/ai-history.md`
 

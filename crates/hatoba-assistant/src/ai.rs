@@ -282,12 +282,10 @@ impl Streamed {
     }
 
     /// Stored without the reasoning (a signed thinking block cannot be replayed half done) or a
-    /// `raw`, so later requests rebuild it from its fields.
-    fn into_entry(self, terminal: bool) -> Option<AssistantEntry> {
-        if self.is_blank() {
-            return None;
-        }
-        Some(AssistantEntry {
+    /// `raw`, so later requests rebuild it from its fields. Also when nothing had arrived, since
+    /// only this entry keeps that the user stopped the turn.
+    fn into_entry(self, terminal: bool) -> AssistantEntry {
+        AssistantEntry {
             provider_id: self.provider_id,
             model_id: self.model_id,
             text: self.text,
@@ -301,7 +299,7 @@ impl Streamed {
             shell: self.shell,
             interrupted: true,
             ..AssistantEntry::default()
-        })
+        }
     }
 }
 
@@ -343,6 +341,10 @@ impl Turn {
                 entry_id: entry_id.clone(),
             });
         }
+    }
+
+    fn has_cut_off(&self) -> bool {
+        guard(&self.cut_off).is_some()
     }
 
     fn shows_cut_off(&self) -> bool {
