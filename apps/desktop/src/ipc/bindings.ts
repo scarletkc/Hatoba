@@ -1430,8 +1430,8 @@ export type CloudflarePermission = "workers_scripts" | "d1";
 export type ConflictAction = "keep" | "restore";
 
 /**
- *  A field that differs. Both sides can still read the same, as two proxies of one name do, and both
- *  are `None` for a secret.
+ *  A field that differs. Both sides can still read the same, as two proxies of one name do, and
+ *  both are `None` for a secret.
  */
 export type ConflictField = {
 	field: ConflictFieldName,

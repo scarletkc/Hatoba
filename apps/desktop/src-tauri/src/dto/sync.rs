@@ -242,8 +242,8 @@ pub enum ConflictValue {
     Deleted,
 }
 
-/// A field that differs. Both sides can still read the same, as two proxies of one name do, and both
-/// are `None` for a secret.
+/// A field that differs. Both sides can still read the same, as two proxies of one name do, and
+/// both are `None` for a secret.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 pub struct ConflictField {
     pub field: ConflictFieldName,

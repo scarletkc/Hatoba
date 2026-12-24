@@ -176,10 +176,10 @@ fn env_summary(env: &[EnvVar]) -> String {
         .join(", ")
 }
 
-/// Every item type is taken apart without `..`, so a new field doesn't compile until someone decides
-/// whether the review shows it. `_` stands for one that it doesn't show: the reason is given unless
-/// the field is a time (the review has the time of each edit above its version) or a place in a
-/// list's order.
+/// Every item type is taken apart without `..`, so a new field doesn't compile until someone
+/// decides whether the review shows it. `_` stands for one that it doesn't show: the reason is
+/// given unless the field is a time (the review has the time of each edit above its version) or a
+/// place in a list's order.
 fn rows<'a>(item: &'a Item, v: &Vault) -> Vec<Row<'a>> {
     match item {
         Item::Host(Host {
