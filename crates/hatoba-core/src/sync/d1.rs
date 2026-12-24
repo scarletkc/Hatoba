@@ -724,12 +724,17 @@ impl SyncBackend for D1Backend {
         ];
         // A Worker can serve the same database, and goes by its sessions: one that outlived the
         // change would let its device replace the password again with the old one. The key in the
-        // condition is there only if the update applied.
+        // condition is there only if the update applied: a new recovery code leaves the password's
+        // key as it was.
         if self.has_worker_sessions().await? {
+            let (column, new_key) = match update.recovery {
+                Some(recovery) => ("recovery_vault_key", recovery.recovery_vault_key),
+                None => ("protected_vault_key", update.protected_vault_key),
+            };
             batch.push(json!({
-                "sql": "DELETE FROM sessions WHERE EXISTS \
-                        (SELECT 1 FROM meta WHERE id = 1 AND protected_vault_key = ?)",
-                "params": [update.protected_vault_key],
+                "sql": format!("DELETE FROM sessions WHERE EXISTS \
+                                (SELECT 1 FROM meta WHERE id = 1 AND {column} = ?)"),
+                "params": [new_key],
             }));
         }
         let results = match self.query_batch(batch).await {

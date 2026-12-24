@@ -1421,10 +1421,19 @@ async fn a_change_ends_the_sessions_of_a_worker_on_the_same_database() {
         .unwrap_err();
     assert_eq!(sessions(), "1", "a refused change signs nobody out");
 
+    sign_in(&b, &b_backend, "new-password", info("b"))
+        .await
+        .unwrap();
     rotate_recovery_remote(&a, &a_backend, "new-password")
         .await
         .unwrap();
     assert_eq!(sessions(), "0");
+
+    signed_in_through_the_worker();
+    rotate_recovery_remote(&b, &b_backend, "new-password")
+        .await
+        .unwrap_err();
+    assert_eq!(sessions(), "1", "nor does a refused recovery code");
 }
 
 #[tokio::test]
