@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  baseName,
   blockTitle,
   checkFile,
   chipShown,
@@ -218,8 +217,6 @@ describe("long pastes", () => {
 
 describe("text files", () => {
   it("keeps only a file's base name, escaped in its attribute", () => {
-    expect(baseName("C:\\Users\\kc\\notes.txt")).toBe("notes.txt");
-    expect(baseName("/home/kc/notes.txt")).toBe("notes.txt");
     const f = file('/home/kc/a "b" <c>.log', "ok\n");
     expect(f).toEqual({ kind: "file", name: 'a "b" <c>.log', lines: 1, text: "ok\n" });
     const stored = composeMessage("q", [f]);

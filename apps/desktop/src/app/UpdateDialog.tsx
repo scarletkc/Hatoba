@@ -134,7 +134,7 @@ export function UpdateDialog() {
           aria-valuenow={percent ?? undefined}
         >
           <span
-            className={percent === null ? `${s.fill} ${s.fillUnknown}` : s.fill}
+            className={cx(s.fill, percent === null && s.fillUnknown)}
             style={percent === null ? undefined : { transform: `translateX(${percent - 100}%)` }}
           />
         </span>

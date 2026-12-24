@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { SkillDetail, SkillView } from "@/ipc/types";
 import {
   SKILL_FILE_MAX_BYTES,
-  byteLength,
   describeIssue,
   descriptionLength,
   draftFromDetail,
@@ -86,12 +85,6 @@ describe("lengths", () => {
     expect(descriptionLength("  abc  ")).toBe(3);
     expect(descriptionLength("日本語")).toBe(3);
     expect(descriptionLength("😀😀")).toBe(2);
-  });
-
-  it("counts file sizes in UTF-8 bytes", () => {
-    expect(byteLength("abc")).toBe(3);
-    expect(byteLength("日本")).toBe(6);
-    expect(byteLength("😀")).toBe(4);
   });
 });
 

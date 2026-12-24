@@ -69,6 +69,12 @@ Stated only here, for the owner's sessions.
 - A change to the `hatoba` command updates `HELP`, not the coding agents' skill:
   [Keep the coding agents' skill short](docs/development.md#keep-the-coding-agents-skill-short).
 
+## Code
+
+Stated only here.
+
+- Keep the same logic in one place wherever you can.
+
 ## Docs and comments
 
 Stated only here.

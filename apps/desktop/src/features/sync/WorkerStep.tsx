@@ -6,6 +6,7 @@ import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { SyncConfigInput } from "@/ipc/types";
 import { DEPLOY_GUIDE_URL, DEPLOY_URL, SELF_HOST_GUIDE_URL, openExternal } from "@/lib/external";
+import { cx } from "@/lib/cx";
 import { normalizeWorkerUrl, type WorkerForm } from "./wizardTypes";
 import { BackContinue, WizardFrame, WizardTitle } from "./WizardFrame";
 import s from "./Wizard.module.css";
@@ -229,7 +230,7 @@ function ServerSetup() {
 /** A line wraps only between arguments, so `hatoba-sync` never reads as two. */
 function Commands({ lines }: { lines: string[] }) {
   return (
-    <div className={`${s.code} selectable`}>
+    <div className={cx(s.code, "selectable")}>
       {lines.map((line) => (
         <div key={line} className={s.codeLine}>
           <span className={s.prompt}>$ </span>

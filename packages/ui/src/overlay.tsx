@@ -12,7 +12,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
-import { Button, Icon, TextField, controlStyles, type TextFieldProps } from "./controls";
+import { Button, Icon, PopupButton, TextField, controlStyles, type TextFieldProps } from "./controls";
 import { cx } from "./cx";
 import { isImeEvent } from "./ime";
 import { useExitAnimation, useLockStore, useOverlaysLocked, windowSurface } from "./layer";
@@ -705,29 +705,20 @@ export function PopupSelect<V>({
   const selected = options.find((opt) => Object.is(opt.value, value));
   return (
     <>
-      <button
+      <PopupButton
         ref={ref}
-        type="button"
+        open={!!menu.anchor}
+        icon={selected?.icon ?? icon}
+        label={selected?.label}
+        placeholder={placeholder}
+        hint={showHint && selected?.hint}
+        monoHint={selected?.monoHint}
         aria-label={ariaLabel}
-        aria-haspopup="menu"
-        aria-expanded={!!menu.anchor}
         disabled={disabled}
-        className={controlStyles.popup}
         // In a form row, no wider than its cell (--popup-min-cap, layout.module.css).
         style={minWidth ? { minWidth: `min(${minWidth}px, var(--popup-min-cap, ${minWidth}px))` } : undefined}
         onClick={() => ref.current && menu.openBelow(ref.current)}
-      >
-        {(selected?.icon ?? icon) && <Icon name={selected?.icon ?? icon!} className={controlStyles.popupIcon} />}
-        <span className={controlStyles.popupLabel} style={selected ? undefined : { color: "var(--fg2)" }}>
-          {selected?.label ?? placeholder}
-        </span>
-        {showHint && selected?.hint && (
-          <span className={cx(controlStyles.popupHint, selected.monoHint && controlStyles.popupHintMono)}>
-            {selected.hint}
-          </span>
-        )}
-        <Icon name="caret-up-down" className={controlStyles.popupCaret} />
-      </button>
+      />
       {menu.anchor && (
         <Menu
           anchor={menu.anchor}

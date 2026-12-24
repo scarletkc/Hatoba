@@ -1,3 +1,7 @@
+export function baseName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+}
+
 /** Drops the characters a file system refuses. It adds no extension. */
 export function safeFileName(title: string, fallback: string): string {
   const base = title
