@@ -5,8 +5,9 @@ import { placeLabel } from "@/lib/ai/place";
 type Tr = (key: MessageKey, params?: Params) => string;
 
 /**
- * The notes a message shows. The environment is only for the model. The instructions and the host's notes show
- * where they change (`startsSetup`), and not the host's notes that come with another host, which has its own note.
+ * The notes a message shows without being asked, so not the environment. The instructions and the host's notes
+ * show where they change (`startsSetup`), and not the host's notes that come with another host, which has its own
+ * note.
  */
 export function shownNotes(notes: readonly Note[], startsSetup: boolean): Note[] {
   const moved = notes.some((n) => n.kind === "host_change" || n.kind === "terminal_change");
