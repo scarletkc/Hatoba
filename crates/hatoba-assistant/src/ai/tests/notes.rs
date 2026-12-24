@@ -345,12 +345,7 @@ async fn an_edit_drops_the_note_of_a_move_from_the_server_it_goes_from() {
 async fn a_switch_noted_on_a_message_without_a_reply_is_not_noted_again() {
     use hatoba_ai::tools::model_change_block;
 
-    let f = Fixture::new(vec![
-        answer("One."),
-        ResponseTemplate::new(500).set_body_json(json!({"error": {"message": "overloaded"}})),
-        answer("Two."),
-    ])
-    .await;
+    let f = Fixture::new(vec![answer("One."), refused(), answer("Two.")]).await;
     f.add_model("m2", "Model 2");
     let to = |model: &str| AiTurnContext {
         model_id: model.into(),
@@ -649,12 +644,10 @@ async fn an_edit_compares_the_terminal_with_the_reply_before_it() {
 async fn a_change_at_a_retry_is_not_noted_and_the_next_message_compares_with_its_reply() {
     use hatoba_ai::tools::terminal_change_block;
 
-    let overloaded =
-        || ResponseTemplate::new(500).set_body_json(json!({"error": {"message": "overloaded"}}));
     let f = Fixture::new(vec![
         answer("One."),
-        overloaded(),
-        overloaded(),
+        refused(),
+        refused(),
         answer("Retried."),
         answer("Three."),
         answer("Edited."),

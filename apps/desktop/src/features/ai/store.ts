@@ -12,7 +12,7 @@ import type {
 import type { Attachment, DiagnosticsAttachment, SelectionAttachment, SelectionState } from "@/lib/ai/attachments";
 import type { EffortPick } from "@/lib/ai/effort";
 import { sideRunning, type SideQuestion } from "./side";
-import { approvalOf, type TurnOutcome, type TurnState } from "./turn";
+import { approvalOf, type RetryWait, type TurnOutcome, type TurnState } from "./turn";
 
 export const HOME_SLOT = "home";
 
@@ -29,13 +29,16 @@ export interface Slot {
   loading: boolean;
   loadFailed: boolean;
   compacting: boolean;
+  /** Of the running compaction, whose request goes again. */
+  compactRetry: RetryWait | null;
   model: AiModelRef | null;
   effort: EffortPick;
   effortIgnored: boolean;
-  mode: AiPermissionMode;
+  /** Null follows the default until the user picks a mode or sends a message. */
+  mode: AiPermissionMode | null;
   turn: TurnState | null;
   outcome: TurnOutcome | null;
-  /** Rust runs a turn of this conversation that an earlier page started, so its events do not reach us. */
+  /** Rust runs a turn or a compaction that an earlier page started, so its events do not reach us. */
   remoteRunning: boolean;
   draft: string;
   extras: PendingAttachment[];
@@ -116,6 +119,8 @@ interface AiState {
   history: AiConversationView[] | null;
   historyFailed: boolean;
   forking: string[];
+  /** The slot whose model menu was asked for from outside the input area, which clears it. */
+  modelMenu: string | null;
   focusTick: number;
   focusSelectAll: boolean;
 }
@@ -135,15 +140,20 @@ export const useAi = create<AiState>(() => ({
   history: null,
   historyFailed: false,
   forking: [],
+  modelMenu: null,
   focusTick: 0,
   focusSelectAll: false,
 }));
 
-export function defaultMode(): AiPermissionMode {
-  return useApp.getState().prefs.ai_permission_mode;
+/** A component passes the default it subscribes to. */
+export function slotMode(
+  slot: Pick<Slot, "mode"> | undefined,
+  byDefault: AiPermissionMode = useApp.getState().prefs.ai_permission_mode,
+): AiPermissionMode {
+  return slot?.mode ?? byDefault;
 }
 
-export function blankSlot(mode: AiPermissionMode = defaultMode(), draft = "", extras: PendingAttachment[] = []): Slot {
+export function blankSlot(mode: AiPermissionMode | null = null, draft = "", extras: PendingAttachment[] = []): Slot {
   return {
     conversationId: null,
     conversation: null,
@@ -153,6 +163,7 @@ export function blankSlot(mode: AiPermissionMode = defaultMode(), draft = "", ex
     loading: false,
     loadFailed: false,
     compacting: false,
+    compactRetry: null,
     model: null,
     effort: null,
     effortIgnored: false,
@@ -214,6 +225,19 @@ export function catalogSyncState() {
       catalogReloadWaiting = false;
     },
   };
+}
+
+/**
+ * A turn or a compaction runs, here or only in Rust since the window was reloaded. All that waits for the
+ * assistant asks this: a message queues, Stop and Esc end what runs, and nothing else starts.
+ */
+export function isWorking(slot: Pick<Slot, "turn" | "remoteRunning" | "compacting"> | undefined): boolean {
+  return !!slot && (!!slot.turn || slot.remoteRunning || slot.compacting);
+}
+
+/** Where the model's context starts: the last summary, or the first message while there is none. */
+export function contextStartOf(slot: Pick<Slot, "conversation"> | undefined): string | null {
+  return slot?.conversation?.context_start ?? null;
 }
 
 export function patchSlot(id: string, patch: Partial<Slot> | ((slot: Slot) => Partial<Slot>)) {
@@ -305,14 +329,12 @@ export type Activity = "idle" | "running" | "waiting";
 export function slotActivity(slot: Slot | undefined): Activity {
   if (!slot) return "idle";
   if (approvalOf(slot.turn)) return "waiting";
-  return slot.turn || slot.remoteRunning ? "running" : "idle";
+  return isWorking(slot) ? "running" : "idle";
 }
 
 /** Whether closing Hatoba would cut off a turn, one that waits for an approval too, a compaction or a side question. */
 export function assistantUnfinished(): boolean {
-  return Object.values(useAi.getState().slots).some(
-    (s) => s.compacting || sideRunning(s.side) || slotActivity(s) !== "idle",
-  );
+  return Object.values(useAi.getState().slots).some((s) => isWorking(s) || sideRunning(s.side));
 }
 
 export function tabActivity(st: Pick<AiState, "slots" | "background">, tabId: string): Activity {
@@ -334,8 +356,8 @@ export function conversationTitle(st: Pick<AiState, "slots" | "history">, conver
 
 /** A turn or a compaction finishes where it started. */
 export function offersHomeConversation(slot: Slot | undefined, home: Slot | undefined): boolean {
-  if (slot && (slot.conversationId || slot.entries.length > 0 || slot.turn || slot.compacting)) return false;
-  return !!home?.conversationId && home.entries.length > 0 && !home.turn && !home.remoteRunning && !home.compacting;
+  if (slot && (slot.conversationId || slot.entries.length > 0 || isWorking(slot))) return false;
+  return !!home?.conversationId && home.entries.length > 0 && !isWorking(home);
 }
 
 export function updateConversation(view: AiConversationView) {

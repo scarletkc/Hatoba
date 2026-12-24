@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::{AiAutoVerdict, AiEffort, AiPermissionMode, LocalShellKind, QuickTarget};
+use crate::error::AiErrorCause;
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 pub struct AiConversationView {
@@ -96,8 +97,8 @@ pub enum AiEntryView {
         tool_calls: Vec<AiToolCall>,
         finish: AiFinish,
         usage: Option<AiUsage>,
-        /// The user stopped it while it streamed; it has neither text nor calls when none had
-        /// arrived.
+        /// The user stopped it while it streamed, or its request failed, which has the finish
+        /// `length`. A stopped one has neither text nor calls when none had arrived.
         interrupted: bool,
     },
     Tool {
@@ -120,7 +121,8 @@ pub enum AiEntryView {
 pub struct AiConversationDetail {
     pub conversation: AiConversationView,
     pub entries: Vec<AiEntryView>,
-    /// A turn of this conversation is running (its events go to the channel that started it).
+    /// A turn or a compaction of this conversation is running (its events go to the channel that
+    /// started it).
     pub running: bool,
     /// The changes of its `edit_file` and `write_file` calls that this device can revert, or
     /// has reverted.
@@ -368,6 +370,20 @@ pub enum AiTurnEndReason {
     Error,
 }
 
+/// A request to the provider failed for a passing reason and goes again after `wait_ms`.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+pub struct AiRetry {
+    pub cause: AiErrorCause,
+    pub status: Option<u16>,
+    /// The provider's own message, or how the connection failed.
+    pub message: String,
+    pub wait_ms: u32,
+    /// Which attempt of `attempts` comes next; `None` while there is no connection to the
+    /// provider, which is tried until there is one.
+    pub attempt: Option<u32>,
+    pub attempts: u32,
+}
+
 #[derive(Debug, Clone, Serialize, Type, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AiTurnEvent {
@@ -378,6 +394,10 @@ pub enum AiTurnEvent {
         conversation_id: String,
     },
     RequestStarted,
+    /// Of a request of the turn, or of the compaction before it. Nothing of a response came yet.
+    Retrying {
+        retry: AiRetry,
+    },
     Text {
         delta: String,
     },
@@ -402,6 +422,11 @@ pub enum AiTurnEvent {
     Entry {
         entry: AiEntryView,
     },
+    /// The reply a retry asked for takes the place of this entry and those after it: the part of
+    /// the reply that broke off.
+    Removed {
+        entry_id: String,
+    },
     /// With `tool_calls`, Rust waits for every call's result.
     Done {
         finish: AiFinish,
@@ -415,6 +440,7 @@ pub enum AiTurnEvent {
     Error {
         status: Option<u16>,
         message: String,
+        cause: AiErrorCause,
     },
     /// The provider refused the thinking level, so the request was sent again without it and
     /// the model answers at its default depth.
@@ -461,6 +487,9 @@ pub enum AiSideEvent {
     },
     Text {
         delta: String,
+    },
+    Retrying {
+        retry: AiRetry,
     },
     /// The answer called tools, so it was dropped and the question went again without tools:
     /// what streamed before is discarded.

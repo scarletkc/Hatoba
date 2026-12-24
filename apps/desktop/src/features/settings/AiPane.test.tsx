@@ -60,6 +60,14 @@ function pick(button: HTMLButtonElement, label: string) {
 }
 
 describe("AiPane", () => {
+  it("opens the form of the provider an error in the AI panel asked for", async () => {
+    const [provider] = await api.ai_providers_list();
+    act(() => useApp.getState().openSettings(true, "ai", { provider: provider.id }));
+    render();
+    await until(() => document.body.textContent?.includes(t("aiSettings.dlg.editTitle")));
+    expect(useApp.getState().settingsSection).toBeNull();
+  });
+
   it("saves only the setting the user changes, over settings that synced in after the pane read them", async () => {
     render();
     const effort = await until(() => byLabel<HTMLButtonElement>(t("aiSettings.default.effort")));

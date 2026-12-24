@@ -70,6 +70,15 @@ describe("createMockApi", () => {
     expect(await mock.hosts_list()).toEqual([]);
   }, 10_000);
 
+  it("says that the vault locked, only when it was unlocked", async () => {
+    const mock = createMockApi();
+    const reasons: string[] = [];
+    await mock.listen("vault://locked", (e) => reasons.push(e.reason));
+    await mock.vault_lock();
+    await mock.vault_lock();
+    expect(reasons).toEqual(["manual"]);
+  });
+
   it("handles telnet host CRUD and session open/write/close", async () => {
     const mock = createMockApi();
     const events: EventMap["ssh://state"][] = [];

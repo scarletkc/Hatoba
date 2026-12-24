@@ -162,6 +162,7 @@ export function createMockApi(): HatobaApi {
     resetSyncRestored: resetRestored,
     onUnlock: unlockEdits,
     onLock: () => dashboardStopAll(),
+    emit,
   });
   const dashboard = createDashboardMock({
     host: (hid) => state.hosts.find((h) => h.id === hid),

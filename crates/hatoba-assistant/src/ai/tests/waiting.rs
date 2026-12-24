@@ -11,6 +11,7 @@ pub(super) fn bare_turn(f: &Fixture) -> Turn {
         waiting: Notify::new(),
         ended: AtomicBool::new(false),
         streamed: Mutex::new(None),
+        cut_off: Mutex::new(None),
         response: Mutex::new(None),
         entries: Mutex::default(),
         relisted: Mutex::default(),

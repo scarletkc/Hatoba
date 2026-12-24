@@ -5,13 +5,15 @@ use std::collections::HashSet;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, Mutex, Once};
+use std::time::{Duration, SystemTime};
 
 use futures::future::BoxFuture;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
-use reqwest::header::CONTENT_TYPE;
+use reqwest::header::{CONTENT_TYPE, DATE, HeaderMap, RETRY_AFTER};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
+use crate::chat::Cause;
 use crate::error::AiError;
 
 static INSTALL_PROVIDER: Once = Once::new();
@@ -219,6 +221,8 @@ pub(crate) async fn http_error(response: reqwest::Response, cancel: &Cancellatio
 
 pub(crate) struct HttpFailure {
     pub(crate) status: u16,
+    pub(crate) cause: Cause,
+    pub(crate) retry_after: Option<Duration>,
     pub(crate) message: String,
     pub(crate) code: Option<String>,
     pub(crate) param: Option<String>,
@@ -254,6 +258,7 @@ pub(crate) async fn read_http_error(
     let is_json =
         header(CONTENT_TYPE.as_str()).is_some_and(|v| v.to_ascii_lowercase().contains("json"));
     let request_id = header("x-request-id");
+    let retry_after = retry_after(response.headers());
     let body = match read_capped(response, MAX_ERROR_BODY, cancel).await {
         Ok((body, _)) => body,
         Err(AiError::Cancelled) => return Err(AiError::Cancelled),
@@ -278,11 +283,31 @@ pub(crate) async fn read_http_error(
     };
     Ok(HttpFailure {
         status: status.as_u16(),
+        cause: Cause::of(status.as_u16(), &value, &message),
+        retry_after,
         message,
         code: field("code"),
         param: field("param"),
         request_id,
     })
+}
+
+/// `retry-after-ms`, or `retry-after` in seconds or as a date, which counts from the response's own
+/// date, so a wrong clock on this computer does not matter.
+fn retry_after(headers: &HeaderMap) -> Option<Duration> {
+    let text = |name: &str| headers.get(name)?.to_str().ok().map(str::trim);
+    let date = |value: &str| httpdate::parse_http_date(value).ok();
+    if let Some(ms) = text("retry-after-ms").and_then(|v| v.parse::<f64>().ok()) {
+        return Duration::try_from_secs_f64(ms / 1000.0).ok();
+    }
+    let value = text(RETRY_AFTER.as_str())?;
+    if let Ok(seconds) = value.parse::<f64>() {
+        return Duration::try_from_secs_f64(seconds).ok();
+    }
+    let now = text(DATE.as_str())
+        .and_then(date)
+        .unwrap_or_else(SystemTime::now);
+    date(value)?.duration_since(now).ok()
 }
 
 /// The provider's message from an error body: `error.message`, `message`, `error` (string),
@@ -345,15 +370,17 @@ pub(crate) fn network_error(err: &reqwest::Error) -> AiError {
 
     let mut source = err.source();
     let mut innermost = None;
+    let mut setup = err.is_builder() || err.is_redirect();
     while let Some(cause) = source {
         if cause.downcast_ref::<BlockedAddress>().is_some() {
             return AiError::Blocked(BLOCKED_MESSAGE.into());
         }
+        setup |= err.is_connect() && is_setup(cause);
         innermost = Some(cause);
         source = cause.source();
     }
     let what = if err.is_timeout() {
-        "the request timed out"
+        STALLED
     } else if err.is_connect() {
         "could not connect to the server"
     } else if err.is_body() || err.is_decode() {
@@ -363,11 +390,43 @@ pub(crate) fn network_error(err: &reqwest::Error) -> AiError {
     } else {
         "the request failed"
     };
-    match innermost.map(|c| clean_message(&c.to_string())) {
-        Some(cause) if !cause.is_empty() && !err.is_timeout() => {
-            AiError::Network(format!("{what}: {cause}"))
-        }
-        _ => AiError::Network(what.into()),
+    let message = match innermost.map(|c| clean_message(&c.to_string())) {
+        Some(cause) if !cause.is_empty() && !err.is_timeout() => format!("{what}: {cause}"),
+        _ => what.into(),
+    };
+    if setup {
+        AiError::Setup(message)
+    } else if err.is_connect() && !message.ends_with(TUNNEL_REFUSED) {
+        AiError::Connect(message)
+    } else {
+        AiError::Network(message)
+    }
+}
+
+/// In an [`AiError::Network`]: the server sent nothing for as long as the client waits.
+pub(crate) const STALLED: &str = "the request timed out";
+
+/// hyper-util's error for a proxy that answered the `CONNECT` with a refusal, such as a 502 while
+/// it cannot reach the server. Its type is private, and so are those of [`PROXY_REFUSALS`].
+const TUNNEL_REFUSED: &str = "tunnel error: unsuccessful";
+
+/// hyper-util's errors for a proxy that wants another sign-in or forbids the connection.
+const PROXY_REFUSALS: [&str; 5] = [
+    "tunnel error: proxy authorization required",
+    "SOCKS error: credentials not accepted",
+    "SOCKS error: server does not support user/pass authentication",
+    "SOCKS error: server implements authentication incorrectly",
+    "SOCKS error: connection not allowed",
+];
+
+/// The TLS error is wrapped in `io::Error`s, whose `source()` skips what they wrap.
+fn is_setup(cause: &(dyn std::error::Error + 'static)) -> bool {
+    match cause
+        .downcast_ref::<io::Error>()
+        .and_then(io::Error::get_ref)
+    {
+        Some(inner) => is_setup(inner),
+        None => cause.is::<rustls::Error>() || PROXY_REFUSALS.contains(&cause.to_string().as_str()),
     }
 }
 

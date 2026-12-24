@@ -16,11 +16,11 @@ import {
   type SelectOption,
 } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
-import { errorMessage } from "@/app/errors";
 import { useT, type MessageKey } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { ForwardKind, ForwardView } from "@/ipc/types";
 import { hostOption } from "./HostEditorParts";
+import { addressProblem, nameProblem, saveProblem } from "./useHostEditor";
 import s from "./ForwardDialog.module.css";
 
 type FieldKey = "name" | "host_id" | "bind_address" | "bind_port" | "dest_host" | "dest_port";
@@ -108,12 +108,12 @@ export function ForwardDialog({
   };
 
   const validate = (): Errors => {
-    const e: Errors = {};
+    const e: Errors = { name: nameProblem(t, name), bind_address: addressProblem(t, bindAddress) };
     if (!chosenHost) e.host_id = t("hosts.fwd.err.hostRequired");
     if (!bindAddress.trim())
       e.bind_address = t(remote ? "hosts.fwd.err.serverBindRequired" : "hosts.fwd.err.bindRequired");
     if (!validPort(bindPort, 0)) e.bind_port = t(remote ? "hosts.fwd.err.serverPort" : "hosts.fwd.err.localPort");
-    if (hasDest && !destHost.trim()) e.dest_host = t("hosts.fwd.err.destRequired");
+    if (hasDest) e.dest_host = destHost.trim() ? addressProblem(t, destHost) : t("hosts.fwd.err.destRequired");
     if (hasDest && !validPort(destPort, 1)) e.dest_port = t("hosts.fwd.err.destPort");
     return e;
   };
@@ -155,7 +155,7 @@ export function ForwardDialog({
       onSaved(saved);
     } catch (err) {
       const ae = toAppError(err);
-      const message = errorMessage(t, err);
+      const message = saveProblem(t, err);
       if (ae.code === "invalid_input" && ae.field && FIELDS.includes(ae.field)) {
         const next = { [ae.field]: message } as Errors;
         setErrors(next);

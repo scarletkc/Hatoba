@@ -12,10 +12,11 @@ use std::collections::BTreeMap;
 use reqwest::header::HeaderMap;
 use serde_json::{Map, Value, json};
 
+use super::cause::{is_invalid_request, status_in};
 use super::openai::synthetic_call_id;
 use super::request;
 use super::{
-    Assembled, Assembler, ChatRequest, Emit, ProtocolAdapter, RefusalKey, RefusalMemory,
+    Assembled, Assembler, ChatError, ChatRequest, Emit, ProtocolAdapter, RefusalKey, RefusalMemory,
     StreamEvent, may_refuse_a_part, rejects_effort, rejects_reasoning, rejects_summary,
 };
 use crate::chatgpt;
@@ -68,24 +69,26 @@ fn status_of(code: &str) -> u16 {
     }
 }
 
-pub(crate) fn error_of(error: &Value) -> AiError {
+pub(crate) fn error_of(error: &Value) -> ChatError {
     let error = error
         .get("error")
         .filter(|e| e.is_object())
         .unwrap_or(error);
-    let status = ["status", "code"]
-        .iter()
-        .find_map(|k| error.get(*k).and_then(Value::as_u64))
-        .filter(|s| (400..600).contains(s))
-        .and_then(|s| u16::try_from(s).ok())
-        .unwrap_or_else(|| status_of(str_at(error, "code")));
+    let status = status_in(error).unwrap_or_else(|| match status_of(str_at(error, "code")) {
+        500 if is_invalid_request(error) => 400,
+        status => status,
+    });
     let message = crate::chatgpt::explain(
         str_at(error, "code"),
         error.get("param").and_then(Value::as_str),
     )
     .or_else(|| message_of(&json!({ "error": error })))
     .unwrap_or_else(|| "the provider reported an error".into());
-    AiError::Http { status, message }
+    ChatError::in_stream(status, message, error)
+}
+
+fn response_failed() -> ChatError {
+    ChatError::in_stream(500, "the response failed".into(), &Value::Null)
 }
 
 /// `input_tokens` includes the cached ones.
@@ -313,7 +316,7 @@ impl ResponsesStream {
         self.done = true;
     }
 
-    fn on_message(&mut self, message: &Value, emit: &mut Emit<'_>) -> Result<(), AiError> {
+    fn on_message(&mut self, message: &Value, emit: &mut Emit<'_>) -> Result<(), ChatError> {
         let delta = || str_at(message, "delta");
         match str_at(message, "type") {
             "response.output_item.added" => {
@@ -388,10 +391,7 @@ impl ResponsesStream {
                     .filter(|e| e.is_object())
                     .unwrap_or(&Value::Null);
                 return Err(if error.is_null() {
-                    AiError::Http {
-                        status: 500,
-                        message: "the response failed".into(),
-                    }
+                    response_failed()
                 } else {
                     error_of(error)
                 });
@@ -411,19 +411,16 @@ impl Assembler for ResponsesStream {
         name: Option<&str>,
         data: &str,
         emit: &mut Emit<'_>,
-    ) -> Result<(), AiError> {
+    ) -> Result<(), ChatError> {
         if data == "[DONE]" {
             return Ok(());
         }
         let parsed = serde_json::from_str::<Value>(data);
         let Ok(mut message) = parsed else {
             if name == Some("error") {
-                return Err(AiError::Http {
-                    status: 500,
-                    message: clean_message(data),
-                });
+                return Err(ChatError::in_stream(500, clean_message(data), &Value::Null));
             }
-            return Err(AiError::Protocol("a stream event is not valid JSON".into()));
+            return Err(AiError::Protocol("a stream event is not valid JSON".into()).into());
         };
         // The event name stands in for a `type` the data leaves out.
         if message.get("type").is_none()
@@ -435,17 +432,11 @@ impl Assembler for ResponsesStream {
     }
 
     /// A whole response from a server that ignored `stream: true`.
-    fn on_json(&mut self, body: Value, emit: &mut Emit<'_>) -> Result<(), AiError> {
+    fn on_json(&mut self, body: Value, emit: &mut Emit<'_>) -> Result<(), ChatError> {
         let error = body.get("error").filter(|e| e.is_object());
         if str_at(&body, "status") == "failed" || (error.is_some() && body.get("output").is_none())
         {
-            return Err(error.map_or_else(
-                || AiError::Http {
-                    status: 500,
-                    message: "the response failed".into(),
-                },
-                error_of,
-            ));
+            return Err(error.map_or_else(response_failed, error_of));
         }
         self.end(Some(&body), false, emit);
         Ok(())
@@ -524,10 +515,12 @@ pub(super) fn chatgpt_request_id(provider: &ProviderConfig, headers: &HeaderMap)
 }
 
 pub(super) fn attach_request_id(
-    mut result: Result<Assembled, AiError>,
+    mut result: Result<Assembled, ChatError>,
     request_id: Option<String>,
-) -> Result<Assembled, AiError> {
-    if let (Err(AiError::Http { message, .. }), Some(id)) = (&mut result, request_id) {
+) -> Result<Assembled, ChatError> {
+    if let (Err(failure), Some(id)) = (&mut result, request_id)
+        && let AiError::Http { message, .. } = &mut failure.error
+    {
         message.push_str(&format!(" (request ID {id})"));
     }
     result
@@ -617,10 +610,10 @@ impl ProtocolAdapter for ResponsesAdapter {
     fn finish_stream(
         &self,
         built: &request::Built,
-        result: Result<Assembled, AiError>,
+        result: Result<Assembled, ChatError>,
         request_id: Option<String>,
         on_event: &mut Emit<'_>,
-    ) -> Result<Assembled, AiError> {
+    ) -> Result<Assembled, ChatError> {
         if result.is_ok() {
             if !self.allow_raw {
                 on_event(StreamEvent::RawIgnored);
@@ -657,7 +650,7 @@ mod tests {
 
     #[test]
     fn error_codes_map_to_statuses() {
-        let err = |value: Value| error_of(&value);
+        let err = |value: Value| error_of(&value).error;
         assert_eq!(
             err(json!({"code": "rate_limit_exceeded", "message": "Slow down"})),
             AiError::Http {
@@ -667,6 +660,22 @@ mod tests {
         );
         assert_eq!(
             err(json!({"type": "error", "error": {"code": "invalid_prompt", "message": "No"}})),
+            AiError::Http {
+                status: 400,
+                message: "No".into()
+            }
+        );
+        assert_eq!(
+            err(json!({"type": "invalid_request_error", "code": "400", "message": "No"})),
+            AiError::Http {
+                status: 400,
+                message: "No".into()
+            }
+        );
+        assert_eq!(
+            err(
+                json!({"type": "invalid_request_error", "code": "unsupported_value", "message": "No"})
+            ),
             AiError::Http {
                 status: 400,
                 message: "No".into()

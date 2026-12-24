@@ -1,5 +1,5 @@
 import type { HatobaApi } from "../api";
-import type { SyncConfigInput, SyncStatus, VaultStatus } from "../types";
+import type { EventMap, SyncConfigInput, SyncStatus, VaultStatus } from "../types";
 import * as D from "./data";
 import { delay, fail, type MockState } from "./shared";
 
@@ -38,6 +38,7 @@ export function createVaultMock(ctx: {
   resetSyncRestored(config: SyncConfigInput): void;
   onUnlock(): void;
   onLock(): void;
+  emit(event: "vault://locked", payload: EventMap["vault://locked"]): void;
 }): VaultMock {
   const { state, q, demo } = ctx;
   const recovery = "K7QF-2M9X-PL4D-8WRT-H3ZN-6VBE-Q1MA-7TCY";
@@ -133,7 +134,9 @@ export function createVaultMock(ctx: {
       vaultState = "unlocked";
     },
     vault_lock: async () => {
+      if (!unlocked()) return;
       vaultState = "locked";
+      ctx.emit("vault://locked", { reason: "manual" });
       ctx.onLock();
     },
     vault_verify_password: async (password) => password.length >= 4,

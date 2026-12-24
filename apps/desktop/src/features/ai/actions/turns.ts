@@ -15,9 +15,10 @@ import { menuSources, useMcp } from "../mcp";
 import { notifyAi } from "../notify";
 import { joinMessages, messageBack, messageText, sendsQueued } from "../queue";
 import {
-  defaultMode,
+  contextStartOf,
   getSlot,
   inBackground,
+  isWorking,
   patchSlot,
   slotOf,
   tabOf,
@@ -34,30 +35,30 @@ import {
   LOCAL_ENTRY,
   newTurn,
   placeUserEntry,
+  retryWait,
   upsertEntry,
 } from "../turn";
 import { extraId } from "./attach";
 import { aiErrorMessage, turnContext, unlocked } from "./context";
-import { generateTitle, loadHistory } from "./conversations";
+import { generateTitle, loadHistory, retryFailedTitle } from "./conversations";
 import { fileChangeDiff } from "./fileChanges";
 import { giveBackQueued, joinFits, putBack, putBackDraft, putBackNewDraft, queueMessage, takeInput } from "./queued";
 import { revertChange, reverting, revertSession } from "./reverts";
 import { noteChange, runners, TurnRunner } from "./runner";
 import { discardSideQuestion } from "./sideQuestions";
-import { clearBackground, reloadSlot, remoteStops, slotBusy } from "./slots";
+import { clearBackground, keepSlotMode, reloadSlot, remoteStops, slotBusy, slotWorking } from "./slots";
 import { dismissSuggestion, suggestNext } from "./suggestions";
 
 function withContext(s: Slot, view: AiConversationView): AiConversationView {
   return {
     ...view,
-    context_start: laterContextStart(s.entries, s.conversation?.context_start ?? null, view.context_start),
+    context_start: laterContextStart(s.entries, contextStartOf(s), view.context_start),
   };
 }
 
 function rememberChoices(slotId: string, convId: string) {
-  const { mode, mcpOff, screen } = getSlot(slotId);
+  const { mcpOff, screen } = getSlot(slotId);
   useAi.setState((st) => ({
-    modes: mode !== defaultMode() || st.modes[convId] ? { ...st.modes, [convId]: mode } : st.modes,
     mcpOff: mcpOff.length > 0 || st.mcpOff[convId] ? { ...st.mcpOff, [convId]: mcpOff } : st.mcpOff,
     screens: screen !== null ? { ...st.screens, [convId]: screen } : st.screens,
   }));
@@ -68,6 +69,7 @@ async function afterTurn(slotId: string, reason: AiTurnEndReason, stoppedByUser:
   if (useAi.getState().history) void loadHistory();
   const convId = getSlot(slotId).conversationId;
   if (reason === "stopped") await reloadSlot(slotId);
+  else if (convId && reason !== "error") void retryFailedTitle(convId, context);
   // The conversation may have moved meanwhile (Connect to host); its queued message moved with it.
   const target = (convId && slotOf(convId)) || slotId;
   const continues = sendsQueued(reason, stoppedByUser) && !!getSlot(target).queued;
@@ -79,8 +81,7 @@ async function afterTurn(slotId: string, reason: AiTurnEndReason, stoppedByUser:
 }
 
 async function sendQueued(slotId: string) {
-  const slot = getSlot(slotId);
-  if (!slot.queued || slot.turn || slot.remoteRunning || runners.has(slotId)) return;
+  if (!getSlot(slotId).queued || slotWorking(slotId)) return;
   if (!(await sendMessage(slotId, ""))) giveBackQueued(slotId);
 }
 
@@ -94,6 +95,7 @@ function giveBackUnstored(slotId: string, message: QueuedMessage) {
   clearBackground(slotId);
 }
 
+/** Rust stops what runs in the conversation first, a compaction too: what should wait goes to `queueMessage`. */
 export async function sendMessage(slotId: string, raw: string): Promise<boolean> {
   const typed = raw.trim();
   const slot = getSlot(slotId);
@@ -150,6 +152,7 @@ export async function sendMessage(slotId: string, raw: string): Promise<boolean>
       conversation: withContext(s, conv),
       entries: placeUserEntry(s.entries, started.user_entry),
     }));
+    keepSlotMode(target, context.permission_mode);
     return true;
   } catch (e) {
     // The conversation may have moved meanwhile (Connect to host, or into the background); its runner moved
@@ -190,7 +193,7 @@ export async function sendMessage(slotId: string, raw: string): Promise<boolean>
 export async function retryTurn(slotId: string) {
   const slot = getSlot(slotId);
   const id = slot.conversationId;
-  if (!id || slot.turn || reverting(slotId)) return;
+  if (!id || isWorking(slot) || reverting(slotId)) return;
   const context = turnContext(slotId);
   if (!context) {
     toast(t("ai.err.noModel"), "error");
@@ -205,6 +208,7 @@ export async function retryTurn(slotId: string) {
   patchSlot(slotId, { turn: newTurn(), outcome: null, effortIgnored: false });
   try {
     await api.ai_retry(id, context, runner.onEvent);
+    if (!runner.gone) keepSlotMode(runner.slotId, context.permission_mode);
     // What failed the first message, such as a provider that was down, failed its title too.
     if (slot.entries.filter((e) => e.role === "user").length === 1) generateTitle(id, context);
   } catch (e) {
@@ -227,7 +231,7 @@ function settleFailedStart(convId: string, patch: Partial<Slot> = {}): string | 
 export async function editAndResend(slotId: string, entryId: string, text: string): Promise<boolean> {
   const slot = getSlot(slotId);
   const id = slot.conversationId;
-  if (!text.trim() || !id || slot.turn || slot.remoteRunning || slot.compacting || reverting(slotId)) return false;
+  if (!text.trim() || !id || isWorking(slot) || reverting(slotId)) return false;
   const later = laterMessages(slot.entries, entryId);
   // Read again: the refresh after the turn's last write may not have arrived yet. Without them the edit
   // cannot tell which changes it would leave on the host, so it is not sent.
@@ -260,7 +264,7 @@ export async function editAndResend(slotId: string, entryId: string, text: strin
     if (!send) return false;
   }
   const now = getSlot(slotId);
-  if (now.conversationId !== id || now.turn || now.remoteRunning || now.compacting) return false;
+  if (now.conversationId !== id || isWorking(now)) return false;
   const context = turnContext(slotId);
   if (!context) {
     toast(t("ai.err.noModel"), "error");
@@ -298,6 +302,7 @@ export async function editAndResend(slotId: string, entryId: string, text: strin
       conversation: withContext(s, started.conversation),
       entries: placeUserEntry(s.entries, started.user_entry),
     }));
+    keepSlotMode(runner.slotId, context.permission_mode);
     return true;
   } catch (e) {
     runner.dispose();
@@ -354,36 +359,56 @@ export async function stopTurn(slotId: string) {
     }
     const target = slotOf(id);
     if (target) await sendQueued(target);
+  } else if (slot.compacting && id) {
+    await api.ai_stop(id).catch(() => {});
   }
 }
 
-export async function compactConversation(slotId: string, instructions: string | null = null): Promise<boolean> {
+/**
+ * `then` runs once the summary is stored, before a message queued meanwhile goes, with the slot that shows the
+ * conversation by then: it may have moved (Connect to host).
+ */
+export async function compactConversation(
+  slotId: string,
+  instructions: string | null = null,
+  then?: (slotId: string) => void,
+): Promise<boolean> {
   const slot = getSlot(slotId);
   const id = slot.conversationId;
-  if (!id || slot.turn || slot.compacting || reverting(slotId)) return false;
+  if (!id || isWorking(slot) || reverting(slotId)) return false;
   const context = turnContext(slotId);
   if (!context) {
     toast(t("ai.err.noModel"), "error");
     return false;
   }
-  patchSlot(slotId, { compacting: true });
+  patchSlot(slotId, { compacting: true, compactRetry: null });
   noteChange(slotId);
   try {
-    const entry = await api.ai_compact(id, context, instructions);
-    // The slot that shows the conversation now: it may have moved meanwhile (Connect to host).
+    const entry = await api.ai_compact(id, context, instructions, (retry) => {
+      const target = slotOf(id);
+      if (target && getSlot(target).compacting) patchSlot(target, { compactRetry: retryWait(retry) });
+    });
     const target = slotOf(id);
     if (!target) return true;
     patchSlot(target, (s) => ({
       compacting: false,
       entries: upsertEntry(s.entries, entry),
-      conversation: s.conversation ? { ...s.conversation, context_start: entry.entry_id } : s.conversation,
+      conversation: s.conversation && { ...s.conversation, context_start: entry.entry_id },
     }));
     void reloadSlot(target);
+    then?.(target);
+    void sendQueued(target);
     return true;
   } catch (e) {
     const target = slotOf(id);
-    if (target) patchSlot(target, { compacting: false });
-    toast(aiErrorMessage(e), "error");
+    const stopped = toAppError(e).code === "cancelled";
+    if (target) {
+      patchSlot(target, { compacting: false });
+      // As after a turn: Stop sends the queued message, a failure gives it back.
+      if (stopped) void sendQueued(target);
+      else giveBackQueued(target);
+    }
+    if (!stopped) toast(aiErrorMessage(e), "error");
     return false;
   }
 }

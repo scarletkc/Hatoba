@@ -7,6 +7,7 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 use zeroize::Zeroizing;
 
+use crate::chat::ChatError;
 use crate::chatgpt::{self, ChatgptAuth};
 use crate::error::AiError;
 use crate::net;
@@ -74,7 +75,7 @@ impl fmt::Debug for ProviderConfig {
 
 /// How often a ChatGPT request refused with 503 before it streams is sent again, and the wait
 /// before the first retry (doubled for the next).
-const CHATGPT_503_RETRIES: u32 = 2;
+pub(crate) const CHATGPT_503_RETRIES: u32 = 2;
 const CHATGPT_503_WAIT: Duration = Duration::from_secs(1);
 
 impl ProviderConfig {
@@ -92,6 +93,16 @@ impl ProviderConfig {
         cancel: &CancellationToken,
         build: impl Fn(HeaderMap) -> reqwest::RequestBuilder,
     ) -> Result<reqwest::Response, AiError> {
+        self.send_with(CHATGPT_503_RETRIES, cancel, build).await
+    }
+
+    /// [`Self::send`] with `resends` for a 503: none for a caller that retries on its own.
+    pub(crate) async fn send_with(
+        &self,
+        resends: u32,
+        cancel: &CancellationToken,
+        build: impl Fn(HeaderMap) -> reqwest::RequestBuilder,
+    ) -> Result<reqwest::Response, AiError> {
         let Some(auth) = &self.chatgpt else {
             return net::send(build(self.headers()?), cancel).await;
         };
@@ -105,7 +116,7 @@ impl ProviderConfig {
                     refreshed = true;
                     token = auth.access_token(Some(&token), cancel).await?;
                 }
-                503 if retries < CHATGPT_503_RETRIES => {
+                503 if retries < resends => {
                     let wait = CHATGPT_503_WAIT * 2u32.pow(retries);
                     retries += 1;
                     tokio::select! {
@@ -119,15 +130,25 @@ impl ProviderConfig {
         }
     }
 
-    pub(crate) async fn error(
+    pub(crate) async fn failure(
         &self,
         response: reqwest::Response,
         cancel: &CancellationToken,
-    ) -> AiError {
+    ) -> ChatError {
         let failure = match net::read_http_error(response, cancel).await {
             Ok(failure) => failure,
-            Err(err) => return err,
+            Err(err) => return err.into(),
         };
+        let (cause, retry_after) = (failure.cause, failure.retry_after);
+        let error = self.explained(failure);
+        ChatError {
+            error,
+            cause,
+            retry_after,
+        }
+    }
+
+    fn explained(&self, failure: net::HttpFailure) -> AiError {
         if !self.is_chatgpt() {
             return failure.into_error();
         }

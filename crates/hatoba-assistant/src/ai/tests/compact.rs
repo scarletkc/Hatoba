@@ -16,7 +16,7 @@ async fn compaction_moves_the_context_start_to_the_summary() {
 
     let summary = f
         .manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
         .await
         .unwrap();
     assert!(!f.manager.0.seen.knows(&conv));
@@ -79,7 +79,7 @@ async fn a_compact_request_is_the_next_request_with_the_instruction_after_it() {
     f.idle(&conv).await;
 
     f.manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &context, None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &context, None, &|_| {})
         .await
         .unwrap();
     let requests = f.requests().await;
@@ -134,7 +134,7 @@ async fn an_anthropic_compact_request_keeps_the_prefix_and_asks_for_less_output(
         .await;
     let summary = f
         .manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
         .await
         .unwrap();
     assert!(matches!(summary, AiEntryView::Summary { .. }));
@@ -223,7 +223,7 @@ async fn a_compact_answer_without_a_summary_is_asked_again_without_tools() {
 
     let err = f
         .manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
         .await
         .unwrap_err();
     assert_eq!(err.code, ErrorCode::Ai);
@@ -233,7 +233,7 @@ async fn a_compact_answer_without_a_summary_is_asked_again_without_tools() {
 
     let summary = f
         .manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
         .await
         .unwrap();
     let AiEntryView::Summary { text, .. } = &summary else {
@@ -262,6 +262,163 @@ async fn a_compact_answer_without_a_summary_is_asked_again_without_tools() {
     let entries = f.entries(&conv);
     assert_eq!(entries.len(), 3);
     assert!(matches!(&entries[2].body, EntryBody::Summary { .. }));
+}
+
+fn too_long() -> ResponseTemplate {
+    ResponseTemplate::new(400).set_body_json(json!({"error": {
+        "message": "Your input exceeds the context window of this model.",
+        "code": "context_length_exceeded",
+    }}))
+}
+
+#[tokio::test]
+async fn a_conversation_too_long_to_compact_is_compacted_without_its_oldest_part() {
+    let f = Fixture::new(vec![
+        calls(&[("c1", "read_terminal", json!({}))]),
+        answer("The disk is fine."),
+        answer("The load is low."),
+        too_long(),
+        too_long(),
+        too_long(),
+        too_long(),
+        too_long(),
+        too_long(),
+        answer("SUMMARY: the disk is fine."),
+    ])
+    .await;
+    let (started, sink) = f.send(None, "check the disk").await;
+    let conv = started.conversation.id;
+    sink.done_with(AiFinish::ToolCalls).await;
+    let output = "/dev/sda1 42% ".repeat(200);
+    f.result(&conv, "c1", AiToolStatus::Ok, &output, None)
+        .await
+        .unwrap();
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv).await;
+    f.exchange(Some(&conv), "check the load", f.context()).await;
+
+    let compact = async || {
+        f.manager
+            .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
+            .await
+    };
+    let err = compact().await.unwrap_err();
+    assert!(err.detail.contains("exceeds the context window"), "{err:?}");
+    let sent = |body: &Value| {
+        [
+            "check the disk",
+            "/dev/sda1",
+            "The disk is fine.",
+            "check the load",
+            "The load is low.",
+            "Summarize the conversation so far",
+        ]
+        .map(|text| body.to_string().contains(text))
+    };
+    let requests = f.requests().await;
+    assert_eq!(
+        requests[3..].iter().map(sent).collect::<Vec<_>>(),
+        [
+            [true, true, true, true, true, true],
+            // The call goes with its result, so nothing answers a call that was left out.
+            [true, false, true, true, true, true],
+            [true, false, false, true, true, true],
+            [false, false, false, true, true, true],
+            // No turn goes on from it, so the last reply goes too when it alone is too long.
+            [false, false, false, true, false, true],
+        ]
+    );
+    assert!(!requests[4].to_string().contains("\"c1\""));
+    assert_eq!(f.entries(&conv).len(), 6);
+
+    let summary = compact().await.unwrap();
+    assert!(matches!(summary, AiEntryView::Summary { .. }));
+    let requests = f.requests().await;
+    assert_eq!(
+        requests[8..].iter().map(sent).collect::<Vec<_>>(),
+        [
+            [true, true, true, true, true, true],
+            [true, false, true, true, true, true],
+        ]
+    );
+    // The panel keeps what the summary was written without.
+    assert_eq!(f.entries(&conv).len(), 7);
+}
+
+#[tokio::test]
+async fn only_a_compaction_between_turns_leaves_out_the_last_results() {
+    let f = Fixture::new(vec![
+        calls(&[("c1", "read_terminal", json!({}))]),
+        calls(&[("c2", "read_terminal", json!({}))]),
+        too_long(),
+        // The turn would call the same tools again, and fill the context again.
+        too_long(),
+        // So would a retry, before its first request and in the turn.
+        too_long(),
+        too_long(),
+        too_long(),
+        too_long(),
+        // The user can still compact the conversation, and go on with something smaller.
+        too_long(),
+        too_long(),
+        answer("SUMMARY"),
+    ])
+    .await;
+    f.set_context_window(1_000);
+    let (started, sink) = f.send(None, "look at the screen").await;
+    let conv = started.conversation.id;
+    sink.done_with(AiFinish::ToolCalls).await;
+    f.result(&conv, "c1", AiToolStatus::Ok, "an old screen", None)
+        .await
+        .unwrap();
+    sink.until("the second call", |e| {
+        let done = |e: &&AiTurnEvent| matches!(e, AiTurnEvent::Done { .. });
+        e.iter().filter(done).count() == 2
+    })
+    .await;
+    f.result(&conv, "c2", AiToolStatus::Ok, &"z".repeat(4_000), None)
+        .await
+        .unwrap();
+    assert_eq!(sink.ended().await, AiTurnEndReason::Error);
+    let requests = f.requests().await;
+    let sent = |body: &Value| {
+        ["look at the screen", "an old screen", "zzzz"].map(|text| body.to_string().contains(text))
+    };
+    assert_eq!(
+        requests[2..].iter().map(sent).collect::<Vec<_>>(),
+        [[true, true, true], [true, false, true]]
+    );
+    assert!(summaries(&sink).is_empty());
+
+    f.idle(&conv).await;
+    let retry = f.retry(&conv, f.context()).unwrap();
+    assert_eq!(retry.ended().await, AiTurnEndReason::Error);
+    let requests = f.requests().await;
+    assert_eq!(
+        requests[4..].iter().map(sent).collect::<Vec<_>>(),
+        [
+            [true, true, true],
+            [true, false, true],
+            [true, true, true],
+            [true, false, true]
+        ]
+    );
+    assert!(summaries(&retry).is_empty());
+
+    f.idle(&conv).await;
+    f.manager
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
+        .await
+        .unwrap();
+    let requests = f.requests().await;
+    assert_eq!(
+        requests[8..].iter().map(sent).collect::<Vec<_>>(),
+        [
+            [true, true, true],
+            [true, false, true],
+            [true, false, false]
+        ]
+    );
 }
 
 #[test]
@@ -297,7 +454,7 @@ async fn compaction_is_refused_while_a_turn_runs() {
     sink.done_with(AiFinish::ToolCalls).await;
     let err = f
         .manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
         .await
         .unwrap_err();
     assert_eq!(err.code, ErrorCode::InvalidInput);
@@ -521,7 +678,7 @@ async fn a_retry_compacts_a_context_that_would_fill_the_window_and_only_once() {
         ResponseTemplate::new(400)
             .set_body_json(json!({"error": {"message": "prompt is too long"}})),
         answer("SUMMARY: the user asked about the disk."),
-        ResponseTemplate::new(503).set_body_json(json!({"error": {"message": "overloaded"}})),
+        refused(),
         answer("Recovered."),
     ])
     .await;

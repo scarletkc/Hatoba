@@ -15,8 +15,16 @@ pub enum AiError {
         status: u16,
         message: String,
     },
+    /// The request or its response broke off, so the same request may work next time.
     #[error("network error: {0}")]
     Network(String),
+    /// No connection could be made: offline, a failed DNS lookup, nothing listening.
+    #[error("network error: {0}")]
+    Connect(String),
+    /// The connection fails the same way each time until something is set up differently: TLS or
+    /// a certificate, a proxy that wants a sign-in, redirects without end.
+    #[error("network error: {0}")]
+    Setup(String),
     #[error("unexpected response: {0}")]
     Protocol(String),
     #[error("blocked: {0}")]
@@ -25,6 +33,10 @@ pub enum AiError {
     UnsupportedContentType(String),
     #[error("{0}")]
     SignIn(String),
+    /// A request made for a provider or a model that the settings no longer have, or have with
+    /// another protocol.
+    #[error("{0}")]
+    Outdated(String),
     /// Nothing was sent: a Workers AI base URL has no `/models`, and takes a request for it as a
     /// call to a model named `models`.
     #[error("no model list at this base URL")]
@@ -51,6 +63,8 @@ impl AiError {
             | Self::InvalidUrl(message)
             | Self::Config(message)
             | Self::Network(message)
+            | Self::Connect(message)
+            | Self::Setup(message)
             | Self::Protocol(message) => message.clone(),
             other => other.to_string(),
         }

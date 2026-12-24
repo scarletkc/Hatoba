@@ -7,13 +7,13 @@ vi.mock("@/ipc/api", async (importActual) => ({ ...(await importActual<typeof im
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
 const { useApp } = await import("@/app/store");
-const { blankSlot } = await import("./store");
+const { blankSlot, slotMode } = await import("./store");
 
-describe("blankSlot", () => {
+describe("slotMode", () => {
   it("starts new conversations in a mode this build knows", () => {
     useApp.setState({ prefs: readStoredPrefs(() => JSON.stringify({ ai_permission_mode: "ask_twice" })) });
-    expect(blankSlot().mode).toBe("manual");
+    expect(slotMode(blankSlot())).toBe("manual");
     useApp.setState({ prefs: readStoredPrefs(() => JSON.stringify({ ai_permission_mode: "bypass" })) });
-    expect(blankSlot().mode).toBe("bypass");
+    expect(slotMode(blankSlot())).toBe("bypass");
   });
 });

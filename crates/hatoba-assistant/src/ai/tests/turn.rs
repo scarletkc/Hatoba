@@ -2,19 +2,11 @@ use super::*;
 
 #[tokio::test]
 async fn a_provider_error_ends_the_turn_and_retry_goes_on() {
-    let f = Fixture::new(vec![
-        ResponseTemplate::new(503)
-            .set_body_json(json!({"error": {"message": "overloaded, try later"}})),
-        answer("Recovered."),
-    ])
-    .await;
+    let f = Fixture::new(vec![refused(), answer("Recovered.")]).await;
     let (started, sink) = f.send(None, "hi").await;
     let conv = started.conversation.id;
     assert_eq!(sink.ended().await, AiTurnEndReason::Error);
-    assert_eq!(
-        sink.errors(),
-        [(Some(503), "overloaded, try later".to_owned())]
-    );
+    assert_eq!(sink.errors(), [(Some(400), "refused".to_owned())]);
     f.idle(&conv).await;
     assert_eq!(f.entries(&conv).len(), 1);
 
@@ -157,11 +149,7 @@ async fn the_thinking_level_goes_with_every_request_and_stays_with_the_conversat
 
 #[tokio::test]
 async fn a_retry_keeps_the_level_it_was_sent_with() {
-    let f = Fixture::new(vec![
-        ResponseTemplate::new(503).set_body_json(json!({"error": {"message": "busy"}})),
-        answer("Recovered."),
-    ])
-    .await;
+    let f = Fixture::new(vec![refused(), answer("Recovered.")]).await;
     let (started, sink) = f.send(None, "hi").await;
     let conv = started.conversation.id;
     assert_eq!(sink.ended().await, AiTurnEndReason::Error);

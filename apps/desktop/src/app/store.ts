@@ -43,7 +43,8 @@ export function hostEditPage(host: AnyHostView): "host-edit" | "telnet-edit" | "
 export type Phase = "boot" | "onboarding" | "locked" | "unlocked";
 
 export type SettingsTab = "general" | "appearance" | "terminal" | "proxies" | "security" | "ai" | "about";
-export type SettingsSection = "memory";
+/** `provider`: the ID of the provider whose form opens. */
+export type SettingsSection = "memory" | { provider: string };
 
 export { DEFAULT_PREFS };
 
@@ -213,10 +214,9 @@ export const useApp = create<AppState>((set, get) => ({
     set({ settingsOpen, settingsTab: tab ?? null, settingsSection: section ?? null }),
   focusSearch: (text) => set((s) => ({ searchFocusTick: s.searchFocusTick + 1, searchFocusText: text ?? null })),
   refreshSynced: () => set((s) => ({ syncTick: s.syncTick + 1 })),
-  lock: async () => {
-    await api.vault_lock();
-    set({ phase: "locked", lockReason: "manual", settingsOpen: false });
-  },
+  // `vault://locked` shows the lock screen. The command returns seconds later, once the MCP servers stopped,
+  // and the user may have unlocked again by then.
+  lock: () => api.vault_lock(),
 }));
 
 export function resolveLocale(prefs: LocalPrefs): Locale {

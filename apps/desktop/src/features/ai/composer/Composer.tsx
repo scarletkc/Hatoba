@@ -42,7 +42,7 @@ import { useCommandMenu } from "./CommandMenu";
 import { commandDraft, findBuiltin, leadingCommand, type BuiltinCommand } from "./commands";
 import { ComposerAttachments, QueuedAttachments, usePendingAttachments, useTerminalSelection } from "./AttachmentChips";
 import { composeMessage, isLongPaste } from "@/lib/ai/attachments";
-import { worthCompacting } from "@/lib/ai/compaction";
+import { compactable, worthCompacting } from "@/lib/ai/compaction";
 import { chosenEffort, effectiveEffort, effortKey, modelEfforts, type EffortPick } from "@/lib/ai/effort";
 import {
   AUTO_COMPACT_RATIO,
@@ -59,7 +59,18 @@ import { failedServers, loadMcp, toolsMenuRows, useMcp } from "../mcp";
 import { chats, conversationModel, findModel, judgeChosen, sameModel } from "@/lib/ai/models";
 import { messageAttachments, messageText, takenBeside } from "../queue";
 import { canAskSide } from "../side";
-import { getSlot, patchDraft, patchSlot, slotGeneration, slotOf, useAi, type QueuedMessage } from "../store";
+import {
+  contextStartOf,
+  getSlot,
+  isWorking,
+  patchDraft,
+  patchSlot,
+  slotGeneration,
+  slotMode,
+  slotOf,
+  useAi,
+  type QueuedMessage,
+} from "../store";
 import { MODE_ICON } from "../tools";
 import s from "./Composer.module.css";
 
@@ -126,17 +137,16 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
         entries: cur?.entries ?? EMPTY_ENTRIES,
         model: cur?.model ?? null,
         effort: cur?.effort ?? null,
-        mode: cur?.mode ?? defaultMode,
+        mode: slotMode(cur, defaultMode),
         draft: cur?.draft ?? "",
         queued: cur?.queued ?? null,
         compacting: cur?.compacting ?? false,
         loading: cur?.loading ?? false,
-        remoteRunning: cur?.remoteRunning ?? false,
+        busy: isWorking(cur),
         mcpOff: cur?.mcpOff ?? EMPTY_STRINGS,
         screen: cur?.screen ?? null,
         suggestion: cur ? shownSuggestion(cur) : null,
         dropsSuggestion: cur ? suggestionOutdated(cur) : false,
-        hasTurn: !!cur?.turn,
         pendingBytes: Math.ceil((cur?.turn?.live?.bytes ?? 0) / LIVE_BYTE_STEP) * LIVE_BYTE_STEP,
       };
     }),
@@ -146,7 +156,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
     [slot.entries, providers, settings, slot.model],
   );
   const platform = useApp((st) => st.info.platform);
-  const busy = slot.hasTurn || slot.remoteRunning;
+  const { busy } = slot;
   const queued = slot.queued;
   const sideKey = shortcutLabel(platform, "Alt+Enter", "⌥↩");
   const sendKey = shortcutLabel(platform, "Ctrl+Enter", "⌘↩");
@@ -210,7 +220,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
     () => worthCompacting(slot.entries, contextStart, meter.warn),
     [slot.entries, contextStart, meter.warn],
   );
-  const canCompact = !!slot.conversationId && !busy && !slot.compacting && enoughToCompact;
+  const canCompact = !!slot.conversationId && !busy && enoughToCompact;
   const canSend = (!!slot.draft.trim() || !!queued) && !!model && !blocked;
   // While a turn runs, Rust asks with the turn's model, not the one picked here that the fit is measured
   // against, so the provider's own limit decides.
@@ -263,7 +273,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
           return;
         }
         // As Alt+Enter: with no turn running, a question that does not fit the context waits.
-        if (!s.turn && !s.remoteRunning && blocked) {
+        if (!isWorking(s) && blocked) {
           toast(t("ai.fit.blocked"), "error");
           return;
         }
@@ -275,11 +285,11 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
         if (rest) patchSlot(slotId, (cur) => ({ draft: cur.draft ? `${rest}\n\n${cur.draft}` : rest }));
         return;
       case "compact":
-        if (!s.conversationId || s.entries.length === 0) {
+        if (!s.conversationId || !compactable(s.entries, contextStartOf(s))) {
           toast(t("ai.cmd.compact.nothing"), "error");
           return;
         }
-        if (s.turn || s.remoteRunning || s.compacting) {
+        if (isWorking(s)) {
           toast(t("ai.cmd.compact.busy"), "error");
           return;
         }
@@ -343,12 +353,12 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
       }
     }
     const now = getSlot(slotId);
-    const running = !!now.turn || now.remoteRunning;
+    const working = isWorking(now);
     if (how === "side") {
-      if (model && (running || !blocked) && canAskSide(now, raw)) askSideQuestion(slotId, raw);
+      if (model && (working || !blocked) && canAskSide(now, raw)) askSideQuestion(slotId, raw);
       return;
     }
-    if (how === "enter" && running) {
+    if (how === "enter" && working) {
       if (raw.trim() && model && !blocked) queueMessage(slotId, raw);
       return;
     }
@@ -460,7 +470,9 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
           placeholder={
             slot.suggestion ??
             (busy && slot.conversationId
-              ? t("ai.input.placeholderBusy", { send: sendKey, side: sideKey })
+              ? slot.compacting
+                ? t("ai.input.placeholderCompacting", { send: sendKey })
+                : t("ai.input.placeholderBusy", { send: sendKey, side: sideKey })
               : tools
                 ? t("ai.input.placeholder")
                 : t("ai.input.placeholderChat"))
@@ -646,6 +658,13 @@ const ModelPicker = memo(function ModelPicker({
     };
   }, [openRef, entries, menu]);
 
+  const wanted = useAi((st) => st.modelMenu === slotId);
+  useEffect(() => {
+    if (!wanted) return;
+    useAi.setState({ modelMenu: null });
+    openRef.current?.();
+  }, [wanted, openRef]);
+
   const modelName = current ? current.model.name || current.model.id : null;
   const name = modelName ?? value?.model_id ?? t("ai.model.none");
   const level = current ? t(effortKey(effort)) : null;
@@ -689,7 +708,6 @@ function ModeButton({ slotId, mode }: { slotId: string; mode: AiPermissionMode }
   const judge = useAi((st) => judgeChosen(st.catalog.providers, st.catalog.settings));
 
   const choose = async (next: AiPermissionMode) => {
-    if (next === mode) return;
     if (next === "auto" && !judge) return;
     if (next === "bypass" && !useApp.getState().prefs.ai_bypass_confirmed) {
       const ok = await confirm({

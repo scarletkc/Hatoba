@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef } from "react";
-import { Button, ErrorText, Icon, LinkButton, PopupSelect, StatusLine, TextField, isImeEvent } from "@hatoba/ui";
-import { errorMessage } from "@/app/errors";
+import { Button, ErrorText, PopupSelect, StatusLine, TextField, isImeEvent } from "@hatoba/ui";
 import { Field } from "@/features/keys/Field";
 import { useT } from "@/i18n";
-import { api, toAppError } from "@/ipc/api";
+import { api, appError, toAppError } from "@/ipc/api";
 import type { AppError, SyncConfigInput } from "@/ipc/types";
-import { API_TOKENS_URL, openExternal } from "@/lib/external";
-import { EMPTY_D1, type D1Form } from "./wizardTypes";
+import { DeployErrorLink } from "./DeployStep";
+import { deployError } from "./syncUtils";
+import { EMPTY_D1, type D1Form, type Probe } from "./wizardTypes";
 import { BackContinue, WizardFrame, WizardTitle } from "./WizardFrame";
 import s from "./Wizard.module.css";
 
@@ -35,10 +35,8 @@ export function D1Step({
     api_token: form.apiToken.trim(),
   });
 
-  const failure = (error: AppError | null) =>
-    error?.code === "sync_offline"
-      ? { message: errorMessage(t, error), offline: true }
-      : { message: t("sync.token.err"), offline: false };
+  const failed = (error: AppError): Probe => ({ status: "failed", message: deployError(t, error), error });
+  const accountError = verify.status === "failed" && verify.error?.field === "account_id" ? verify.message : null;
 
   // Only the latest request's answer counts, for the credentials in the fields: whether the
   // database holds a vault decides the flow. A new request, an edit and leaving the step all end
@@ -77,12 +75,12 @@ export function D1Step({
     try {
       const result = await api.sync_test(config(""));
       if (n !== epoch.current) return;
-      if (!result.ok) return update({ verify: { status: "failed", ...failure(result.error) } });
+      if (!result.ok) return update({ verify: failed(result.error ?? appError("sync", "")) });
       const databases = result.databases ?? [];
       update({ verify: { status: "ok", result }, databases });
       if (databases.length === 1) void pickDatabase(databases[0].id);
     } catch (e) {
-      if (n === epoch.current) update({ verify: { status: "failed", ...failure(toAppError(e)) } });
+      if (n === epoch.current) update({ verify: failed(toAppError(e)) });
     }
   };
 
@@ -111,12 +109,13 @@ export function D1Step({
     >
       <WizardTitle title={t("sync.d1.title")} body={t("sync.d1.body")} />
       <div className={s.fields}>
-        <Field label={t("sync.accountId")} htmlFor={accountId}>
+        <Field label={t("sync.accountId")} htmlFor={accountId} error={accountError}>
           <TextField
             id={accountId}
             mono
             large
             value={form.accountId}
+            invalid={!!accountError}
             onChange={(e) => reset({ accountId: e.target.value })}
             onKeyDown={(e) => e.key === "Enter" && !isImeEvent(e) && void runVerify()}
           />
@@ -128,19 +127,14 @@ export function D1Step({
             large
             secret
             value={form.apiToken}
-            invalid={verify.status === "failed"}
+            invalid={verify.status === "failed" && !accountError}
             onChange={(e) => reset({ apiToken: e.target.value })}
             onKeyDown={(e) => e.key === "Enter" && !isImeEvent(e) && void runVerify()}
           />
-          {verify.status === "failed" && (
+          {verify.status === "failed" && !accountError && (
             <ErrorText icon="warning-circle" className={s.tokenError}>
               <div>{verify.message}</div>
-              <LinkButton onClick={() => void openExternal(API_TOKENS_URL)}>
-                <span className={s.externalLink}>
-                  {t("sync.token.edit")}
-                  <Icon name="arrow-up-right" />
-                </span>
-              </LinkButton>
+              <DeployErrorLink error={verify.error ?? null} />
             </ErrorText>
           )}
           <div className={s.testRow}>

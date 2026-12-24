@@ -2,6 +2,11 @@ import type { AiEntryView } from "@/ipc/types";
 import { type Note, parseMessage, SUMMARY_NOTES } from "./attachments";
 import { contextEntries, entryText, estimateTokens } from "./meter";
 
+/** As in Rust: a context that is only a summary has nothing left to summarize. */
+export function compactable(entries: AiEntryView[], contextStart: string | null): boolean {
+  return contextEntries(entries, contextStart).some((e) => e.role === "user" || e.role === "assistant");
+}
+
 /** Below this, the summary would be about as long as the messages it replaces. */
 export const MIN_COMPACT_TOKENS = 2000;
 

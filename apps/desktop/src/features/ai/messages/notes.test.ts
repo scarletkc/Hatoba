@@ -6,12 +6,12 @@ import { noteLabel, noteTitle, shownNotes } from "./notes";
 const tr = (locale: Locale) => (key: MessageKey, params?: Params) => translate(locale, key, params);
 
 describe("notes as dividers", () => {
-  it("say that the user stopped the reply before the message", () => {
+  it("say that the reply before the message was cut off", () => {
     const note = { kind: "interrupted" } as const;
-    expect(noteLabel(tr("en"), note)).toBe("Previous reply stopped");
-    expect(noteTitle(tr("en"), note)).toBe("Previous reply stopped");
-    expect(noteLabel(tr("zh-CN"), note)).toBe("上一条回复已被停止");
-    expect(noteLabel(tr("ja"), note)).toBe("前の返信は停止されました");
+    expect(noteLabel(tr("en"), note)).toBe("Previous reply cut off");
+    expect(noteTitle(tr("en"), note)).toBe("Previous reply cut off");
+    expect(noteLabel(tr("zh-CN"), note)).toBe("上一条回复中断了");
+    expect(noteLabel(tr("ja"), note)).toBe("前の返信は途中で切れました");
   });
 
   it("say where the conversation moved and where it was", () => {
@@ -78,7 +78,7 @@ describe("notes as dividers", () => {
     );
     const parts = parseMessage(stored);
     expect(parts.notes.map((n) => noteLabel(tr("en"), n))).toEqual([
-      "Previous reply stopped",
+      "Previous reply cut off",
       "Moved to two (was on one)",
       "Terminal now available",
       "Switched to B (was A)",

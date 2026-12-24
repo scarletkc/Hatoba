@@ -4,9 +4,9 @@ import { api, toAppError } from "@/ipc/api";
 import type { AiTurnContext } from "@/ipc/types";
 import { messageText } from "../queue";
 import { approvalCall, canAskSide, newSideQuestion, reduceSideEvent, sideRunning, type SideQuestion } from "../side";
-import { getSlot, inBackground, patchDraft, patchSlot, slotOf, type QueuedMessage } from "../store";
+import { contextStartOf, getSlot, inBackground, patchDraft, patchSlot, slotOf, type QueuedMessage } from "../store";
 import { extraId } from "./attach";
-import { aiErrorMessage, turnContext } from "./context";
+import { requestError, turnContext } from "./context";
 import { takeInput } from "./queued";
 
 let sideSeq = 0;
@@ -78,6 +78,7 @@ export function retrySideQuestion(slotId: string) {
 
 async function runSide(slotId: string, q: SideQuestion, context: AiTurnContext, approval: string | null) {
   patchSlot(slotId, { side: q });
+  const contextStart = contextStartOf(getSlot(slotId));
   const update = (f: (cur: SideQuestion) => SideQuestion) => patchSide(q.conversationId, q.id, f);
   try {
     const answer = await api.ai_side_question(
@@ -94,7 +95,10 @@ async function runSide(slotId: string, q: SideQuestion, context: AiTurnContext, 
     if (toAppError(e).code === "cancelled") update((cur) => (sideRunning(cur) ? { ...cur, phase: "stopped" } : cur));
     // What streamed before the failure goes: it may be the start of an answer that was dropped. A failure
     // that comes after the user stopped the question changes nothing.
-    else update((cur) => (sideRunning(cur) ? { ...cur, phase: "error", answer: "", error: aiErrorMessage(e) } : cur));
+    else
+      update((cur) =>
+        sideRunning(cur) ? { ...cur, phase: "error", answer: "", error: requestError(e, contextStart) } : cur,
+      );
   }
 }
 

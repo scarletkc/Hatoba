@@ -6,9 +6,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value, json};
 
+use super::cause::{is_invalid_request, status_in};
 use super::request;
 use super::{
-    Assembled, Assembler, ChatRequest, Emit, ProtocolAdapter, RefusalKey, RefusalMemory,
+    Assembled, Assembler, ChatError, ChatRequest, Emit, ProtocolAdapter, RefusalKey, RefusalMemory,
     StreamEvent, rejects_effort, rejects_stream_options,
 };
 use crate::entry::{Finish, ToolCall, Usage};
@@ -104,19 +105,12 @@ fn merge_tool_calls(target: &mut Map<String, Value>, calls: &[Value]) {
     }
 }
 
-fn stream_error(error: &Value) -> AiError {
-    let status = ["code", "status"]
-        .iter()
-        .find_map(|k| error.get(*k).and_then(Value::as_u64))
-        .filter(|s| (400..600).contains(s))
-        .unwrap_or(500);
+fn stream_error(error: &Value) -> ChatError {
+    let status = status_in(error).unwrap_or(if is_invalid_request(error) { 400 } else { 500 });
     let message = message_of(&json!({ "error": error }))
         .or_else(|| error.as_str().map(str::to_owned))
         .unwrap_or_else(|| "the provider reported an error".into());
-    AiError::Http {
-        status: u16::try_from(status).unwrap_or(500),
-        message,
-    }
+    ChatError::in_stream(status, message, error)
 }
 
 fn first_u64(object: &Value, keys: &[&str]) -> Option<u64> {
@@ -160,7 +154,7 @@ impl ChatCompletionsStream {
         Self::default()
     }
 
-    fn on_chunk(&mut self, chunk: &Value, emit: &mut Emit<'_>) -> Result<(), AiError> {
+    fn on_chunk(&mut self, chunk: &Value, emit: &mut Emit<'_>) -> Result<(), ChatError> {
         if let Some(error) = chunk.get("error").filter(|e| !e.is_null()) {
             return Err(stream_error(error));
         }
@@ -230,7 +224,7 @@ impl Assembler for ChatCompletionsStream {
         name: Option<&str>,
         data: &str,
         emit: &mut Emit<'_>,
-    ) -> Result<(), AiError> {
+    ) -> Result<(), ChatError> {
         if data == "[DONE]" {
             self.done = true;
             return Ok(());
@@ -239,10 +233,7 @@ impl Assembler for ChatCompletionsStream {
         if name == Some("error") {
             return Err(match parsed {
                 Ok(value) => stream_error(value.get("error").unwrap_or(&value)),
-                Err(_) => AiError::Http {
-                    status: 500,
-                    message: clean_message(data),
-                },
+                Err(_) => ChatError::in_stream(500, clean_message(data), &Value::Null),
             });
         }
         let chunk =
@@ -250,7 +241,7 @@ impl Assembler for ChatCompletionsStream {
         self.on_chunk(&chunk, emit)
     }
 
-    fn on_json(&mut self, body: Value, emit: &mut Emit<'_>) -> Result<(), AiError> {
+    fn on_json(&mut self, body: Value, emit: &mut Emit<'_>) -> Result<(), ChatError> {
         self.on_chunk(&body, emit)?;
         self.done = true;
         Ok(())
@@ -380,10 +371,10 @@ impl ProtocolAdapter for ChatCompletionsAdapter {
     fn finish_stream(
         &self,
         _built: &request::Built,
-        result: Result<Assembled, AiError>,
+        result: Result<Assembled, ChatError>,
         _request_id: Option<String>,
         _on_event: &mut Emit<'_>,
-    ) -> Result<Assembled, AiError> {
+    ) -> Result<Assembled, ChatError> {
         if result.is_ok() {
             if self.confirming_stream_options {
                 REFUSED_STREAM_OPTIONS.note_refused(&self.key);
@@ -402,13 +393,12 @@ mod tests {
 
     fn feed(event: Option<&str>, data: &str) -> Result<(), AiError> {
         let mut stream = ChatCompletionsStream::new();
-        stream.on_event(
-            &SseEvent {
-                event: event.map(str::to_owned),
-                data: data.to_owned(),
-            },
-            &mut |_| {},
-        )
+        let event = SseEvent {
+            event: event.map(str::to_owned),
+            data: data.to_owned(),
+        };
+        let fed = stream.on_event(&event, &mut |_| {});
+        fed.map_err(|failure| failure.error)
     }
 
     #[test]
@@ -426,6 +416,24 @@ mod tests {
         assert_eq!(
             feed(None, r#"{"error":{"message":"bad","code":"server_error"}}"#),
             http(500, "bad")
+        );
+        assert_eq!(
+            feed(
+                None,
+                r#"{"error":{"message":"no","type":"invalid_request_error","code":"400"}}"#
+            ),
+            http(400, "no")
+        );
+        assert_eq!(
+            feed(
+                None,
+                r#"{"error":{"message":"no","type":"invalid_request_error","code":null}}"#
+            ),
+            http(400, "no")
+        );
+        assert_eq!(
+            feed(None, r#"{"error":{"message":"busy","code":"503"}}"#),
+            http(503, "busy")
         );
         assert_eq!(
             feed(

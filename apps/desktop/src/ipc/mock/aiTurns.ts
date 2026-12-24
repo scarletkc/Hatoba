@@ -14,6 +14,7 @@ import { formatTarget, sameTarget } from "@/session/quickConnect";
 import type {
   AiEffort,
   AiEntryView,
+  AiErrorCause,
   AiToolCall,
   AiToolStatus,
   AiTurnContext,
@@ -42,6 +43,32 @@ export interface AiTurnsDeps {
   pendingReverts(convId: string, earlier: AiEntryView[]): Note[];
 }
 
+/** What the first request fails with, by the `?ai=` value that asks for it. */
+const ERRORS: Record<string, { status: number | null; message: string; cause: AiErrorCause }> = {
+  error: {
+    status: 529,
+    message: "Overloaded: the service is temporarily overloaded, please try again later.",
+    cause: "provider",
+  },
+  "error-access": { status: 401, message: "Incorrect API key provided.", cause: "access" },
+  "error-model": { status: 404, message: "The model `gpt-x` does not exist.", cause: "unknown_model" },
+  "error-context": {
+    status: 400,
+    message: "prompt is too long: 215034 tokens > 200000 maximum",
+    cause: "context_too_long",
+  },
+  "error-quota": {
+    status: 429,
+    message: "You exceeded your current quota, please check your plan and billing details.",
+    cause: "quota",
+  },
+  "error-network": {
+    status: null,
+    message: "network error: could not connect to the server: invalid peer certificate: UnknownIssuer",
+    cause: "network",
+  },
+};
+
 export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsDeps) {
   const {
     deps,
@@ -56,6 +83,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     verdicts,
     newId,
     fail,
+    failures,
     unanswered,
     store,
     sleep,
@@ -89,7 +117,9 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     if (turns.get(turn.convId) === turn) turns.delete(turn.convId);
   }
 
+  /** Like Rust's stop, which every message, edit and retry does first: it ends a compaction too. */
   function stopTurn(convId: string): AiEntryView[] {
+    compacting.delete(convId);
     const turn = turns.get(convId);
     const c = convs.get(convId);
     if (turn) turn.timers.forEach((t) => clearTimeout(t));
@@ -218,13 +248,14 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     });
     if (!(await sleep(turn, 450))) return;
     if (flags.has("effortfail") && (await sentEffort(turn))) turn.emit({ kind: "effort_ignored" });
-    if (flags.has("error") && !errorShown) {
+    for (const retry of failures()) {
+      turn.emit({ kind: "retrying", retry });
+      if (!(await sleep(turn, retry.wait_ms))) return;
+    }
+    const error = errorShown ? undefined : Object.keys(ERRORS).find((flag) => flags.has(flag));
+    if (error) {
       errorShown = true;
-      turn.emit({
-        kind: "error",
-        status: 529,
-        message: "Overloaded: the service is temporarily overloaded, please try again later.",
-      });
+      turn.emit({ kind: "error", ...ERRORS[error] });
       endTurn(turn, "error");
       return;
     }

@@ -26,7 +26,7 @@ import { cx } from "@/lib/cx";
 import { formatTarget } from "@/session/quickConnect";
 import { GroupDialog } from "./GroupDialog";
 import { ProtocolRow } from "./ProtocolRow";
-import { proxyDeleted, type CommonHostForm, type HostEditor, type SharedHostForm } from "./useHostEditor";
+import { isDeleted, proxyDeleted, type CommonHostForm, type HostEditor, type SharedHostForm } from "./useHostEditor";
 import s from "./HostEditPage.module.css";
 
 type Patch<Field extends string, Form = SharedHostForm> = (p: Partial<Form>, field?: Field) => void;
@@ -279,7 +279,8 @@ export function GroupAndTagRows({ form, patch }: { form: CommonHostForm; patch: 
             <PopupSelect
               ariaLabel={t("hosts.f.group")}
               icon="folder-simple"
-              value={form.groupId}
+              // A group deleted while the editor is open is no group, as Rust saves it.
+              value={isDeleted(groups, form.groupId) ? null : form.groupId}
               options={groupOptions}
               minWidth={240}
               onChange={(groupId) => patch({ groupId })}

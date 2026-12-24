@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiConversationDetail, AiConversationView, AiEntryView } from "@/ipc/types";
 
 const backend = vi.hoisted(() => ({
+  stops: [] as string[],
   gets: [] as { id: string; resolve: (d: AiConversationDetail) => void; reject: (err: unknown) => void }[],
 }));
 
@@ -14,13 +15,15 @@ vi.mock("@/ipc/api", async (importActual) => {
         prop === "ai_conversation_get"
           ? (id: string) =>
               new Promise<AiConversationDetail>((resolve, reject) => backend.gets.push({ id, resolve, reject }))
-          : Reflect.get(target, prop),
+          : prop === "ai_stop"
+            ? async (id: string) => void backend.stops.push(id)
+            : Reflect.get(target, prop),
     }),
   };
 });
 
-const { blankSlot, setSlot, useAi } = await import("../store");
-const { isReloadingSlot, reloadSlot } = await import("./slots");
+const { blankSlot, getSlot, setSlot, useAi } = await import("../store");
+const { detachSlot, isReloadingSlot, reloadSlot } = await import("./slots");
 
 const conversation = (id: string, title = "Chat"): AiConversationView => ({
   id,
@@ -55,8 +58,27 @@ function detail(entries: AiEntryView[], running = true): AiConversationDetail {
 
 beforeEach(() => {
   backend.gets.length = 0;
+  backend.stops.length = 0;
   useAi.setState({ slots: {}, background: {}, history: null });
   setSlot("home", { ...blankSlot("auto"), conversationId: "c1", remoteRunning: true });
+});
+
+describe("a compaction", () => {
+  it("is not taken for one an earlier page started", async () => {
+    setSlot("home", { ...blankSlot("auto"), conversationId: "c1", compacting: true });
+    const reload = reloadSlot("home");
+    backend.gets[0].resolve(detail([userEntry("e1", "hello")], true));
+    await reload;
+    expect(getSlot("home").remoteRunning).toBe(false);
+  });
+
+  it("stops with the tab that closes, also in its background", () => {
+    setSlot("t1", { ...blankSlot("auto"), conversationId: "c1", compacting: true });
+    setSlot("bg-1", { ...blankSlot("auto"), conversationId: "c2", compacting: true });
+    useAi.setState({ background: { "bg-1": "t1" } });
+    detachSlot("t1");
+    expect(backend.stops).toEqual(["c1", "c2"]);
+  });
 });
 
 describe("reloadSlot", () => {

@@ -4,16 +4,23 @@ Settings are in `references/ai-settings.md`, the panel in `references/ai-panel.m
 
 ## The provider returned an error
 
-A failed request ends the turn with a banner in the panel ("The request failed", or "The provider returned an error (HTTP N)") and a **Retry** button. The provider's own message follows, untranslated. Typical statuses:
+When a request fails for a passing reason (the provider is overloaded or limits the rate, or the connection breaks), Hatoba sends it again by itself, up to 10 times in all (3 when the provider goes silent for five minutes each time). Meanwhile the panel shows why and when, such as "Overloaded (HTTP 529) · retrying in 8 s · attempt 2/10". With no connection to the provider at all it keeps trying, soon once a minute, with no attempt number, and shows what went wrong under the countdown. If this computer is online, check the **Base URL**, that a local model server runs, and the proxy; the next attempt uses the corrected settings. Deleting the provider or the model, or changing the provider's protocol, ends the wait with an error at the next attempt: choose another model if yours is gone, then **Retry**. **Stop** or Esc ends the wait; the message stays, so send another or use **Edit and Resend** to go on.
 
-| Status | Usual cause | What to do |
-|---|---|---|
-| 401, 403 | The API key is wrong, expired or lacks access to the model; for the Anthropic protocol, the wrong **Auth Header** | Edit the provider: **Replace** the key; try the other **Auth Header** |
-| 404 | The **Base URL** is wrong (a missing `/v1` for Chat Completions or Responses) or the model ID does not exist | Fix the base URL; check the model ID with **Fetch Models** |
-| 400 | The provider rejected the request: the model does not support tool calls or a parameter, or the conversation is too long | Choose a model that supports tools; use **Compact Conversation**; check **Max Output** |
-| 413, "context length" | The conversation is over the model's context window | Use **Compact Conversation**, or start a **New Conversation**; set the right **Context** value for the model |
-| 429 | Rate limit or quota used up | Wait, or switch model or provider |
-| 5xx | The provider has a problem | **Retry** later |
+Any other failure, and one that lasts, ends the turn with a banner in the panel and a **Retry** button. The banner names the cause when the provider's answer tells it, or else says "The request failed" or "The provider returned an error (HTTP N)". The provider's own message follows, untranslated.
+
+| Banner | What to do |
+|---|---|
+| "The provider refused the API key or sign-in" (usually 401): the key is wrong, expired or lacks access; for the Anthropic protocol, the wrong **Auth Header** | **Open Settings → AI** opens the provider: **Replace** the key; try the other **Auth Header** |
+| "The provider doesn’t offer this model" | **Choose Model** opens the model picker; check the model ID with **Fetch Models** |
+| "The conversation no longer fits the model’s context window" | **Compact and Retry** compacts the conversation, then sends the request again. After a compaction started elsewhere, such as `/compact`, the banner says "The last request still has no answer.", and **Retry** sends it. Or start a **New Conversation**; set the right **Context** value for the model. With "Request too large … tokens per min", the account's rate limit is below the size of the request: a higher usage tier or another model helps too |
+| "The account’s quota is used up" | Add credit at the provider or wait for the quota to reset, or switch to another provider's model |
+| "The provider’s rate limit was reached", "The provider is having trouble" | **Retry** later, or **Choose Model** |
+| "The connection to the provider failed" | Check the network, the proxy and the **Base URL**, then **Retry** |
+| Any other error with 403 | The provider does not allow this request, for example from this country or region, for this account or because of its content; its message says why |
+| Any other error with 404 | The **Base URL** is usually wrong (a missing `/v1` for Chat Completions or Responses) |
+| Any other error with 400 | The provider rejected the request: the model does not support tool calls or a parameter. Choose a model that supports tools; check **Max Output** |
+
+A reply that breaks off halfway keeps its text, and none of its tool calls runs. **Retry** asks for the reply again; that part stays until the new reply takes its place.
 
 Other labels: **Stop**.
 

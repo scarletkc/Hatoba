@@ -348,7 +348,7 @@ describe("Hatoba's notes", () => {
     // interrupted_block, host_change_block, terminal_change_block, shell_change_block and
     // model_change_block in crates/hatoba-ai/src/tools/notes.rs.
     expect(noteBlock(stopped)).toBe(
-      "<interrupted>\nThe user stopped your reply to their previous message. What you had written of it, if anything, ends where it was cut off; anything you were still writing, tool calls included, was not kept.\n</interrupted>",
+      "<interrupted>\nYour reply to the user's previous message was cut off: the user stopped it, or its connection failed. What you had written of it, if anything, ends there; anything you were still writing, tool calls included, was not kept.\n</interrupted>",
     );
     expect(noteBlock(moved)).toBe(
       '<host_change from="staging-web" to="prod-db">\nScreens and command output before this message came from "staging-web".\n</host_change>',

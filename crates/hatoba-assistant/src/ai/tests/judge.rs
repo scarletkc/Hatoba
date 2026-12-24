@@ -816,7 +816,7 @@ async fn in_auto_the_first_message_and_a_summary_name_the_mode() {
     f.exchange(Some(&conv), "second", auto(&f)).await;
     let summary = f
         .manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &auto(&f), None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &auto(&f), None, &|_| {})
         .await
         .unwrap();
     let AiEntryView::Summary { text, .. } = &summary else {

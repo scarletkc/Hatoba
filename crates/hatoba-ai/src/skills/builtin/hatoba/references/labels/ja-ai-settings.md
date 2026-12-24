@@ -228,7 +228,25 @@ The labels that these files name in English, as the interface shows them in Japa
 | The response hit the model’s output limit and was cut off. | 応答がモデルの出力上限に達したため、途中で切れました。 |
 | The model declined to respond. | モデルが応答を断りました。 |
 | The model ended its reply without an answer. | モデルが回答を出さずに応答を終えました。 |
+| The last request still has no answer. | 前回のリクエストにはまだ回答がありません。 |
 | The request failed | リクエストに失敗しました |
+| The provider refused the API key or sign-in | プロバイダーが API キーまたはサインインを拒否しました |
+| The provider doesn’t offer this model | プロバイダーにこのモデルがありません |
+| The conversation no longer fits the model’s context window | 会話が長く、モデルのコンテキストウィンドウに収まりません |
+| The account’s quota is used up | アカウントの利用枠を使い切りました |
+| The provider’s rate limit was reached | プロバイダーのレート制限に達しました |
+| The provider is having trouble | プロバイダー側で問題が起きています |
+| The connection to the provider failed | プロバイダーとの接続に失敗しました |
+| Choose Model | モデルを選択 |
+| Compact and Retry | 圧縮して再試行 |
+| Open Settings → AI | 設定 → AI を開く |
+| Overloaded | 過負荷 |
+| Provider error | プロバイダーのエラー |
+| Rate limited | レート制限 |
+| Connection lost | 接続が切れました |
+| Can’t reach the provider | プロバイダーに接続できません |
+| retrying in {s} s | {s} 秒後に再試行 |
+| attempt {n}/{total} | {n}/{total} 回目 |
 | The model gave no answer. | モデルから回答がありませんでした。 |
 | Add a model in Settings → AI first. | 先に設定 → AI でモデルを追加してください。 |
 | This conversation can’t be opened. | この会話を開けません。 |
@@ -236,7 +254,6 @@ The labels that these files name in English, as the interface shows them in Japa
 | The search failed. | 検索に失敗しました。 |
 | Stop | 停止 |
 | Retry | 再試行 |
-| Compact Conversation | 会話を圧縮 |
 | Auth Header | 認証ヘッダー |
 | Replace | 置き換え |
 | Fetch Models | モデル一覧を取得 |
