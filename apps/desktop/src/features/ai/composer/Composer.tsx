@@ -34,10 +34,13 @@ import { worthCompacting } from "@/lib/ai/compaction";
 import { chosenEffort, effectiveEffort, effortKey, modelEfforts, type EffortPick } from "@/lib/ai/effort";
 import {
   AUTO_COMPACT_RATIO,
+  cacheHits,
   contextUsage,
   estimateTokens,
+  formatPercent,
   formatTokens,
   messageFit,
+  type CacheHits,
   type MeterState,
 } from "@/lib/ai/meter";
 import { failedServers, loadMcp, toolsMenuRows, useMcp } from "../mcp";
@@ -171,6 +174,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
       }),
     [slot.entries, slot.conversation?.context_start, model, ctxWindow, compactLimit, slot.pendingBytes],
   );
+  const cache = useMemo(() => cacheHits(slot.entries), [slot.entries]);
   const pending = usePendingAttachments(slotId);
   // The queued message goes with what the box holds, which leaves a chip of a kind it has, or alone while the
   // box is empty, which leaves every attachment for a later message.
@@ -482,7 +486,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
             }}
           />
           <div className={s.grow} data-grow />
-          <ContextMeter slotId={slotId} canCompact={canCompact} m={meter} />
+          <ContextMeter slotId={slotId} canCompact={canCompact} m={meter} cache={cache} />
           <ModelPicker
             slotId={slotId}
             effort={slot.effort}
@@ -818,17 +822,18 @@ const ContextMeter = memo(function ContextMeter({
   slotId,
   canCompact,
   m,
+  cache,
 }: {
   slotId: string;
   canCompact: boolean;
   m: MeterState;
+  cache: CacheHits | null;
 }) {
   const t = useT();
   const menu = useMenu();
   const ref = useRef<HTMLButtonElement>(null);
   const approx = m.estimated ? "≈" : "";
-  const percent = m.ratio !== null ? Math.min(999, Math.round(m.ratio * 100)) : null;
-  const share = percent === null ? null : percent === 0 && m.tokens > 0 ? `${approx}<1%` : `${approx}${percent}%`;
+  const share = m.ratio === null ? null : `${approx}${formatPercent(m.ratio)}`;
   const full = m.ratio !== null && m.ratio >= AUTO_COMPACT_RATIO;
   const nf = numberFormat(t.locale);
   const detail =
@@ -837,6 +842,16 @@ const ContextMeter = memo(function ContextMeter({
       : t("ai.meter.detailUnknown", { used: nf.format(m.tokens) });
   const summary = share ? `${share} · ${detail}` : detail;
   const title = m.estimated ? `${summary}\n${t("ai.meter.estimated")}` : summary;
+  const cacheLine = !cache
+    ? null
+    : !cache.reported
+      ? t("ai.meter.cache.none")
+      : cache.last === null
+        ? t("ai.meter.cache", { share: formatPercent(cache.conversation) })
+        : t("ai.meter.cache.both", {
+            last: formatPercent(cache.last),
+            conversation: formatPercent(cache.conversation),
+          });
 
   return (
     <>
@@ -861,6 +876,7 @@ const ContextMeter = memo(function ContextMeter({
           entries={[
             { kind: "header", label: summary },
             ...(m.estimated ? [{ kind: "header" as const, label: t("ai.meter.estimated") }] : []),
+            ...(cacheLine ? [{ kind: "header" as const, label: cacheLine }] : []),
             { kind: "separator" },
             {
               label: t("ai.compact.menu"),

@@ -1,4 +1,4 @@
-import type { AiEntryView, AiModelRef } from "@/ipc/types";
+import type { AiEntryView, AiModelRef, AiUsage } from "@/ipc/types";
 import { byteCount } from "../bytes";
 
 /** The same as `crates/hatoba-ai/src/tokens.rs`, which automatic compaction goes by. */
@@ -102,6 +102,35 @@ export function contextUsage({
   const window = modelWindow && Math.min(modelWindow, compactLimit ?? AUTO_COMPACT_LIMIT_AUTO);
   const ratio = window ? tokens / window : null;
   return { tokens, window, modelWindow, ratio, estimated, warn: ratio !== null && ratio >= WARN_RATIO };
+}
+
+export interface CacheHits {
+  /** Shares of the input tokens that the provider's prompt cache served, from 0 to 1. */
+  conversation: number;
+  /** Null when the last response is the only one counted, or is not counted itself. */
+  last: number | null;
+  /** A provider that reports no cache counts looks the same as one that cached nothing. */
+  reported: boolean;
+}
+
+/** Null while no response has usage that the provider reported. */
+export function cacheHits(entries: AiEntryView[]): CacheHits | null {
+  const usages = entries.flatMap((e) => (e.role === "assistant" ? [e.usage] : []));
+  const counted = usages.filter((u) => u !== null && !u.estimated && u.input_tokens > 0) as AiUsage[];
+  if (counted.length === 0) return null;
+  const sum = (key: "input_tokens" | "cache_read_tokens" | "cache_write_tokens") =>
+    counted.reduce((total, u) => total + u[key], 0);
+  const last = counted[counted.length - 1];
+  return {
+    conversation: sum("cache_read_tokens") / sum("input_tokens"),
+    last: counted.length > 1 && last === usages[usages.length - 1] ? last.cache_read_tokens / last.input_tokens : null,
+    reported: sum("cache_read_tokens") + sum("cache_write_tokens") > 0,
+  };
+}
+
+export function formatPercent(ratio: number): string {
+  const percent = Math.min(999, Math.round(ratio * 100));
+  return percent === 0 && ratio > 0 ? "<1%" : `${percent}%`;
 }
 
 export function formatTokens(n: number): string {

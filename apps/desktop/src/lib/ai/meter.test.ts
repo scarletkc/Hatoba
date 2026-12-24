@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AiEntryView, AiUsage } from "@/ipc/types";
-import { contextUsage, estimateTokens, formatTokens, messageFit } from "./meter";
+import { cacheHits, contextUsage, estimateTokens, formatPercent, formatTokens, messageFit } from "./meter";
 
 const user = (id: string, text: string): AiEntryView => ({ role: "user", entry_id: id, created_at: 0, text });
 const tool = (id: string, content: string): AiEntryView => ({
@@ -13,7 +13,11 @@ const tool = (id: string, content: string): AiEntryView => ({
   auto: null,
 });
 const summary = (id: string, text: string): AiEntryView => ({ role: "summary", entry_id: id, created_at: 0, text });
-const assistant = (id: string, usage: AiUsage | null, model = "m1"): AiEntryView => ({
+const assistant = (
+  id: string,
+  usage: (Omit<AiUsage, "cache_read_tokens" | "cache_write_tokens"> & Partial<AiUsage>) | null,
+  model = "m1",
+): AiEntryView => ({
   role: "assistant",
   entry_id: id,
   created_at: 0,
@@ -23,7 +27,7 @@ const assistant = (id: string, usage: AiUsage | null, model = "m1"): AiEntryView
   reasoning: null,
   tool_calls: [],
   finish: "stop",
-  usage,
+  usage: usage && { cache_read_tokens: 0, cache_write_tokens: 0, ...usage },
 });
 const M1 = { provider_id: "p", model_id: "m1" };
 
@@ -181,5 +185,41 @@ describe("how the next message fits", () => {
       ratio: 1.00001,
     });
     expect(messageFit(state(0, 100_000), 100_000).level).toBe("warn");
+  });
+});
+
+describe("cache hit rate", () => {
+  const response = (id: string, input: number, read: number, write = 0, estimated = false) =>
+    assistant(id, {
+      input_tokens: input,
+      output_tokens: 10,
+      estimated,
+      cache_read_tokens: read,
+      cache_write_tokens: write,
+    });
+
+  it("weighs the conversation's responses by their input", () => {
+    const hits = cacheHits([user("1", "hi"), response("2", 1000, 0, 900), tool("3", "x"), response("4", 3000, 2700)]);
+    expect(hits).toEqual({ conversation: 0.675, last: 0.9, reported: true });
+  });
+
+  it("gives one figure while one response counts, and none before", () => {
+    expect(cacheHits([user("1", "hi")])).toBeNull();
+    expect(cacheHits([assistant("1", null), response("2", 500, 0, 0, true)])).toBeNull();
+    expect(cacheHits([response("1", 1000, 0, 900)])).toEqual({ conversation: 0, last: null, reported: true });
+  });
+
+  it("leaves out estimated responses, also as the last one", () => {
+    const entries = [response("1", 1000, 0), response("2", 1000, 800), response("3", 9000, 0, 0, true)];
+    expect(cacheHits(entries)).toEqual({ conversation: 0.4, last: null, reported: true });
+  });
+
+  it("tells a provider that reports no cache counts from a miss", () => {
+    expect(cacheHits([response("1", 1000, 0), response("2", 2000, 0)])?.reported).toBe(false);
+    expect(cacheHits([response("1", 1000, 0, 900), response("2", 2000, 0, 1900)])?.reported).toBe(true);
+  });
+
+  it("shows a small share as less than 1%", () => {
+    expect([0, 0.001, 0.876, 1].map(formatPercent)).toEqual(["0%", "<1%", "88%", "100%"]);
   });
 });

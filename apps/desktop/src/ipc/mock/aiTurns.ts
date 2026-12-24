@@ -240,10 +240,13 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
       part.calls.push(x);
       turn.emit({ kind: "tool_call", id: x.id, name: x.name, arguments: x.arguments });
     }
+    const inputTokens = estimate(c) + 2400;
     const usage: AiUsage = {
-      input_tokens: estimate(c) + 2400,
+      input_tokens: inputTokens,
       output_tokens: Math.ceil((p.text.length + reasoning.length) / 4) + 20,
       estimated: false,
+      cache_read_tokens: Math.floor(inputTokens * 0.8),
+      cache_write_tokens: 0,
     };
     turn.emit({ kind: "usage", ...usage });
     if (!(await sleep(turn, 80))) return;

@@ -193,6 +193,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | en | zh-TW |
 |---|---|
 | Context usage | 上下文用量 |
+| Cache hit rate: {share} | 快取命中率：{share} |
+| No cached input reported | 未回報快取命中 |
 | Compact Conversation | 壓縮對話 |
 | Everything above is outside the context | 以上內容不在上下文中 |
 | Context | 上下文視窗 |
