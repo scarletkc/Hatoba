@@ -5,7 +5,7 @@ import type { AiToolCall, McpToolInfo } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { decideCall, type Decision } from "../actions/runner";
 import { askSideQuestion } from "../actions/sideQuestions";
-import { useAi } from "../store";
+import { slotMode, useAi } from "../store";
 import { parseSendKey, readTerminalInput } from "../terminal/sendKeys";
 import {
   allowanceScope,
@@ -116,7 +116,7 @@ export function ApprovalCard({
   const pressed = kind === "send_input" ? callKeys(args) : [];
   const [question, setQuestion] = useState<string | null>(null);
   const label = mcp ? t("ai.tool.mcp", { server: mcp.server_name, tool: mcp.tool.tool }) : toolLabel(t, shown.name);
-  const bypass = useAi((st) => st.slots[slotId]?.mode === "bypass");
+  const bypass = useAi((st) => slotMode(st.slots[slotId]) === "bypass");
   const fileChange = kind === "edit_file" || kind === "write_file";
   const editedFile = useMemo(() => {
     if (!fileChange || mode !== "edit") return null;

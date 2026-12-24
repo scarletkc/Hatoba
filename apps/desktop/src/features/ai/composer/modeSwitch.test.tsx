@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AiProviderView, AiSettingsView } from "@/ipc/types";
+import type { AiPermissionMode, AiProviderView, AiSettingsView } from "@/ipc/types";
 
 // The mode switch calls no command; this keeps the real IPC layer out of the test.
 vi.mock("@/ipc/api", async (importActual) => ({ ...(await importActual<typeof import("@/ipc/api")>()), api: {} }));
@@ -102,6 +102,21 @@ describe("the permission mode switch", () => {
     expect(button.textContent).toBe(t("ai.mode.autoShort"));
     expect(button.getAttribute("aria-label")).toBe(`${t("ai.mode")}: ${t("ai.mode.auto")}`);
     expect(document.querySelector("[role=dialog], [role=alertdialog]")).toBeNull();
+  });
+
+  it("shows a new default in an unused conversation until the user picks a mode, the default one included", () => {
+    useAi.setState({ slots: {} });
+    const setDefault = (ai_permission_mode: AiPermissionMode) =>
+      act(() => useApp.setState((st) => ({ prefs: { ...st.prefs, ai_permission_mode, ai_bypass_confirmed: true } })));
+    setDefault("manual");
+    const button = render();
+    const bypass = `${t("ai.mode")}: ${t("ai.mode.bypass")}`;
+    setDefault("bypass");
+    expect(button.getAttribute("aria-label")).toBe(bypass);
+    act(() => button.click());
+    act(() => item(t("ai.mode.bypass"))?.click());
+    setDefault("manual");
+    expect(button.getAttribute("aria-label")).toBe(bypass);
   });
 
   it("takes a judge whose model is gone for none", () => {

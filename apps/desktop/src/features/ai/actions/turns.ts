@@ -15,7 +15,6 @@ import { menuSources, useMcp } from "../mcp";
 import { notifyAi } from "../notify";
 import { joinMessages, messageBack, messageText, sendsQueued } from "../queue";
 import {
-  defaultMode,
   getSlot,
   inBackground,
   patchSlot,
@@ -44,7 +43,7 @@ import { giveBackQueued, joinFits, putBack, putBackDraft, putBackNewDraft, queue
 import { revertChange, reverting, revertSession } from "./reverts";
 import { noteChange, runners, TurnRunner } from "./runner";
 import { discardSideQuestion } from "./sideQuestions";
-import { clearBackground, reloadSlot, remoteStops, slotBusy } from "./slots";
+import { clearBackground, keepSlotMode, reloadSlot, remoteStops, slotBusy } from "./slots";
 import { dismissSuggestion, suggestNext } from "./suggestions";
 
 function withContext(s: Slot, view: AiConversationView): AiConversationView {
@@ -55,9 +54,8 @@ function withContext(s: Slot, view: AiConversationView): AiConversationView {
 }
 
 function rememberChoices(slotId: string, convId: string) {
-  const { mode, mcpOff, screen } = getSlot(slotId);
+  const { mcpOff, screen } = getSlot(slotId);
   useAi.setState((st) => ({
-    modes: mode !== defaultMode() || st.modes[convId] ? { ...st.modes, [convId]: mode } : st.modes,
     mcpOff: mcpOff.length > 0 || st.mcpOff[convId] ? { ...st.mcpOff, [convId]: mcpOff } : st.mcpOff,
     screens: screen !== null ? { ...st.screens, [convId]: screen } : st.screens,
   }));
@@ -149,6 +147,7 @@ export async function sendMessage(slotId: string, raw: string): Promise<boolean>
       conversation: withContext(s, conv),
       entries: placeUserEntry(s.entries, started.user_entry),
     }));
+    keepSlotMode(target, context.permission_mode);
     return true;
   } catch (e) {
     // The conversation may have moved meanwhile (Connect to host, or into the background); its runner moved
@@ -201,6 +200,7 @@ export async function retryTurn(slotId: string) {
   // mode its messages named, or in manual approval when they named none.
   const runner = new TurnRunner(slotId, id, context, afterTurn, notedPermission(slot.entries) ?? "manual");
   runners.set(slotId, runner);
+  keepSlotMode(slotId, context.permission_mode);
   patchSlot(slotId, { turn: newTurn(), outcome: null, effortIgnored: false });
   try {
     await api.ai_retry(id, context, runner.onEvent);
@@ -268,6 +268,7 @@ export async function editAndResend(slotId: string, entryId: string, raw: string
 
   const runner = new TurnRunner(slotId, id, context, afterTurn);
   runners.set(slotId, runner);
+  keepSlotMode(slotId, context.permission_mode);
   // Rust keeps the notes of the message it replaces, so its dividers stay while it is sent; the screen and the
   // permission mode it works out again (§13.5).
   const original = now.entries.find((e) => e.entry_id === entryId);

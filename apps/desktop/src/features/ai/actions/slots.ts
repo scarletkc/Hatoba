@@ -13,7 +13,6 @@ import type { AiEffort, AiModelRef, AiPermissionMode, NotificationTarget } from 
 import { resetAllowances } from "../rules/allowances";
 import {
   blankSlot,
-  defaultMode,
   dropDraft,
   dropNewDraft,
   getSlot,
@@ -114,7 +113,7 @@ export function stopSlot(slotId: string) {
 
 function resetToNewDraft(slotId: string) {
   const { draft, extras } = takeNewDraft(tabOf(slotId));
-  setSlot(slotId, blankSlot(defaultMode(), draft, extras));
+  setSlot(slotId, blankSlot(null, draft, extras));
 }
 
 export function clearSlot(slotId: string) {
@@ -244,7 +243,7 @@ export async function openConversation(slotId: string, id: string, reveal: strin
   const known = st.history?.find((c) => c.id === id) ?? null;
   const { draft, extras } = takeDraft(id);
   setSlot(slotId, {
-    ...blankSlot(st.modes[id] ?? defaultMode(), draft, extras),
+    ...blankSlot(st.modes[id] ?? null, draft, extras),
     conversationId: id,
     conversation: known,
     loading: true,
@@ -362,6 +361,11 @@ export function setSlotMode(slotId: string, mode: AiPermissionMode) {
   const id = getSlot(slotId).conversationId;
   patchSlot(slotId, { mode });
   if (id) useAi.setState((st) => ({ modes: { ...st.modes, [id]: mode } }));
+}
+
+/** Once a message went out in a mode, a later change of the default leaves the conversation in it. */
+export function keepSlotMode(slotId: string, sent: AiPermissionMode) {
+  setSlotMode(slotId, getSlot(slotId).mode ?? sent);
 }
 
 export function setSlotModel(slotId: string, model: AiModelRef) {
