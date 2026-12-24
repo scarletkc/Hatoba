@@ -24,7 +24,7 @@ import {
 import { listHosts, useAllHosts, useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
-import { tabHostId, useTabs, type TabStatus } from "@/app/tabs";
+import { useTabs } from "@/app/tabs";
 import { HostDetail } from "@/features/dashboard/HostDetail";
 import { DASHBOARD_COLUMNS, leftOutBy, shownOnDashboard, sortForDashboard } from "@/features/dashboard/logic";
 import { useDashboardWatch, useReadoutMap } from "@/features/dashboard/readings";
@@ -50,6 +50,7 @@ import { focusListOnPress } from "@/lib/listPointer";
 import { isMac } from "@/lib/platform";
 import { ALONE, nextSelection, type PickKeys } from "@/lib/selection";
 import { connectTarget, connectTelnetTarget } from "@/session/connect";
+import { hostStatuses, useConnections } from "@/session/connections";
 import {
   formatTarget,
   parseQuickConnect,
@@ -218,14 +219,8 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     return counts;
   }, [allHosts]);
 
-  const tabStatus = useMemo(() => {
-    const m = new Map<string, TabStatus>();
-    for (const tab of tabs) {
-      const id = tabHostId(tab);
-      if (id) m.set(id, tab.status);
-    }
-    return m;
-  }, [tabs]);
+  const connections = useConnections();
+  const statuses = useMemo(() => hostStatuses(tabs, connections), [tabs, connections]);
 
   // The listed hosts are read while resource usage shows; the search does not change which.
   const interval = prefs.dashboard_interval_secs;
@@ -412,7 +407,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
   const readAtOf = (h: AnyHostView, leftOut: "host" | "group" | null) =>
     leftOut || !isSshHost(h) ? null : staleReadAt(t, readouts[h.id], now, interval);
   const cardList = (h: AnyHostView): ListState => {
-    const status = tabStatus.get(h.id);
+    const status = statuses.get(h.id);
     const failed = status === "failed";
     return {
       dot:
@@ -807,7 +802,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
                   host={h}
                   selected={selectedSet.has(h.id)}
                   jumpName={isSshHost(h) && h.jump_host_id ? (hostById.get(h.jump_host_id)?.name ?? null) : null}
-                  status={tabStatus.get(h.id)}
+                  status={statuses.get(h.id)}
                   online={probe[h.id]}
                   ago={agoOf(h)}
                   connectLabel={t("hosts.connect")}

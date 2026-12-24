@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { tabHostId, type SessionTab, type TabStatus } from "@/app/tabs";
 import { api } from "@/ipc/api";
 import type { AppError, ConnectionsEvent, HostConnectionView, RunningForwardView } from "@/ipc/types";
 
@@ -33,6 +34,23 @@ export function useHostConnection(hostId: string | null): HostConnectionView | u
 }
 
 export const hostConnected = (hostId: string): boolean => getConnections().some((x) => x.host_id === hostId);
+
+const WINS: readonly TabStatus[] = ["disconnected", "failed", "connecting", "connected"];
+
+/** Of a host's several tabs the best status counts, and a connection that only carries port forwards counts too. */
+export function hostStatuses(
+  tabs: readonly SessionTab[],
+  connections: readonly HostConnectionView[],
+): Map<string, TabStatus> {
+  const statuses = new Map<string, TabStatus>(connections.map((c) => [c.host_id, "connected"]));
+  for (const tab of tabs) {
+    const id = tabHostId(tab);
+    if (!id) continue;
+    const other = statuses.get(id);
+    if (!other || WINS.indexOf(tab.status) > WINS.indexOf(other)) statuses.set(id, tab.status);
+  }
+  return statuses;
+}
 
 /** An edit to its rule applies at its next start. */
 export function runningForward(conn: HostConnectionView | undefined, forwardId: string): RunningForwardView | null {

@@ -6,7 +6,7 @@ import { t, type MessageKey, type Params } from "@/i18n";
 import type { AiEffort, AiModelRef, AiTurnContext } from "@/ipc/types";
 import { chosenEffort } from "@/lib/ai/effort";
 import { conversationModel } from "@/lib/ai/models";
-import { getSlot, HOME_SLOT, sendsScreen, tabOf, useAi } from "../store";
+import { getSlot, HOME_SLOT, sendsScreen, slotMode, tabOf, useAi } from "../store";
 import { screenNote } from "../terminal/terminalText";
 
 export function aiErrorMessage(e: unknown, tr: (key: MessageKey, params?: Params) => string = t): string {
@@ -54,7 +54,7 @@ export function turnContext(slotId: string): AiTurnContext | null {
     device: attached?.tab.telnet ? "telnet" : attached?.tab.serial ? "serial" : null,
     session_id: connected ? (attached.tab.sessionId ?? null) : null,
     disabled_mcp_servers: slot.mcpOff,
-    permission_mode: slot.mode,
+    permission_mode: slotMode(slot),
     screen: term ? screenNote(term.buffer.active, term.rows) : null,
   };
 }
