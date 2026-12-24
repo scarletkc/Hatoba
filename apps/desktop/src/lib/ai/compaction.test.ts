@@ -47,6 +47,14 @@ describe("whether compacting is worth it", () => {
     expect(worthCompacting([user("1", `${notes}${enough}`)], null, false)).toBe(true);
   });
 
+  it("counts the notes that a newer one replaced", () => {
+    const instructions = (body: string) => `${noteBlock({ kind: "user_instructions", body })}\n\n`;
+    const edited = user("2", `${instructions("Be brief.")}hi`);
+    expect(worthCompacting([user("1", `${instructions(enough)}hi`), edited], null, false)).toBe(true);
+    expect(worthCompacting([summary("1", `${instructions(enough)}Done.`), edited], "1", false)).toBe(true);
+    expect(worthCompacting([edited, user("3", `${instructions(enough)}hi`)], null, false)).toBe(false);
+  });
+
   it("counts only what follows the last summary", () => {
     const compacted = [user("1", enough), summary("2", enough)];
     expect(worthCompacting(compacted, "2", false)).toBe(false);

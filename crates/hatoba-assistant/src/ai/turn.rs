@@ -544,8 +544,8 @@ impl AiManager {
                 (conversation, cached, None)
             }
         };
-        // What the context does not show as it is now, read after a compaction, whose summary starts
-        // with it. Also the memories of where the message is, which a summary of where the
+        // What the context does not show as it is now, read after a compaction, whose summary
+        // starts with it. Also the memories of where the message is, which a summary of where the
         // conversation was can leave out.
         let (current, notes) = {
             let place = match &moved_to {

@@ -61,8 +61,8 @@ pub fn search(vault: &SharedVault, query: &str) -> AppResult<Vec<AiSearchHit>> {
     Ok(hits)
 }
 
-/// The screen a message showed is the host's text, not the conversation's, and the panel doesn't show
-/// what the other notes left out say.
+/// The screen a message showed is the host's text, not the conversation's, and the panel doesn't
+/// show what the other notes left out say.
 fn searched(text: &str) -> Cow<'_, str> {
     let mut text = Cow::Borrowed(text);
     for tag in [
