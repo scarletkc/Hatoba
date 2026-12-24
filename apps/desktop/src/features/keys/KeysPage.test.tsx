@@ -115,6 +115,34 @@ describe("KeysPage list", () => {
   });
 });
 
+describe("importing a key", () => {
+  it("names the key in the vault when it is already there", async () => {
+    const paste = async (name: string) => {
+      click(button(t("keys.import"))!);
+      const [nameField] = await until(() => {
+        const found = document.querySelectorAll<HTMLInputElement>("[role=dialog] input");
+        return found.length > 0 ? found : null;
+      });
+      click(button(t("keys.import.paste"))!);
+      const text = document.querySelector<HTMLTextAreaElement>("[role=dialog] textarea")!;
+      for (const [field, value] of [
+        [nameField, name],
+        [text, "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIA\n-----END PRIVATE KEY-----"],
+      ] as const)
+        act(() => {
+          Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")?.set?.call(field, value);
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+      act(() => nameField.form!.requestSubmit());
+    };
+    await paste("deploy");
+    await until(() => !document.querySelector("[role=dialog]") || null);
+    await paste("deploy again");
+    const alert = await until(() => document.querySelector("[role=dialog] [role=alert]"));
+    expect(alert.textContent).toBe(t("err.key_exists", { name: "deploy" }));
+  });
+});
+
 describe("the hosts that use a key", () => {
   const dots = () => {
     const names = useVaultData.getState().hosts.filter((h) => h.key_id === "k-deploy");

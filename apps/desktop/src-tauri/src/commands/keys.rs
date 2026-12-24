@@ -12,7 +12,7 @@ use crate::convert::{key_view, key_views, known_host_views};
 use crate::dto::{
     KeyAlgorithm, KeyGenerateInput, KeyImportInput, KeyView, KnownHostView, KnownHostsImportPreview,
 };
-use crate::error::{AppError, AppResult, KeyParseErrorKind};
+use crate::error::{AppError, AppResult, ErrorCode, KeyParseErrorKind};
 use crate::import::known_hosts;
 use crate::state::{AppState, blocking, now_ms};
 use crate::{ssh, sync};
@@ -71,6 +71,17 @@ fn default_key_name(alg: SshAlg) -> &'static str {
     }
 }
 
+fn check_new(v: &Vault, fingerprint: &str) -> AppResult<()> {
+    match v
+        .keys()
+        .into_iter()
+        .find(|(_, k)| k.fingerprint == fingerprint)
+    {
+        Some((_, saved)) => Err(AppError::new(ErrorCode::KeyExists, saved.name)),
+        None => Ok(()),
+    }
+}
+
 fn store_parsed(
     state: &AppState,
     name: &str,
@@ -78,16 +89,7 @@ fn store_parsed(
     passphrase: Option<String>,
 ) -> AppResult<KeyView> {
     state.with_unlocked(|v| {
-        if let Some((_, existing)) = v
-            .keys()
-            .into_iter()
-            .find(|(_, k)| k.fingerprint == parsed.fingerprint)
-        {
-            return Err(AppError::invalid(
-                "private_key",
-                format!("this key is already in the vault as \"{}\"", existing.name),
-            ));
-        }
+        check_new(v, &parsed.fingerprint)?;
         let name = match name.trim() {
             "" if !parsed.comment.is_empty() => parsed.comment.clone(),
             "" => default_key_name(parsed.algorithm).to_owned(),
@@ -399,6 +401,26 @@ mod tests {
         assert!(read_key_file(&dir.join("missing")).is_err());
 
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_key_already_in_the_vault_is_refused_by_the_name_it_has_there() {
+        let mut v = Vault::open_in_memory().unwrap();
+        v.create_with_params(&hatoba_core::new_id(), hatoba_core::KdfParams::for_tests())
+            .unwrap();
+        assert!(check_new(&v, "SHA256:a").is_ok());
+        let key = SshKey {
+            name: "deploy".into(),
+            fingerprint: "SHA256:a".into(),
+            ..SshKey::default()
+        };
+        v.put(None, Item::Key(key)).unwrap();
+        let err = check_new(&v, "SHA256:a").unwrap_err();
+        assert_eq!(
+            (err.code, err.detail.as_str()),
+            (ErrorCode::KeyExists, "deploy")
+        );
+        assert!(check_new(&v, "SHA256:b").is_ok());
     }
 
     #[test]

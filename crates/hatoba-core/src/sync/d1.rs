@@ -220,9 +220,8 @@ impl D1Backend {
         database_id: &str,
         api_token: &str,
     ) -> Result<Self> {
-        if !is_identifier(account_id) || !is_identifier(database_id) {
-            return Err(Error::InvalidUrl("invalid account or database id".into()));
-        }
+        check_id("account_id", account_id)?;
+        check_id("database_id", database_id)?;
         Ok(Self {
             api: CfClient::new(base, api_token).map_err(map_cf_failure)?,
             account_id: account_id.to_owned(),
@@ -460,15 +459,21 @@ struct DatabaseWire {
     primary_location_hint: Option<String>,
 }
 
+fn check_id(field: &'static str, id: &str) -> Result<()> {
+    if is_identifier(id) {
+        Ok(())
+    } else {
+        Err(Error::InvalidIdentifier(field))
+    }
+}
+
 /// Falls back to the account-scoped endpoint for account-owned tokens.
 pub async fn verify_token(account_id: &str, token: &str) -> Result<TokenStatus> {
     verify_token_at(CLOUDFLARE_API_BASE, account_id, token).await
 }
 
 pub async fn verify_token_at(base: &str, account_id: &str, token: &str) -> Result<TokenStatus> {
-    if !is_identifier(account_id) {
-        return Err(Error::InvalidUrl("invalid account id".into()));
-    }
+    check_id("account_id", account_id)?;
     let api = CfClient::new(base, token).map_err(map_cf_failure)?;
     let wire: TokenWire = match api
         .call(Method::GET, "/user/tokens/verify", CfBody::Empty)
@@ -503,9 +508,7 @@ pub async fn list_databases_at(
     account_id: &str,
     token: &str,
 ) -> Result<Vec<D1Database>> {
-    if !is_identifier(account_id) {
-        return Err(Error::InvalidUrl("invalid account id".into()));
-    }
+    check_id("account_id", account_id)?;
     let api = CfClient::new(base, token).map_err(map_cf_failure)?;
     let wires: Vec<DatabaseWire> = api
         .list(&format!("/accounts/{account_id}/d1/database"), 100)

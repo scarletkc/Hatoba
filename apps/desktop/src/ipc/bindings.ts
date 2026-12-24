@@ -1629,7 +1629,9 @@ export type ErrorCode = "locked" | "not_initialized" | "already_initialized" | "
  *  The saved biometric unlock no longer opens on this device (fingerprints changed, the
  *  record is damaged or came from another Mac). `vault_unlock_biometric` removes it.
  */
-"biometric_stale" | "not_found" | "invalid_input" | "key_parse" | "ssh" | "sftp" | "serial_not_found" | 
+"biometric_stale" | "not_found" | "invalid_input" | "key_parse" | 
+/**  The imported key is already in the vault; `detail` is the name it has there. */
+"key_exists" | "ssh" | "sftp" | "serial_not_found" | 
 /**  Another program, or another tab, has the serial port open. */
 "serial_busy" | 
 /**  This user may not open the serial port. */

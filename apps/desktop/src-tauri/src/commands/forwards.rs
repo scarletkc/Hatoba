@@ -2,7 +2,7 @@ use hatoba_core::model::{ForwardKind, Item, PortForward};
 use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
-use super::hosts::MAX_NAME_CHARS;
+use super::hosts::{MAX_NAME_CHARS, checked_address};
 use crate::dto::{ConnectionsEvent, ForwardInput, ForwardOptions, ForwardView};
 use crate::error::{AppError, AppResult};
 use crate::ssh::Overrides;
@@ -59,23 +59,15 @@ pub async fn forward_save(app: AppHandle, input: ForwardInput) -> AppResult<Forw
     let kind = ForwardKind::from(input.kind);
     // A remote forward listens where `ssh -R` does by default.
     let bind_address = match (unbracketed(&input.bind_address), kind) {
-        ("", ForwardKind::Remote) => "localhost".to_owned(),
-        ("", _) => "127.0.0.1".to_owned(),
-        (a, _) => a.to_owned(),
+        ("", ForwardKind::Remote) => "localhost",
+        ("", _) => "127.0.0.1",
+        (a, _) => a,
     };
-    if bind_address.chars().any(char::is_whitespace) {
-        return Err(AppError::invalid("bind_address", "invalid bind address"));
-    }
+    let bind_address = checked_address("bind_address", bind_address)?.to_owned();
     let dest = match kind {
         ForwardKind::Dynamic => None,
         ForwardKind::Local | ForwardKind::Remote => {
-            let dest_host = unbracketed(&input.dest_host).to_owned();
-            if dest_host.is_empty() || dest_host.chars().any(char::is_whitespace) {
-                return Err(AppError::invalid(
-                    "dest_host",
-                    "destination host is required",
-                ));
-            }
+            let dest_host = checked_address("dest_host", unbracketed(&input.dest_host))?.to_owned();
             if input.dest_port == 0 {
                 return Err(AppError::invalid(
                     "dest_port",

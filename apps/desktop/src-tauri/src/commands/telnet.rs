@@ -8,11 +8,11 @@ use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
 use crate::commands::hosts::{
-    MAX_NAME_CHARS, all_names, change_vault, check_ai_notes, check_group, check_item_size,
-    check_port, checked_name_and_address, copy_name, proxy_from_input, tags_from_input,
+    MAX_NAME_CHARS, all_names, change_vault, check_ai_notes, check_item_size, check_port,
+    checked_name_and_address, copy_name, proxy_from_input, tags_from_input,
 };
 use crate::commands::proxies::{MAX_CREDENTIAL_BYTES, checked_username};
-use crate::convert::{telnet_host_view, telnet_host_views};
+use crate::convert::{live_group, telnet_host_view, telnet_host_views};
 use crate::device::{self, DeviceEvent};
 use crate::dto::{LocalOpenOptions, TelnetHostInput, TelnetHostView};
 use crate::error::{AppError, AppResult, SshErrorKind};
@@ -47,7 +47,6 @@ pub fn telnet_host_from_input(
         return Err(AppError::invalid("password", "password is not valid"));
     }
     check_ai_notes(&input.ai_notes)?;
-    check_group(input.group_id.as_deref(), vault)?;
     let proxy = proxy_from_input(input.proxy_mode, input.proxy_id.as_deref(), vault)?;
     Ok(TelnetHost {
         name: if name.is_empty() {
@@ -59,7 +58,7 @@ pub fn telnet_host_from_input(
         port: input.port,
         username: username.to_owned(),
         password,
-        group_id: input.group_id.clone(),
+        group_id: live_group(input.group_id.as_deref(), vault),
         tags: tags_from_input(&input.tags),
         favorite: input.favorite,
         sort: existing.map_or(0, |h| h.sort),
@@ -384,12 +383,14 @@ mod tests {
             Some("password")
         );
         assert_eq!(
-            bad(|i| i.group_id = Some("nope".into())).as_deref(),
-            Some("group_id")
-        );
-        assert_eq!(
             bad(|i| i.proxy_mode = ProxyMode::Proxy).as_deref(),
             Some("proxy_id")
         );
+        let regrouped = TelnetHostInput {
+            group_id: Some("deleted-elsewhere".into()),
+            ..input()
+        };
+        let host = telnet_host_from_input(&regrouped, None, &v).unwrap();
+        assert_eq!(host.group_id, None);
     }
 }

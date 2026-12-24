@@ -33,6 +33,8 @@ Other labels: **Will retry automatically**, **Enter your master password again**
 - "Connection failed. Check the URL and your network."
 - "Enter the full Worker address, e.g. https://hatoba-sync.example.workers.dev."
 - "Enter the full server address, e.g. https://sync.example.com."
+- "The address must start with https://. Only localhost and 127.0.0.1 can use http://."
+- "The address can’t contain a username, a password, “?” or “#”."
 - "Incorrect master password."
 - "Cancelled."
 
@@ -74,7 +76,7 @@ These come from **Deploy a Worker from Hatoba** and from direct D1 mode:
 - "This account has no Hatoba Worker with this name, or it holds no vault. Check the account and the Worker name."
 - "This Worker is newer than the one in this version of Hatoba, and Hatoba won’t replace it with an older one."
 - "This build of Hatoba doesn’t include the sync Worker, so it can’t deploy it. Use another way to deploy."
-- "This token can’t edit D1. Add “Account · D1 · Edit” to it in Cloudflare."
+- "This token lacks the “{permission}” permission. Add it to the token in Cloudflare, then try again."
 - "Can’t reach Cloudflare. Check your network and try again."
 
 - Sign-in didn't finish: Cloudflare reported an error, or nothing came back from the browser within 15 minutes. Choose **Sign In to Cloudflare** again. Refusing the request in the browser only returns to the start.

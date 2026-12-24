@@ -184,14 +184,30 @@ describe("HostEditPage", () => {
     expect(document.body.textContent).toContain(t("hosts.err.portInvalid"));
   });
 
+  it("says that the host's key and jump host were deleted, and takes a deleted group for none", async () => {
+    const gone = { auth_kind: "key", key_id: "k-gone", jump_host_id: "h-gone", group_id: "g-gone" } as const;
+    useVaultData.setState({ hosts: [{ ...HOST, ...gone }] });
+    mount();
+    const picked = (label: string) => document.querySelector(`button[aria-label="${label}"]`)!.textContent;
+    expect(picked(t("hosts.f.key"))).toBe(t("hosts.f.keyDeleted"));
+    expect(picked(t("hosts.f.jump"))).toBe(t("hosts.f.jumpDeleted"));
+    expect(picked(t("hosts.f.group"))).toBe(t("hosts.f.none"));
+
+    await act(async () => button(t("btn.save"))!.click());
+    expect(mockApi.host_save).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(t("hosts.err.keyDeleted"));
+    expect(document.body.textContent).toContain(t("hosts.err.jumpDeleted"));
+  });
+
   it("maps backend field errors and handles host/too-large and generic save errors", async () => {
     mount();
     mockApi.host_save.mockRejectedValueOnce(appError("invalid_input", "bad name", { field: "name" }));
     await act(async () => {
       button(t("btn.save"))!.click();
     });
-    expect(document.querySelector("[role=status]")!.textContent).not.toContain(t("err.invalid_input"));
-    expect(document.body.textContent).toContain(t("err.invalid_input"));
+    const reason = t("hosts.err.nameTooLong", { n: 128 });
+    expect(document.querySelector("[role=status]")!.textContent).not.toContain(reason);
+    expect(document.body.textContent).toContain(reason);
     expect(document.activeElement?.id).toBe("host-name");
 
     mockApi.host_save.mockRejectedValueOnce(appError("invalid_input", "too large", { field: "host" }));
@@ -250,7 +266,8 @@ describe("HostEditPage", () => {
       const { fail } = startSave();
       hideEditor();
       await fail(appError("invalid_input", "bad name", { field: "name" }));
-      expect(document.body.textContent).toContain(t("hosts.err.notSaved", { reason: t("err.invalid_input") }));
+      const reason = t("hosts.err.nameTooLong", { n: 128 });
+      expect(document.body.textContent).toContain(t("hosts.err.notSaved", { reason }));
     });
 
     it("leaves the user on the page they went to after a delete", async () => {

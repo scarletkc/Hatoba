@@ -1,5 +1,6 @@
 import { HOST_NOTES_MAX_BYTES } from "@/lib/ai/instructions";
 import { byteCount } from "@/lib/bytes";
+import { addressInvalid, nameTooLong } from "@/lib/hostInput";
 import { appError } from "../api";
 import type {
   AppError,
@@ -61,16 +62,31 @@ export function checkNotes(aiNotes: string) {
     fail("invalid_input", "AI notes are limited to 16 KB", { field: "ai_notes" });
 }
 
+export function checkName(name: string) {
+  if (nameTooLong(name)) fail("invalid_input", "name is too long", { field: "name" });
+}
+
+export function checkAddress(field: string, address: string) {
+  if (!address.trim()) fail("invalid_input", "address is required", { field });
+  if (addressInvalid(address)) fail("invalid_input", "address is not a valid host name or IP", { field });
+}
+
 /** What a save refuses for an SSH host and a Telnet host alike. */
 export function checkHostInput(
   state: MockState,
-  input: Pick<HostInput, "address" | "ai_notes" | "proxy_mode" | "proxy_id">,
+  input: Pick<HostInput, "name" | "address" | "port" | "ai_notes" | "proxy_mode" | "proxy_id">,
 ) {
-  if (!input.address.trim()) fail("invalid_input", "address is required", { field: "address" });
+  checkName(input.name);
+  checkAddress("address", input.address);
+  if (!input.port) fail("invalid_input", "port must be between 1 and 65535", { field: "port" });
   checkNotes(input.ai_notes);
   if (input.proxy_mode === "proxy" && !state.proxies.some((p) => p.id === input.proxy_id))
     fail("invalid_input", "proxy not found", { field: "proxy_id" });
 }
+
+/** A group that no longer exists is no group, as in Rust. */
+export const liveGroup = (state: MockState, groupId: string | null) =>
+  state.groups.some((g) => g.id === groupId) ? groupId : null;
 
 export const allHosts = (state: MockState) => [...state.hosts, ...state.telnetHosts, ...state.serialHosts];
 

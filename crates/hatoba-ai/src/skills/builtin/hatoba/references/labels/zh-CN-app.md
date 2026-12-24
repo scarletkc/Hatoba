@@ -176,6 +176,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | Device default | 设备默认 |
 | No proxy | 不使用代理 |
 | Deleted proxy | 已删除的代理 |
+| Deleted key | 已删除的密钥 |
+| Deleted jump host | 已删除的跳板机 |
 | Manage Proxies | 管理代理 |
 
 ### Environment variables

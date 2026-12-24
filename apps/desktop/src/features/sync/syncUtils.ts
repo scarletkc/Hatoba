@@ -1,7 +1,8 @@
-import type { useT } from "@/i18n";
+import type { MessageKey, useT } from "@/i18n";
 import { api } from "@/ipc/api";
+import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
-import type { DeviceView, SyncStatus } from "@/ipc/types";
+import type { AppError, DeviceView, SyncStatus } from "@/ipc/types";
 
 export type T = ReturnType<typeof useT>;
 
@@ -11,6 +12,13 @@ export async function refreshSyncStatus(): Promise<SyncStatus> {
   const status = await api.sync_status();
   useApp.getState().setSync(status);
   return status;
+}
+
+/** Why a request to Cloudflare failed, for a deployment and for direct D1. */
+export function deployError(t: T, e: AppError): string {
+  if (e.code === "sync_offline") return t("sync.dep.offline");
+  if (e.code === "invalid_input" && e.field) return t(`sync.dep.invalid.${e.field}` as MessageKey);
+  return errorMessage(t, e);
 }
 
 export function isStale(d: DeviceView, now = Date.now()): boolean {

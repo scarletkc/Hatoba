@@ -9,7 +9,7 @@ use hatoba_core::vault::Vault;
 use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
-use crate::convert::{group_view, group_views, host_view, host_views, tag_list};
+use crate::convert::{group_view, group_views, host_view, host_views, live_group, tag_list};
 use crate::dto::{
     AuthKind, GroupInput, GroupView, HostInput, HostView, ProbeResult, ProxyMode, TagCount,
     WorkspaceSnapshot,
@@ -65,20 +65,25 @@ pub(crate) fn checked_name_and_address<'a>(
     address: &'a str,
 ) -> AppResult<(&'a str, &'a str)> {
     let name = name.trim();
-    let address = address.trim();
     if name.chars().count() > MAX_NAME_CHARS {
         return Err(AppError::invalid("name", "name is too long"));
     }
+    Ok((name, checked_address("address", address)?))
+}
+
+/// The address of `field`, trimmed.
+pub(crate) fn checked_address<'a>(field: &str, address: &'a str) -> AppResult<&'a str> {
+    let address = address.trim();
     if address.is_empty() {
-        return Err(AppError::invalid("address", "address is required"));
+        return Err(AppError::invalid(field, "address is required"));
     }
     if address.chars().any(char::is_whitespace) || address.len() > 255 {
         return Err(AppError::invalid(
-            "address",
+            field,
             "address is not a valid host name or IP",
         ));
     }
-    Ok((name, address))
+    Ok(address)
 }
 
 pub(crate) fn check_port(port: u16) -> AppResult<()> {
@@ -87,15 +92,6 @@ pub(crate) fn check_port(port: u16) -> AppResult<()> {
             "port",
             "port must be between 1 and 65535",
         ));
-    }
-    Ok(())
-}
-
-pub(crate) fn check_group(group_id: Option<&str>, vault: &Vault) -> AppResult<()> {
-    if let Some(group) = group_id
-        && vault.get(group).and_then(Item::as_group).is_none()
-    {
-        return Err(AppError::invalid("group_id", "group not found"));
     }
     Ok(())
 }
@@ -154,7 +150,6 @@ pub fn host_from_input(
             return Err(AppError::invalid("jump_host_id", "jump host not found"));
         }
     }
-    check_group(input.group_id.as_deref(), vault)?;
     let proxy = proxy_from_input(input.proxy_mode, input.proxy_id.as_deref(), vault)?;
     let auth = match input.auth_kind {
         AuthKind::Password => match (&input.password, existing.map(|h| &h.auth)) {
@@ -195,7 +190,7 @@ pub fn host_from_input(
         port: input.port,
         username: input.username.trim().to_owned(),
         auth,
-        group_id: input.group_id.clone(),
+        group_id: live_group(input.group_id.as_deref(), vault),
         tags,
         favorite: input.favorite,
         sort: existing.map_or(0, |h| h.sort),
@@ -720,6 +715,35 @@ mod tests {
                 .collect(),
             ..input(String::new())
         }
+    }
+
+    #[test]
+    fn a_host_saves_without_a_group_that_no_longer_exists() {
+        let mut v = vault();
+        let group = Item::Group(Group {
+            name: "prod".into(),
+            ..Group::default()
+        });
+        let group = v.put(None, group).unwrap();
+        let saved = |group_id: &str| {
+            let input = HostInput {
+                group_id: Some(group_id.into()),
+                ..input(String::new())
+            };
+            host_from_input(&input, None, &v).unwrap().group_id
+        };
+        assert_eq!(saved(&group), Some(group.clone()));
+        assert_eq!(saved("deleted-elsewhere"), None);
+    }
+
+    #[test]
+    fn an_address_is_one_word_of_up_to_255_bytes() {
+        let field = |address: &str| checked_address("dest_host", address).unwrap_err().field;
+        for bad in ["", "10.0.0.5 2222", "ssh root@1.2.3.4", &"a".repeat(256)] {
+            assert_eq!(field(bad).as_deref(), Some("dest_host"), "{bad:?}");
+        }
+        assert_eq!(checked_address("address", " fd00::5 ").unwrap(), "fd00::5");
+        assert!(checked_address("address", &"a".repeat(255)).is_ok());
     }
 
     #[test]
