@@ -717,7 +717,7 @@ async fn anthropic_bearer_auth_and_model_output_limit() {
 }
 
 #[tokio::test]
-async fn anthropic_replays_raw_to_the_same_model_and_rebuilds_after_a_switch() {
+async fn anthropic_replays_raw_and_rebuilds_it_for_another_model_that_does_not_think() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(sse(ANTHROPIC_REFUSAL))
@@ -759,6 +759,125 @@ async fn anthropic_replays_raw_to_the_same_model_and_rebuilds_after_a_switch() {
         ]})
     );
     assert_eq!(bodies[1]["messages"][2], tool_and_text);
+}
+
+#[test]
+fn signed_thinking_goes_to_another_model_that_thinks() {
+    let tools = terminal_tools();
+    let replayed = |model: &str, raw: &Value, effort| {
+        let model = ModelSpec::new(model);
+        let earlier = AssistantEntry {
+            raw: raw.clone(),
+            ..thinking_entry()
+        };
+        let entries = vec![
+            AiEntry::user(1, "Is the disk full?"),
+            AiEntry::assistant(2, earlier),
+        ];
+        let req = with_effort(request(&model, &entries, &tools), effort);
+        let sent = |with_effort| {
+            let built = request::anthropic(&req, true, with_effort, true);
+            assert_eq!(built.replayed.other_models, built.replayed.raw);
+            built.body["messages"][1]["content"] == *raw
+        };
+        (sent(true), sent(false))
+    };
+    let signed = thinking_entry().raw;
+    assert_eq!(signed[0]["type"], "thinking");
+    // Without the thinking fields the request asks for no thinking, so it carries none.
+    assert_eq!(replayed("claude-opus-5-6", &signed, None), (true, false));
+    let haiku = "claude-haiku-4-5";
+    assert_eq!(replayed(haiku, &signed, None), (false, false));
+    // As a vendor without signatures returns it.
+    let mut unsigned = signed;
+    unsigned[0]["signature"] = json!("");
+    assert_eq!(replayed("claude-opus-5-6", &unsigned, None), (false, false));
+}
+
+/// Whatever the refusal says, the conversation goes on, at its level.
+#[tokio::test]
+async fn refused_earlier_reasoning_is_left_out_and_the_level_stays() {
+    use Protocol::{Anthropic, Responses};
+    for (protocol, from, to, status, message) in [
+        (Anthropic, "claude-opus-5-6", "claude-sonnet-5", 422, "bad"),
+        (
+            Anthropic,
+            "claude-opus-5-6",
+            "claude-sonnet-5",
+            400,
+            BOUND_ELSEWHERE,
+        ),
+        (Responses, "gpt-5.1", "gpt-5.6", 400, "Invalid 'input'."),
+        (
+            Responses,
+            "gpt-5.1",
+            "gpt-5.1",
+            400,
+            "The encrypted content for item rs_a could not be verified.",
+        ),
+    ] {
+        let sealed = match protocol {
+            Anthropic => r#""signature":"#,
+            _ => r#""encrypted_content":"#,
+        };
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(body_string_contains(sealed))
+            .respond_with(error_response(protocol, status, message))
+            .with_priority(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .respond_with(sse(if protocol == Anthropic {
+                ANTHROPIC_TOOL
+            } else {
+                RESPONSES_TEXT
+            }))
+            .mount(&server)
+            .await;
+        let p = provider(&server, protocol);
+        let raw = match protocol {
+            Anthropic => thinking_entry().raw,
+            _ => json!([
+                {"id": "rs_a", "type": "reasoning", "summary": [], "encrypted_content": "enc"},
+                {"id": "msg_a", "type": "message", "role": "assistant", "status": "completed",
+                 "content": [{"type": "output_text", "text": "42%.", "annotations": []}]}
+            ]),
+        };
+        let entries = vec![
+            AiEntry::user(1, "Is the disk full?"),
+            assistant_entry(from, "42%.", vec![], raw),
+            AiEntry::user(3, "And the memory?"),
+        ];
+        let model = ModelSpec::new(to);
+        let tools = terminal_tools();
+        let req = with_effort(request(&model, &entries, &tools), Some(High));
+        let (result, events) = run(&p, &req).await;
+        result.unwrap();
+        assert!(events.contains(&StreamEvent::RawIgnored), "{message}");
+        assert!(!events.contains(&StreamEvent::EffortIgnored), "{message}");
+        let later = ChatRequest {
+            raw_from: entries.len(),
+            ..req
+        };
+        let (result, events) = run(&p, &later).await;
+        result.unwrap();
+        assert!(!events.contains(&StreamEvent::RawIgnored), "{message}");
+
+        let sent = bodies(&server).await;
+        let replayed: Vec<bool> = sent
+            .iter()
+            .map(|body| body.to_string().contains(sealed))
+            .collect();
+        assert_eq!(replayed, [true, false, false], "{message}");
+        let level = match protocol {
+            Anthropic => "/output_config/effort",
+            _ => "/reasoning/effort",
+        };
+        for body in &sent {
+            assert_eq!(body.pointer(level), Some(&json!("high")), "{message}");
+        }
+    }
 }
 
 #[tokio::test]
@@ -818,7 +937,8 @@ async fn anthropic_does_not_retry_when_nothing_was_replayed_or_the_error_differs
         AiEntry::assistant(2, thinking_entry()),
         AiEntry::tool(3, "toolu_01AbCdEf", ToolStatus::Ok, "42%"),
     ];
-    // Another model: nothing is replayed from raw, so a retry would send the same request.
+    // Another model without thinking: nothing is replayed from raw, so a retry would send the same
+    // request.
     let tools = terminal_tools();
     let other = ModelSpec::new("claude-haiku-4-5");
     let err = run(&p, &request(&other, &entries, &tools))
@@ -1413,8 +1533,8 @@ fn request_bodies_are_deterministic() {
     let b = serde_json::to_string(&request::anthropic(&req, true, true, true).body).unwrap();
     assert_eq!(a, b);
     let built = request::anthropic(&req, true, true, true);
-    assert!(built.used_raw);
-    assert!(!request::anthropic(&req, false, true, true).used_raw);
+    assert!(built.replayed.raw);
+    assert!(!request::anthropic(&req, false, true, true).replayed.raw);
     let EntryBody::Assistant(ref replayed) = entries[1].body else {
         unreachable!()
     };
@@ -1660,7 +1780,7 @@ fn a_compact_request_keeps_the_next_requests_prefix() {
                 }
             };
             let (normal, forked) = (render(next), render(&compact));
-            assert!(normal.used_raw && forked.used_raw, "{protocol:?}");
+            assert!(normal.replayed.raw && forked.replayed.raw, "{protocol:?}");
             let (mut normal, mut forked) = (normal.body, forked.body);
             let normal_blocks = message_blocks(&normal);
             let forked_blocks = message_blocks(&forked);
@@ -1961,7 +2081,7 @@ fn anthropic_without_tools_sends_calls_and_results_as_text() {
         ])
     );
     assert_eq!(body["messages"][5]["content"][0]["type"], "thinking");
-    assert!(built.used_raw, "the text-only entry still replays raw");
+    assert!(built.replayed.raw, "the text-only entry still replays raw");
     assert_no_anthropic_tool_blocks(body);
     assert_alternating(body);
     for absent in ["tools", "thinking", "temperature"] {
@@ -1972,7 +2092,7 @@ fn anthropic_without_tools_sends_calls_and_results_as_text() {
     let again = request::anthropic(&request(&model, &entries, &[]), true, true, true);
     assert_eq!(body.to_string(), again.body.to_string());
     let rebuilt = request::anthropic(&request(&model, &entries, &[]), false, true, true);
-    assert!(!rebuilt.used_raw);
+    assert!(!rebuilt.replayed.raw);
     assert_eq!(
         rebuilt.body["messages"][5],
         json!({"role": "assistant", "content": [text("We checked the disk.")]})
@@ -2009,7 +2129,7 @@ fn chat_completions_without_tools_sends_calls_and_results_as_text() {
         ])
     );
     assert_eq!(body["messages"][10]["reasoning_content"], "Done thinking.");
-    assert!(built.used_raw);
+    assert!(built.replayed.raw);
     assert_no_chat_tool_messages(body);
     assert_eq!(body["stream_options"], json!({"include_usage": true}));
 
@@ -2050,10 +2170,10 @@ fn requests_with_tools_keep_structured_tool_blocks() {
         ])
     );
     assert_eq!(built.body["tools"].as_array().unwrap().len(), tools.len());
-    assert!(built.used_raw);
+    assert!(built.replayed.raw);
     let other = ModelSpec::new("claude-sonnet-4-6");
     let rebuilt = request::anthropic(&request(&other, &entries, &tools), true, true, true);
-    assert!(!rebuilt.used_raw);
+    assert!(!rebuilt.replayed.raw);
     assert_eq!(
         rebuilt.body["messages"][1],
         json!({"role": "assistant", "content": [
@@ -2099,7 +2219,7 @@ fn requests_with_tools_keep_structured_tool_blocks() {
     );
     assert_eq!(built.body["tools"].as_array().unwrap().len(), tools.len());
     assert!(
-        built.used_raw,
+        built.replayed.raw,
         "the other assistant entries still replay raw"
     );
     let other = ModelSpec::new("gpt-4.1");
@@ -2161,7 +2281,7 @@ fn cut_off_chat_completions_arguments_are_never_sent() {
     let entries = entries_with(raw.clone(), vec![call("c1", "run_command", cut)]);
     let built = request::chat_completions(&request(&model, &entries, &tools), true, true);
     assert!(
-        !built.used_raw,
+        !built.replayed.raw,
         "a raw message with cut-off arguments is not replayed"
     );
     assert_eq!(sent_arguments(&built.body, 2), ["{}"]);
@@ -2176,7 +2296,7 @@ fn cut_off_chat_completions_arguments_are_never_sent() {
     for raw in [valid_raw, raw] {
         let entries = entries_with(raw, vec![call("c1", "run_command", cut)]);
         let built = request::chat_completions(&request(&other, &entries, &tools), true, true);
-        assert!(!built.used_raw);
+        assert!(!built.replayed.raw);
         assert_eq!(sent_arguments(&built.body, 2), ["{}"]);
     }
 
@@ -2218,7 +2338,9 @@ fn chat_completions_raw_is_replayed_only_with_object_arguments() {
             AiEntry::user(1, "go"),
             assistant_entry(&model.id, "Listing.", vec![call("c1", "f", "{}")], raw),
         ];
-        request::chat_completions(&request(&model, &entries, &tools), true, true).used_raw
+        request::chat_completions(&request(&model, &entries, &tools), true, true)
+            .replayed
+            .raw
     };
     let one = |arguments: Value| chat_message(&[("c1", "f", arguments)]);
 
@@ -2285,7 +2407,7 @@ fn a_stopped_response_is_rebuilt_from_its_text() {
     let chat = ModelSpec::new("gpt-4.1");
     let entries = vec![AiEntry::user(1, "df?"), stopped(&chat.id), next.clone()];
     let built = request::chat_completions(&request(&chat, &entries, &tools), true, true);
-    assert!(!built.used_raw);
+    assert!(!built.replayed.raw);
     assert_eq!(
         built.body["messages"][2],
         json!({"role": "assistant", "content": "The disk is 4"})
@@ -2300,7 +2422,7 @@ fn a_stopped_response_is_rebuilt_from_its_text() {
     let anthropic = ModelSpec::new("claude-opus-4-8");
     let entries = vec![AiEntry::user(1, "df?"), stopped(&anthropic.id), next];
     let built = request::anthropic(&request(&anthropic, &entries, &tools), true, true, true);
-    assert!(!built.used_raw);
+    assert!(!built.replayed.raw);
     assert_eq!(
         built.body["messages"][1],
         json!({"role": "assistant", "content": [{"type": "text", "text": "The disk is 4"}]})
@@ -2330,7 +2452,7 @@ fn raw_holding_tool_blocks_is_not_replayed_without_tools() {
             AiEntry::user(2, "and?"),
         ];
         let built = request::anthropic(&request(&anthropic, &entries, &[]), true, true, true);
-        assert!(!built.used_raw, "{kind}");
+        assert!(!built.replayed.raw, "{kind}");
         assert_eq!(
             built.body["messages"][1],
             json!({"role": "assistant", "content": [{"type": "text", "text": "Searched."}]}),
@@ -2338,7 +2460,7 @@ fn raw_holding_tool_blocks_is_not_replayed_without_tools() {
         );
         assert_no_anthropic_tool_blocks(&built.body);
         let built = request::anthropic(&request(&anthropic, &entries, &tools), true, true, true);
-        assert!(built.used_raw, "{kind}");
+        assert!(built.replayed.raw, "{kind}");
         assert_eq!(built.body["messages"][1]["content"], raw, "{kind}");
     }
     let raw = json!([
@@ -2351,7 +2473,7 @@ fn raw_holding_tool_blocks_is_not_replayed_without_tools() {
         assistant_entry(&anthropic.id, "Hi.", vec![], raw.clone()),
     ];
     let built = request::anthropic(&request(&anthropic, &entries, &[]), true, true, true);
-    assert!(built.used_raw);
+    assert!(built.replayed.raw);
     assert_eq!(built.body["messages"][1]["content"], raw);
 
     let chat = ModelSpec::new("deepseek-reasoner");
@@ -2368,14 +2490,14 @@ fn raw_holding_tool_blocks_is_not_replayed_without_tools() {
             AiEntry::user(2, "and?"),
         ];
         let built = request::chat_completions(&request(&chat, &entries, &[]), true, true);
-        assert!(!built.used_raw);
+        assert!(!built.replayed.raw);
         assert_eq!(
             built.body["messages"][2],
             json!({"role": "assistant", "content": "Searched."})
         );
         assert_no_chat_tool_messages(&built.body);
         let built = request::chat_completions(&request(&chat, &entries, &tools), true, true);
-        assert!(built.used_raw);
+        assert!(built.replayed.raw);
         assert_eq!(built.body["messages"][2], raw);
     }
     let raw = json!({"role": "assistant", "content": "Hi.", "reasoning_content": "t",
@@ -2385,7 +2507,7 @@ fn raw_holding_tool_blocks_is_not_replayed_without_tools() {
         assistant_entry(&chat.id, "Hi.", vec![], raw.clone()),
     ];
     let built = request::chat_completions(&request(&chat, &entries, &[]), true, true);
-    assert!(built.used_raw);
+    assert!(built.replayed.raw);
     assert_eq!(built.body["messages"][2], raw);
 }
 
@@ -3214,7 +3336,7 @@ fn updates_retry_conditions() {
         (403, "beta access denied"),
         (422, "invalid beta flag"),
     ] {
-        assert!(may_refuse_updates(&http(status, message)), "{message}");
+        assert!(may_refuse_a_part(&http(status, message)), "{message}");
     }
     for (status, message) in [
         (401, "invalid x-api-key"),
@@ -3224,9 +3346,9 @@ fn updates_retry_conditions() {
         (429, "Rate limit reached for the beta"),
         (500, "thinking.display failed"),
     ] {
-        assert!(!may_refuse_updates(&http(status, message)), "{message}");
+        assert!(!may_refuse_a_part(&http(status, message)), "{message}");
     }
-    assert!(!may_refuse_updates(&AiError::Network("reset".into())));
+    assert!(!may_refuse_a_part(&AiError::Network("reset".into())));
 }
 
 #[tokio::test]

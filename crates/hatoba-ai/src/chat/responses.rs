@@ -16,7 +16,7 @@ use super::openai::synthetic_call_id;
 use super::request;
 use super::{
     Assembled, Assembler, ChatRequest, Emit, ProtocolAdapter, RefusalKey, RefusalMemory,
-    StreamEvent, rejects_reasoning, rejects_summary,
+    StreamEvent, may_refuse_a_part, rejects_effort, rejects_reasoning, rejects_summary,
 };
 use crate::chatgpt;
 use crate::entry::{Finish, ToolCall, Usage};
@@ -539,6 +539,7 @@ pub(super) struct ResponsesAdapter {
     key: RefusalKey,
     with_summary: bool,
     confirming_summary: bool,
+    allow_raw: bool,
     with_effort: bool,
 }
 
@@ -550,6 +551,7 @@ impl ResponsesAdapter {
             key,
             with_summary,
             confirming_summary: false,
+            allow_raw: true,
             with_effort: true,
         }
     }
@@ -565,13 +567,29 @@ impl ProtocolAdapter for ResponsesAdapter {
         req: &ChatRequest<'_, E>,
     ) -> request::Built {
         let namespace = provider.is_chatgpt().then_some(chatgpt::NAMESPACE);
-        request::responses(req, self.with_effort, self.with_summary, namespace)
+        let raw_from = if self.allow_raw {
+            req.raw_from
+        } else {
+            usize::MAX
+        };
+        let req = ChatRequest { raw_from, ..*req };
+        request::responses(&req, self.with_effort, self.with_summary, namespace)
     }
 
     fn retry(&mut self, built: &request::Built, err: &AiError, on_event: &mut Emit<'_>) -> bool {
         if built.sent_summary && rejects_summary(err) {
             self.with_summary = false;
             self.confirming_summary = true;
+            return true;
+        }
+        // Before the reasoning fields, whose refusal can read the same: earlier reasoning is
+        // refused when the provider cannot decrypt it, as after a change of the key's
+        // organization, and the level need not go with it.
+        if !rejects_effort(err)
+            && (built.replayed.reasoning && rejects_reasoning(err)
+                || built.replayed.other_models && may_refuse_a_part(err))
+        {
+            self.allow_raw = false;
             return true;
         }
         if built.sent_effort && rejects_reasoning(err) {
@@ -597,9 +615,12 @@ impl ProtocolAdapter for ResponsesAdapter {
         built: &request::Built,
         result: Result<Assembled, AiError>,
         request_id: Option<String>,
-        _on_event: &mut Emit<'_>,
+        on_event: &mut Emit<'_>,
     ) -> Result<Assembled, AiError> {
         if result.is_ok() {
+            if !self.allow_raw {
+                on_event(StreamEvent::RawIgnored);
+            }
             if self.confirming_summary {
                 REFUSED_SUMMARY.note_refused(&self.key);
             } else if built.sent_summary {

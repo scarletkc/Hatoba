@@ -14,7 +14,7 @@ use super::openai::merge_field;
 use super::request;
 use super::{
     Assembled, Assembler, ChatRequest, Emit, ProtocolAdapter, RefusalKey, RefusalMemory,
-    StreamEvent, may_refuse_updates, rejects_effort, rejects_only_replayed_raw,
+    StreamEvent, may_refuse_a_part, rejects_effort, rejects_only_replayed_raw,
     rejects_replayed_raw,
 };
 use crate::entry::{Finish, ToolCall, Usage};
@@ -435,7 +435,6 @@ fn log_retry(err: &AiError, without: &str) {
 
 pub(super) struct AnthropicAdapter {
     allow_raw: bool,
-    raw_rejected: bool,
     with_effort: bool,
     updates_key: RefusalKey,
     with_updates: bool,
@@ -451,7 +450,6 @@ impl AnthropicAdapter {
         let with_updates = !REFUSED_UPDATES.refused(&updates_key);
         Self {
             allow_raw: true,
-            raw_rejected: false,
             with_effort: true,
             updates_key,
             with_updates,
@@ -476,13 +474,12 @@ impl ProtocolAdapter for AnthropicAdapter {
         self.confirming = false;
         // Replayed thinking that no longer binds (after the system prompt or the tools changed,
         // say) is no refusal of the display: rebuilding the entries keeps the progress updates.
-        if built.used_raw && rejects_only_replayed_raw(err) {
+        if built.replayed.raw && rejects_only_replayed_raw(err) {
             log_retry(err, "replayed blocks");
             self.allow_raw = false;
-            self.raw_rejected = true;
             return true;
         }
-        if built.beta.is_some() && may_refuse_updates(err) {
+        if built.beta.is_some() && may_refuse_a_part(err) {
             log_retry(err, "progress updates");
             self.with_updates = false;
             self.confirming = true;
@@ -496,10 +493,11 @@ impl ProtocolAdapter for AnthropicAdapter {
             }
             return true;
         }
-        if built.used_raw && rejects_replayed_raw(err) {
+        if built.replayed.raw && rejects_replayed_raw(err)
+            || built.replayed.other_models && may_refuse_a_part(err)
+        {
             log_retry(err, "replayed blocks");
             self.allow_raw = false;
-            self.raw_rejected = true;
             return true;
         }
         false
@@ -517,7 +515,7 @@ impl ProtocolAdapter for AnthropicAdapter {
         on_event: &mut Emit<'_>,
     ) -> Result<Assembled, AiError> {
         if result.is_ok() {
-            if self.raw_rejected {
+            if !self.allow_raw {
                 on_event(StreamEvent::RawIgnored);
             }
             if self.confirming {
