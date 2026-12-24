@@ -6,6 +6,9 @@ Rules for everything the assistant's model reads. Stated only here.
 - The prompt holds the context, how to choose tools, and rules that span tools. A tool description
   holds what the tool does, its limits with exact numbers, its preconditions, and what to do when it
   fails. Lists of allowed values go in the schema. Nothing is said in both places (#105, #242).
+- The same goes for the notes in the messages. The prompt says what a note marks and what to do
+  about it, and the note says what holds at that message, such as which host earlier output came
+  from.
 - Every statement holds in every permission mode, and the prompt names no value that a user setting
   decides: the current value arrives as a note in the messages (#160).
 - Plain words by default: no IMPORTANT, MUST or capitals for emphasis, and no extra line that

@@ -468,8 +468,8 @@ export function noteBlock(n: Note): string {
     n.kind === "model_change"
       ? "Earlier replies in this conversation came from another model."
       : n.kind === "shell_change"
-        ? `The conversation moved to another local terminal on the same computer. Screens and command output before this message came from "${from}".`
-        : `The conversation moved to another host. Screens and command output before this message came from ${from ? `"${from}"` : "another host"}.`;
+        ? `Screens and command output before this message came from "${from}", and earlier replies were written for that shell.`
+        : `Screens and command output before this message came from ${from ? `"${from}"` : "another host"}.`;
   return writeBlock(
     n.kind,
     [
