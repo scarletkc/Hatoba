@@ -124,7 +124,7 @@ export default defineMessages({
     "terminal.paste.confirm": "粘贴",
 
     "terminal.password.title": "输入 {name} 的密码",
-    "terminal.password.body": "{target} 设置为“每次连接时询问”。",
+    "terminal.password.body": "{target} 没有保存密码，这次输入的也不会保存。",
     "terminal.password.label": "密码",
     "terminal.user.title": "登录 {target} 的用户名",
     "terminal.user.label": "用户名",
@@ -373,7 +373,7 @@ export default defineMessages({
     "terminal.paste.confirm": "Paste",
 
     "terminal.password.title": "Enter the password for {name}",
-    "terminal.password.body": "{target} is set to ask every time.",
+    "terminal.password.body": "No password is saved for {target}, and the one you enter here won’t be either.",
     "terminal.password.label": "Password",
     "terminal.user.title": "Username for {target}",
     "terminal.user.label": "Username",
@@ -640,7 +640,7 @@ export default defineMessages({
     "terminal.paste.confirm": "貼り付け",
 
     "terminal.password.title": "{name} のパスワードを入力",
-    "terminal.password.body": "{target} は「毎回確認」に設定されています。",
+    "terminal.password.body": "{target} のパスワードは保存されていません。ここで入力するパスワードも保存されません。",
     "terminal.password.label": "パスワード",
     "terminal.user.title": "{target} のユーザー名",
     "terminal.user.label": "ユーザー名",
@@ -888,7 +888,7 @@ export default defineMessages({
     "terminal.paste.confirm": "貼上",
 
     "terminal.password.title": "輸入 {name} 的密碼",
-    "terminal.password.body": "{target} 設定為「每次連線時詢問」。",
+    "terminal.password.body": "{target} 沒有儲存密碼，這次輸入的也不會儲存。",
     "terminal.password.label": "密碼",
     "terminal.user.title": "登入 {target} 的使用者名稱",
     "terminal.user.label": "使用者名稱",
