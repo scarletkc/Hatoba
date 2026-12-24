@@ -159,6 +159,11 @@ describe("starting a forward", () => {
     expect(ipc.start).not.toHaveBeenCalled();
   });
 
+  it("starts nothing when a question of the server's is cancelled", async () => {
+    ipc.start.mockRejectedValue({ code: "ssh", ssh_kind: "cancelled", detail: "" });
+    expect(await startForward("h1", "f15432")).toBeNull();
+  });
+
   it("asks for the password when the host's connection closed after it was skipped", async () => {
     ui.host = host("ask");
     ipc.start
