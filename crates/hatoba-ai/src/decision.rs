@@ -374,7 +374,7 @@ fn plain(value: Value) -> Ordered {
     Ordered::Value(value)
 }
 
-/// Only keywords every Chat Completions server accepts (see `mcp::schema`).
+/// Only keywords every Chat Completions server accepts.
 fn answer_schema(questions: &BTreeMap<String, Question>) -> Ordered {
     let mut properties = vec![(
         RESERVED_ID.to_owned(),

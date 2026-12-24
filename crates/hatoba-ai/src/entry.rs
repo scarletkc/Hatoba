@@ -139,11 +139,6 @@ pub struct AssistantEntry {
     /// terminal, without the terminal tools, and in entries from before it was recorded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shell: Option<String>,
-    /// The servers whose MCP tools its request offered directly, by name, which tells when the next
-    /// message needs an `mcp_change` note. `None` once the conversation's MCP tools are deferred,
-    /// and in entries from before it was recorded.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mcp_servers: Option<Vec<String>>,
     /// The user stopped the response while it streamed: `text` and `tool_calls` are what had
     /// arrived, `raw` is empty, and the next message gets an `interrupted` note. Stored only when
     /// true.
@@ -360,7 +355,6 @@ mod tests {
                 raw: json!({"role": "assistant"}),
                 terminal: Some(true),
                 shell: Some("Ubuntu".into()),
-                mcp_servers: Some(vec!["Context7".into()]),
                 interrupted: false,
             },
         );
@@ -379,12 +373,15 @@ mod tests {
                 "usage": {"input_tokens": 10, "output_tokens": 2, "estimated": false},
                 "raw": {"role": "assistant"},
                 "terminal": true,
-                "shell": "Ubuntu",
-                "mcp_servers": ["Context7"]
+                "shell": "Ubuntu"
             })
         );
+        let mut stored = value.clone();
         let back: AiEntry = serde_json::from_value(value).unwrap();
         assert_eq!(back, entry);
+        // Hatoba 0.7.3 to 0.9.2 recorded the MCP servers whose tools the request offered.
+        stored["mcp_servers"] = json!(["Context7"]);
+        assert_eq!(serde_json::from_value::<AiEntry>(stored).unwrap(), entry);
 
         let stopped = AiEntry::assistant(
             8,

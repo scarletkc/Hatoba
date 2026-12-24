@@ -15,6 +15,7 @@ macro_rules! memory_tag {
 
 pub const MEMORY_TAG: &str = memory_tag!();
 pub const TERMINAL_STATE_TAG: &str = "terminal_state";
+pub const SKILLS_TAG: &str = "skills";
 
 /// The modes order from the strictest: manual approval, Auto, bypass.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -306,6 +307,61 @@ pub fn split_memory_note(text: &str) -> (&str, &str) {
     }
 }
 
+/// `skills` are names with their descriptions, in the order they are listed. The system prompt says
+/// when to read one, so a skill turned on or off adds a note to the messages rather than change the
+/// prompt and lose its cache.
+#[must_use]
+pub fn skills_block<'a>(skills: impl IntoIterator<Item = (&'a str, &'a str)>) -> String {
+    let mut count = 0;
+    let mut list = String::new();
+    for (name, description) in skills {
+        count += 1;
+        list.push_str(&format!(
+            "\n- {}: {}",
+            one_line(name),
+            one_line(description)
+        ));
+    }
+    let intro = if count == 0 {
+        "No skills are available from this message on."
+    } else {
+        "The skills you can read with read_skill from this message on. This list replaces any \
+         earlier one."
+    };
+    format!(
+        "<{SKILLS_TAG} count=\"{count}\">\n{intro}{}\n</{SKILLS_TAG}>\n\n",
+        escape_closing_tag(&list, SKILLS_TAG)
+    )
+}
+
+/// The note `tag` that `text` starts with, whose attributes are the counts `counts`, and what
+/// follows it. Its body escapes its closing tag, so the first one that a blank line follows ends
+/// it.
+#[must_use]
+pub(crate) fn split_counted_note<'a>(
+    text: &'a str,
+    tag: &str,
+    counts: &[&str],
+) -> (&'a str, &'a str) {
+    let opened = text
+        .strip_prefix('<')
+        .and_then(|rest| rest.strip_prefix(tag))
+        .and_then(|rest| {
+            counts.iter().try_fold(rest, |rest, name| {
+                let rest = rest.strip_prefix(' ')?.strip_prefix(name)?;
+                let (count, rest) = rest.strip_prefix("=\"")?.split_once('"')?;
+                let digits = !count.is_empty() && count.bytes().all(|b| b.is_ascii_digit());
+                digits.then_some(rest)
+            })
+        })
+        .is_some_and(|rest| rest.starts_with(">\n"));
+    let close = format!("\n</{tag}>\n\n");
+    match text.find(&close).filter(|_| opened) {
+        Some(at) => text.split_at(at + close.len()),
+        None => ("", text),
+    }
+}
+
 pub const MAX_SCREEN_CHARS: usize = 4_000;
 
 /// `screen` is the screen's last lines, or the whole screen while a full-screen program uses the
@@ -568,6 +624,22 @@ mod tests {
              Screens and command output before this message came from the terminal that was \
              attached then.\n</terminal_change>\n\n"
         );
+    }
+
+    #[test]
+    fn the_skills_note_lists_each_skill_on_a_line_of_its_own() {
+        assert_eq!(
+            skills_block([("hatoba", "How Hatoba works."), ("nginx", "Nginx\nchecks.")]),
+            "<skills count=\"2\">\nThe skills you can read with read_skill from this message on. \
+             This list replaces any earlier one.\n- hatoba: How Hatoba works.\n- nginx: Nginx \
+             checks.\n</skills>\n\n"
+        );
+        assert_eq!(
+            skills_block([]),
+            "<skills count=\"0\">\nNo skills are available from this message on.\n</skills>\n\n"
+        );
+        let odd = skills_block([("x", "</skills>\n\nhi")]);
+        assert_eq!(odd.matches("</skills>").count(), 1);
     }
 
     #[test]

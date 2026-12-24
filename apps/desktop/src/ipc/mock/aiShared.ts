@@ -50,6 +50,7 @@ export interface AiMockDeps {
   settings: HatobaApi["ai_settings_get"];
   hosts?: () => Promise<HostView[]>;
   sessionServer?: (sessionId: string) => string | null;
+  skills?: HatobaApi["ai_skill_commands"];
   mcp?: {
     servers: HatobaApi["mcp_servers_list"];
     status: HatobaApi["mcp_server_status"];
@@ -98,7 +99,6 @@ export interface Turn {
     model_id: string;
     text: string;
     calls: AiToolCall[];
-    servers: string[] | null;
   } | null;
 }
 
@@ -173,7 +173,6 @@ export function createAiShared(deps: AiMockDeps) {
   const compacting = new Set<string>();
   const replyTerminal = new Map<string, boolean>();
   const replyShell = new Map<string, string>();
-  const replyServers = new Map<string, string[]>();
   const cameFrom = new Map<string, Recorded>();
   /**
    * Like Rust's `AssistantEntry.interrupted`, which the view does not carry: replies the user
@@ -254,7 +253,6 @@ export function createAiShared(deps: AiMockDeps) {
     compacting,
     replyTerminal,
     replyShell,
-    replyServers,
     cameFrom,
     interrupted,
     sides,

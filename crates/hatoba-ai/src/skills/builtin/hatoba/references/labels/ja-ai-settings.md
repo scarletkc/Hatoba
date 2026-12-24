@@ -96,6 +96,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | en | ja |
 |---|---|
 | Read skill | スキルを読む |
+| Listed {n} skills | スキルを {n} 個一覧にしました |
+| No skills available | 使えるスキルはありません |
 | New Skill | スキルを作成 |
 | Import | インポート |
 | Import Folder | フォルダーをインポート |

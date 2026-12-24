@@ -11,20 +11,17 @@ use std::fmt;
 
 use zeroize::Zeroizing;
 
-pub mod change;
 mod check;
 mod client;
 pub mod config;
 pub mod deferred;
 mod names;
-mod schema;
 mod stdio;
 #[cfg(test)]
 mod tests;
 
 pub use client::{McpConnection, prompt_text, resource_text};
 pub use names::{MAX_TOOL_NAME_LEN, MCP_PREFIX, tool_names};
-pub use schema::clean_schema;
 pub use stdio::{STDERR_LINES, StderrTail};
 
 /// How to reach an MCP server. The environment and header values are secrets: they are wiped when

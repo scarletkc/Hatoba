@@ -194,7 +194,6 @@ async fn chat_completions_streams_text_and_sends_the_expected_request() {
             raw: json!({"role": "assistant", "content": "Disk usage is 42%.", "refusal": null}),
             terminal: None,
             shell: None,
-            mcp_servers: None,
             interrupted: false,
         }
     );
@@ -573,7 +572,6 @@ fn thinking_entry() -> AssistantEntry {
         raw: a.raw,
         terminal: None,
         shell: None,
-        mcp_servers: None,
         interrupted: false,
     }
 }
@@ -590,7 +588,6 @@ async fn anthropic_streams_thinking_text_and_tool_use() {
     let tools = builtin_tools(&ToolSet {
         terminal: true,
         web_search: true,
-        read_skill: false,
         ..ToolSet::default()
     });
     let entries = vec![AiEntry::user(1, "Is the disk full?")];
@@ -1255,7 +1252,6 @@ fn request_bodies_are_deterministic() {
     let tools = builtin_tools(&ToolSet {
         terminal: true,
         web_search: true,
-        read_skill: true,
         ..ToolSet::default()
     });
     let req = request(&model, &entries, &tools);
@@ -1405,6 +1401,17 @@ fn a_summary_starts_with_the_memories_stored_before_it() {
             "{text}"
         );
     }
+    let listed = "<mcp_tools servers=\"1\" tools=\"1\">\n- web (1 tool): mcp__web__lookup\n\
+                  </mcp_tools>\n\n<skills count=\"1\">\n- nginx: Nginx checks.\n</skills>\n\n";
+    let text = request::summary_text(&format!("{listed}We cleaned /tmp."));
+    assert!(
+        text.starts_with(&format!("{listed}This conversation")),
+        "{text}"
+    );
+    assert!(text.contains("<summary>\nWe cleaned /tmp.\n</summary>"));
+    let odd = listed.replace("=\"1\"", "=\"x\"");
+    let text = request::summary_text(&format!("{odd}We cleaned /tmp."));
+    assert!(text.starts_with("This conversation"), "{text}");
     let text = request::summary_text("<memory>\nx\n</memory>\n\nWe cleaned /tmp.");
     assert!(text.starts_with("This conversation continues"), "{text}");
 }
@@ -3241,7 +3248,6 @@ async fn a_refused_beta_and_a_replay_refusal_still_get_an_answer() {
         ]),
         terminal: None,
         shell: None,
-        mcp_servers: None,
         interrupted: false,
     };
     let entries = vec![

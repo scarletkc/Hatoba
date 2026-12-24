@@ -130,38 +130,53 @@ describe("the list of deferred MCP tools", () => {
   });
 });
 
-describe("MCP servers whose tools came or went", () => {
-  // `change::block` in crates/hatoba-ai/src/mcp/change.rs.
+describe("the list of skills", () => {
+  // `skills_block` in crates/hatoba-ai/src/tools/notes.rs.
+  const body =
+    "The skills you can read with read_skill from this message on. This list replaces any earlier one.\n- hatoba: How Hatoba works.\n- nginx: Nginx checks.";
+  const stored = `<skills count="2">\n${body}\n</skills>\n\nhello`;
+
+  it("is a note before the message, after the others, read back with its count", () => {
+    const parts = parseMessage(stored);
+    expect(parts).toEqual({ notes: [{ kind: "skills", count: 2, body }], attachments: [], typed: "hello" });
+    const list = { kind: "mcp_tools", servers: 0, tools: 0, body: "None." } as const;
+    const text = composeMessage(
+      "hello",
+      [{ kind: "skill", name: "nginx", text: "Run nginx -t." }],
+      [...parts.notes, list],
+    );
+    expect(
+      text.endsWith(`${stored.slice(0, -"hello".length)}<skill name="nginx">\nRun nginx -t.\n</skill>\n\nhello`),
+    ).toBe(true);
+    expect(parseMessage(text).notes.map((n) => n.kind)).toEqual(["mcp_tools", "skills"]);
+    expect(parseMessage(stored.replace('"2"', '"x"')).notes).toEqual([]);
+  });
+
+  it("says how many skills it lists", () => {
+    const note = (count: number) => ({ kind: "skills", count, body: "" }) as const;
+    expect(noteLabel(tr("en"), note(2))).toBe("Listed 2 skills");
+    expect(noteLabel(tr("en"), note(1))).toBe("Listed 1 skill");
+    expect(noteLabel(tr("en"), note(0))).toBe("No skills available");
+    expect(noteLabel(tr("zh-CN"), note(2))).toBe("列出了 2 个技能");
+    expect(noteLabel(tr("ja"), note(2))).toBe("スキルを 2 個一覧にしました");
+  });
+});
+
+describe("the note of MCP servers that came or went, from older versions", () => {
+  // As Hatoba 0.7.3 to 0.9.2 stored it.
   const stored =
     '<mcp_change available="2" unavailable="1">\nWith this message, the MCP servers whose tools you can call changed. Replies before it had the tools offered then, so what they said about MCP tools was true at the time.\nNow available:\n- Context7\n- Linear\nNo longer available:\n- GitHub\n</mcp_change>\n\nwhich MCP servers?';
 
-  it("is a note before the message, read back with its servers", () => {
-    const parts = parseMessage(stored);
-    expect(parts.typed).toBe("which MCP servers?");
-    expect(parts.notes).toEqual([{ kind: "mcp_change", available: ["Context7", "Linear"], unavailable: ["GitHub"] }]);
-    expect(composeMessage("which MCP servers?", [], parts.notes)).toBe(stored);
-    expect(parseMessage(stored.replace('unavailable="1"', 'unavailable="x"')).notes).toEqual([]);
-  });
-
-  it("comes after the other notes", () => {
-    const text = composeMessage(
-      "q",
-      [],
-      [{ kind: "mcp_change", available: [], unavailable: ["a"] }, { kind: "interrupted" }],
-    );
-    expect(parseMessage(text).notes.map((n) => n.kind)).toEqual(["interrupted", "mcp_change"]);
-  });
-
-  it("names the servers", () => {
-    const note = (available: string[], unavailable: string[]) =>
-      ({ kind: "mcp_change", available, unavailable }) as const;
-    expect(noteLabel(tr("en"), note(["Context7"], []))).toBe("MCP: Context7 now available");
-    expect(noteLabel(tr("en"), note([], ["Context7", "GitHub"]))).toBe("MCP: Context7, GitHub no longer available");
-    expect(noteLabel(tr("en"), note(["Context7"], ["GitHub"]))).toBe(
-      "MCP: Context7 now available, GitHub no longer available",
-    );
-    expect(noteLabel(tr("zh-CN"), note(["Context7", "Linear"], []))).toBe("MCP：Context7、Linear 已可用");
-    expect(noteLabel(tr("zh-CN"), note(["Context7"], ["GitHub"]))).toBe("MCP：Context7 已可用，GitHub 不再可用");
-    expect(noteLabel(tr("ja"), note([], ["GitHub"]))).toBe("MCP：GitHub を使えなくなりました");
+  it("is neither typed text nor a divider", () => {
+    expect(parseMessage(stored)).toEqual({ notes: [], attachments: [], typed: "which MCP servers?" });
+    expect(parseMessage(`${composeMessage("", [], [{ kind: "interrupted" }])}${stored}`)).toEqual({
+      notes: [{ kind: "interrupted" }],
+      attachments: [],
+      typed: "which MCP servers?",
+    });
+    const twice = stored.replace("which MCP servers?", stored);
+    expect(parseMessage(twice)).toEqual({ notes: [], attachments: [], typed: stored });
+    const odd = stored.replace('unavailable="1"', 'unavailable="x"');
+    expect(parseMessage(odd).typed).toBe(odd);
   });
 });
