@@ -22,6 +22,7 @@ import {
   type MenuEntry,
 } from "@hatoba/ui";
 import { useAllHosts } from "@/app/data";
+import { useApp } from "@/app/store";
 import { LOCAL_TARGET, removeAllowance, savedAllowances, useAllowances } from "@/features/ai/rules/allowances";
 import { answersText, verdictText } from "@/features/ai/rules/autoText";
 import { InstructionsField } from "@/features/ai/InstructionsField";
@@ -160,6 +161,15 @@ export function AiPane() {
       toast(aiErrorMessage(t, e), "error");
     }
   };
+
+  // An error in the AI panel asked for its provider.
+  const section = useApp((st) => st.settingsSection);
+  useEffect(() => {
+    if (!data || !section || section === "memory") return;
+    useApp.setState({ settingsSection: null });
+    const provider = data.providers.find((p) => p.id === section.provider);
+    if (provider) setDialog({ provider });
+  }, [data, section]);
 
   const loaded = data !== null;
   const providers = data?.providers ?? [];

@@ -100,6 +100,17 @@ impl Entries {
         Some(self.ids[at].clone())
     }
 
+    /// The reply the conversation ends with, when a failure or a stop cut it off. What follows it
+    /// are the cancelled results of its calls, none of which ran.
+    pub(super) fn cut_off_reply(&self) -> Option<String> {
+        let at = self
+            .list
+            .iter()
+            .rposition(|e| !matches!(e.body, EntryBody::Tool { .. }))?;
+        matches!(&self.list[at].body, EntryBody::Assistant(a) if a.interrupted)
+            .then(|| self.ids[at].clone())
+    }
+
     fn decode(conversation_id: &str, stored: Vec<hatoba_core::StoredEntry>) -> Self {
         let mut entries = Self {
             ids: Vec::with_capacity(stored.len()),

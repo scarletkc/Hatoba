@@ -1060,6 +1060,38 @@ async fn a_503_is_sent_again_with_backoff() {
 }
 
 #[tokio::test]
+async fn a_caller_that_retries_on_its_own_hears_of_a_503_at_once() {
+    use crate::chat::{Output, stream_chat_retrying};
+
+    let setup = setup(Some(credentials("access-1", "refresh-1", 3_600_000))).await;
+    Mock::given(method("POST"))
+        .and(path("/v1/responses"))
+        .respond_with(ResponseTemplate::new(503))
+        .expect(1)
+        .mount(&setup.server)
+        .await;
+    let cancel = CancellationToken::new();
+    let request = ChatRequest {
+        provider_id: "p",
+        model: &ModelSpec::new("gpt-x"),
+        system: "",
+        tools: &[],
+        entries: &[AiEntry::user(1, "hi")],
+        effort: None,
+        raw_from: 0,
+    };
+    let result = stream_chat_retrying(
+        &|| Ok((http_client(), setup.provider())),
+        &request,
+        Output::Shown,
+        &cancel,
+        &mut |_| cancel.cancel(),
+    )
+    .await;
+    assert_eq!(result.unwrap_err().error, AiError::Cancelled);
+}
+
+#[tokio::test]
 async fn function_tools_go_in_a_namespace_and_their_calls_come_back_by_name() {
     let setup = setup(Some(credentials("access-1", "refresh-1", 3_600_000))).await;
     let call_item = json!({"type": "function_call", "id": "fc_1", "call_id": "call_1",

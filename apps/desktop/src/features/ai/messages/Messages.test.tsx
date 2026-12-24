@@ -98,7 +98,7 @@ describe("a stopped reply", () => {
   it("leaves it to the divider of the next message", () => {
     const next: AiEntryView = { ...user, entry_id: "u2", text: `${noteBlock({ kind: "interrupted" })}\n\nnever mind` };
     const text = render(slot([user, stopped(""), next]));
-    expect(text).toContain("Previous reply stopped");
+    expect(text).toContain("Previous reply cut off");
     expect(text).not.toMatch(/Stopped/);
   });
 });

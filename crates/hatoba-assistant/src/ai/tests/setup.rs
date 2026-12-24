@@ -368,7 +368,7 @@ async fn every_request_of_an_old_conversation_tells_what_its_messages_do_not() {
     // The first answer calls a tool, so the fallback without tools goes too.
     let summary = f
         .manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &context, None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &context, None, &|_| {})
         .await
         .unwrap();
     let AiEntryView::Summary { text, .. } = &summary else {
@@ -456,7 +456,14 @@ async fn a_compact_request_leaves_out_notes_that_do_not_fit() {
         let instructions = "Be brief. ".repeat(2_000);
         f.set_instructions(&instructions);
         f.manager
-            .compact(&f.vault, f.env.as_ref(), &conv, &f.on_host(&host), None)
+            .compact(
+                &f.vault,
+                f.env.as_ref(),
+                &conv,
+                &f.on_host(&host),
+                None,
+                &|_| {},
+            )
             .await
             .unwrap();
         let note = user_instructions_block(&instructions);
@@ -487,7 +494,14 @@ async fn a_summary_does_not_say_that_there_are_no_instructions() {
     f.exchange(Some(&conv), "second", f.on_host(&host)).await;
     assert!(f.raw_user_texts(&conv)[1].starts_with(&user_instructions_block("")));
     f.manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &f.on_host(&host), None)
+        .compact(
+            &f.vault,
+            f.env.as_ref(),
+            &conv,
+            &f.on_host(&host),
+            None,
+            &|_| {},
+        )
         .await
         .unwrap();
     let EntryBody::Summary { text } = &f.entries(&conv).last().unwrap().body.clone() else {

@@ -1,6 +1,6 @@
 import type { AiFinish, AiSideEvent } from "@/ipc/types";
 import type { Slot } from "./store";
-import { approvalOf } from "./turn";
+import { approvalOf, retryWait, type RequestError, type RetryWait } from "./turn";
 
 /**
  * Nothing stores either: closing the bubble, a newer side question, a message or another conversation in the
@@ -15,11 +15,12 @@ export interface SideQuestion {
   phase: "waiting" | "thinking" | "streaming" | "done" | "stopped" | "error";
   answer: string;
   finish: AiFinish | null;
-  error: string | null;
+  retry: RetryWait | null;
+  error: RequestError | null;
 }
 
 export function newSideQuestion(id: number, conversationId: string, question: string, sent: string): SideQuestion {
-  return { id, conversationId, question, sent, phase: "waiting", answer: "", finish: null, error: null };
+  return { id, conversationId, question, sent, phase: "waiting", answer: "", finish: null, retry: null, error: null };
 }
 
 /** `restarted`: the answer called tools, so Rust asks again without them and what streamed goes. */
@@ -27,11 +28,13 @@ export function reduceSideEvent(q: SideQuestion, ev: AiSideEvent): SideQuestion 
   if (!sideRunning(q)) return q;
   switch (ev.kind) {
     case "reasoning":
-      return q.phase === "waiting" ? { ...q, phase: "thinking" } : q;
+      return q.phase === "waiting" ? { ...q, phase: "thinking", retry: null } : q;
     case "text":
-      return { ...q, phase: "streaming", answer: q.answer + ev.delta };
+      return { ...q, phase: "streaming", retry: null, answer: q.answer + ev.delta };
+    case "retrying":
+      return { ...q, phase: "waiting", retry: retryWait(ev.retry) };
     case "restarted":
-      return { ...q, phase: "waiting", answer: "" };
+      return { ...q, phase: "waiting", retry: null, answer: "" };
   }
 }
 

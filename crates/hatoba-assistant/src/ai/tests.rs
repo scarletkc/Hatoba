@@ -109,7 +109,9 @@ impl Sink {
         self.events()
             .into_iter()
             .filter_map(|e| match e {
-                AiTurnEvent::Error { status, message } => Some((status, message)),
+                AiTurnEvent::Error {
+                    status, message, ..
+                } => Some((status, message)),
                 _ => None,
             })
             .collect()
@@ -137,6 +139,8 @@ fn kind(e: &AiTurnEvent) -> &'static str {
     match e {
         AiTurnEvent::Opened { .. } => "opened",
         AiTurnEvent::RequestStarted => "request_started",
+        AiTurnEvent::Retrying { .. } => "retrying",
+        AiTurnEvent::Removed { .. } => "removed",
         AiTurnEvent::Text { .. } => "text",
         AiTurnEvent::Reasoning { .. } => "reasoning",
         AiTurnEvent::Thinking => "thinking",
@@ -182,11 +186,13 @@ struct Script(Mutex<VecDeque<ResponseTemplate>>);
 
 impl Respond for Script {
     fn respond(&self, _request: &Request) -> ResponseTemplate {
-        self.0.lock().unwrap().pop_front().unwrap_or_else(|| {
-            ResponseTemplate::new(500)
-                .set_body_json(json!({"error": {"message": "no scripted response left"}}))
-        })
+        self.0.lock().unwrap().pop_front().unwrap_or_else(refused)
     }
+}
+
+/// An error that is not sent again.
+fn refused() -> ResponseTemplate {
+    ResponseTemplate::new(400).set_body_json(json!({"error": {"message": "refused"}}))
 }
 
 fn sse(events: &[Value]) -> ResponseTemplate {
@@ -623,13 +629,17 @@ fn holds_a_file_base(f: &Fixture, conv: &str) -> bool {
 
 impl Fixture {
     fn set_context_window(&self, window: u64) {
+        self.set_provider(|p| p.models[0].context_window = Some(window));
+    }
+
+    fn set_provider(&self, change: impl FnOnce(&mut AiProvider)) {
         let mut v = lock(&self.vault);
         let mut provider = v
             .get(&self.provider_id)
             .and_then(Item::as_ai_provider)
             .cloned()
             .unwrap();
-        provider.models[0].context_window = Some(window);
+        change(&mut provider);
         v.put(Some(&self.provider_id), Item::AiProvider(provider))
             .unwrap();
     }
@@ -1100,6 +1110,7 @@ mod memory;
 mod notes;
 mod prompt;
 mod reads;
+mod retry;
 mod setup;
 mod side;
 mod skills;

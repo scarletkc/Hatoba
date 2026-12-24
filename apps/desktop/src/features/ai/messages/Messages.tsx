@@ -20,7 +20,7 @@ import type { CallView, ToolEntry } from "../calls/ToolBlock";
 import type { HostInfo } from "../calls/hostInfo";
 import { forkPoints } from "@/lib/ai/fork";
 import { useMcp } from "../mcp";
-import { patchSlot, useAi } from "../store";
+import { isWorking, patchSlot, useAi } from "../store";
 import {
   blankStop,
   editedFiles,
@@ -90,6 +90,7 @@ export const MessageList = memo(function MessageList({
     reverting,
     loading,
     compacting,
+    compactRetry,
     turn,
     outcome,
     remoteRunning,
@@ -108,6 +109,7 @@ export const MessageList = memo(function MessageList({
         reverting: slot?.reverting ?? false,
         loading: slot?.loading ?? false,
         compacting: slot?.compacting ?? false,
+        compactRetry: slot?.compactRetry ?? null,
         turn: slot?.turn ?? null,
         outcome: slot?.outcome ?? null,
         remoteRunning: slot?.remoteRunning ?? false,
@@ -191,7 +193,8 @@ export const MessageList = memo(function MessageList({
 
   // Edit and fork only while nothing runs, unless a file change is being reverted or a fork of it is being
   // made.
-  const canEdit = !!conversationId && !turn && !remoteRunning && !compacting && !loading;
+  const working = isWorking({ turn, remoteRunning, compacting });
+  const canEdit = !!conversationId && !working && !loading;
   const forkable = useMemo(() => forkPoints(entries), [entries]);
   const forking = useAi((st) => !!conversationId && st.forking.includes(conversationId));
   const canFork = canEdit && !reverting && !forking && !!conversationId;
@@ -212,7 +215,7 @@ export const MessageList = memo(function MessageList({
 
   const isEmpty = entries.length === 0 && !turn && !remoteRunning && !outcome;
   // A revert waits until the conversation is idle, so the next message tells the model before it acts again.
-  const busy = running || compacting || loading || reverting;
+  const busy = working || loading || reverting;
 
   return (
     <div
@@ -306,7 +309,9 @@ export const MessageList = memo(function MessageList({
           </Fragment>
         );
       })}
-      {turn && (turn.live || pending) && <LiveMessage slotId={slotId} live={turn.live} pending={pending} host={host} />}
+      {turn && (turn.live || pending) && (
+        <LiveMessage slotId={slotId} live={turn.live} pending={pending} retry={turn.retry} host={host} />
+      )}
       <TurnStatus
         slotId={slotId}
         conversationId={conversationId}
@@ -314,6 +319,7 @@ export const MessageList = memo(function MessageList({
         outcome={outcome ?? (stopped ? STOPPED : null)}
         remoteRunning={remoteRunning}
         compacting={compacting}
+        compactRetry={compactRetry}
       />
       {effortIgnored && (
         <div role="status">

@@ -60,7 +60,7 @@ async fn a_first_message_lists_the_skills_and_so_does_a_summary() {
     f.add_skill("nginx", "Debug nginx", &[]);
     let (conv, _) = f.exchange(None, "hello", f.context()).await;
     f.manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
         .await
         .unwrap();
     f.exchange(Some(&conv), "again", f.context()).await;

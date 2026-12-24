@@ -5,6 +5,7 @@ import type {
   AiConversationView,
   AiEntryView,
   AiFinish,
+  AiRetry,
   AiToolCall,
   AiTurnContext,
   AiTurnEvent,
@@ -182,6 +183,26 @@ export function createAiShared(deps: AiMockDeps) {
   const cameFrom = new Map<string, Recorded>();
   const sides = new Map<string, { question: number; stop: () => void }>();
   const verdicts = new Map<string, AiAutoVerdict>();
+  let failed = false;
+
+  /** The failures `?ai=retry` and `?ai=offline` put before the first request that asks. */
+  const failures = (): AiRetry[] => {
+    if (failed) return [];
+    failed = true;
+    if (flags.has("retry"))
+      return [{ cause: "provider", status: 529, message: "Overloaded", wait_ms: 8000, attempt: 2, attempts: 10 }];
+    if (flags.has("offline"))
+      return [1, 2, 4, 8].map((s) => ({
+        cause: "network",
+        status: null,
+        message: "could not connect to the server: failed to lookup address information: Name or service not known",
+        wait_ms: s * 1000,
+        attempt: null,
+        attempts: 10,
+      }));
+    return [];
+  };
+
   let lastMs = 0;
   let seq = 0;
 
@@ -259,6 +280,7 @@ export function createAiShared(deps: AiMockDeps) {
     verdicts,
     newId,
     fail,
+    failures,
     delay,
     need,
     view,

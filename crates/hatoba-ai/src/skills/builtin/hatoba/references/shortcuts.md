@@ -54,7 +54,7 @@ The default sizes are 100% for the window and 13 px for the terminal and the AI 
 | Key list | Up / Down select, also from the search box; typing starts a search; Delete (⌘⌫) deletes |
 | Host editor | Ctrl+S (⌘S) saves, Enter in a text field saves, Esc leaves a form that has no changes |
 | SFTP panel | Up / Down select, Shift+Up / Down select the rows in between, Ctrl+A (⌘A) selects all, Esc selects none, Enter opens a folder or downloads the selected files, F2 renames, Delete (⌘⌫) deletes the selected rows, Backspace goes to the parent folder |
-| AI panel | Enter sends, or queues the message while a turn runs; Ctrl+Enter (⌘↩) sends at once, stopping a running turn; Alt+Enter (⌥↩) asks a side question; Shift+Enter adds a line; Up in the empty box edits the queued message; Esc stops a running turn, then sends the queued message |
+| AI panel | Enter sends, or queues the message while a turn or a compaction runs; Ctrl+Enter (⌘↩) sends at once, stopping it; Alt+Enter (⌥↩) asks a side question; Shift+Enter adds a line; Up in the empty box edits the queued message; Esc stops a running turn or compaction, then sends the queued message |
 | Settings | Esc closes the window (a dialog or menu inside it takes Esc first); Left / Right switch tabs when the tab bar has focus |
 | Sessions in the sidebar | Up / Down switch sessions; a middle click closes one |
 

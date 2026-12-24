@@ -1,4 +1,5 @@
 mod responses;
+mod retry;
 
 use std::time::{Duration, Instant};
 
@@ -130,7 +131,7 @@ fn assemble<A: Assembler>(
     let mut emit = |e| emitted.push(e);
     let mut parser = SseParser::new();
     let mut events = Vec::new();
-    let result = (|| {
+    let result = (|| -> Result<Assembled, ChatError> {
         for chunk in stream.as_bytes().chunks(size) {
             parser.push(chunk, &mut events)?;
             for event in events.drain(..) {
@@ -145,8 +146,9 @@ fn assemble<A: Assembler>(
                 assembler.on_event(&event, &mut emit)?;
             }
         }
-        assembler.finish(&mut emit)
-    })();
+        Ok(assembler.finish(&mut emit)?)
+    })()
+    .map_err(|failure| failure.error);
     (result, emitted)
 }
 

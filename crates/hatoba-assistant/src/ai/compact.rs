@@ -1,8 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use hatoba_ai::AiError;
-use hatoba_ai::chat::{StreamEvent, stream_chat};
+use hatoba_ai::chat::{Cause, ChatError, Output, StreamEvent, stream_chat_retrying};
 use hatoba_ai::entry::{AiEntry, AssistantEntry, EntryBody};
 use hatoba_ai::provider::ModelSpec;
 use hatoba_ai::tokens::estimate_tokens;
@@ -17,10 +16,10 @@ use super::notes::{current_notes, noted_permission};
 use super::places::conversation_memory_place;
 use super::request::{resolve_model, turn_server_id};
 use super::side::{COMPACT, SideRequest, log_side_request_usage, without_tools};
-use super::view::{entry_view, error_kind, error_text};
-use super::{AiEnv, AiManager, OpGuard, Request, Turn, lock, memory, unlocked};
-use crate::dto::{AiEntryView, AiTurnContext, AiTurnEvent};
-use crate::error::{AppError, AppResult, ErrorCode};
+use super::view::{entry_view, error_kind, error_text, retry_view};
+use super::{AiEnv, AiManager, OpGuard, Request, Turn, guard, lock, memory, unlocked};
+use crate::dto::{AiEntryView, AiRetry, AiTurnContext, AiTurnEvent};
+use crate::error::{AiErrorCause, AppError, AppResult, ErrorCode};
 use crate::mcp::Offer;
 use crate::now_ms;
 
@@ -34,6 +33,7 @@ impl AiManager {
         conversation_id: &str,
         context: &AiTurnContext,
         instructions: Option<&str>,
+        on_retry: &(dyn Fn(AiRetry) + Send + Sync),
     ) -> AppResult<AiEntryView> {
         let mut stored = false;
         let prepared = self.prepare_compact(vault, conversation_id, context, &mut stored);
@@ -61,13 +61,16 @@ impl AiManager {
         };
         // The summary lists the tools of the servers, which start while the model writes it.
         self.0.mcp.warm(vault, context.disabled_mcp_servers.clone());
-        let summary = match self.summarize(conversation_id, compact, &op.cancel).await {
+        let summary = match self
+            .summarize(vault, conversation_id, compact, &op.cancel, on_retry)
+            .await
+        {
             Ok(summary) => summary,
             Err(e) => {
                 tracing::warn!(
                     conversation_id,
-                    kind = error_kind(&e),
-                    status = ?e.status(),
+                    kind = error_kind(&e.error),
+                    status = ?e.error.status(),
                     "AI compaction failed"
                 );
                 return Err(e.into());
@@ -142,31 +145,30 @@ impl AiManager {
     /// without tools, and their text is then only what comes before them.
     async fn summarize(
         &self,
+        vault: &SharedVault,
         conversation_id: &str,
         compact: SideRequest,
         cancel: &CancellationToken,
-    ) -> Result<Option<String>, AiError> {
+        on_retry: &(dyn Fn(AiRetry) + Send + Sync),
+    ) -> Result<Option<String>, ChatError> {
         let SideRequest {
             mut request,
             plain_system,
+            keeps_last_reply,
         } = compact;
-        let http = self.http();
         let last_entry_id = request.last_entry_id.clone();
         let raw_ignored = std::sync::atomic::AtomicBool::new(false);
-        let mut note_raw = |event: StreamEvent| {
-            if matches!(event, StreamEvent::RawIgnored) {
+        let mut on_event = |event: StreamEvent| match event {
+            StreamEvent::RawIgnored => {
                 raw_ignored.store(true, std::sync::atomic::Ordering::Relaxed);
                 self.note_raw_ignored(conversation_id, last_entry_id.as_deref());
             }
+            StreamEvent::Retrying(next) => on_retry(retry_view(&next)),
+            _ => {}
         };
-        let response = stream_chat(
-            &http,
-            &request.provider,
-            &request.chat(),
-            cancel,
-            &mut note_raw,
-        )
-        .await?;
+        let response = self
+            .ask_for_summary(vault, &mut request, keeps_last_reply, cancel, &mut on_event)
+            .await?;
         log_side_request_usage(conversation_id, COMPACT, false, response.usage);
         if let Some(summary) = summary_of(&response) {
             return Ok(Some(summary));
@@ -177,14 +179,9 @@ impl AiManager {
             "AI compaction answered without a summary; asking again without tools"
         );
         without_tools(&mut request, plain_system, &raw_ignored);
-        let response = stream_chat(
-            &http,
-            &request.provider,
-            &request.chat(),
-            cancel,
-            &mut note_raw,
-        )
-        .await?;
+        let response = self
+            .ask_for_summary(vault, &mut request, keeps_last_reply, cancel, &mut on_event)
+            .await?;
         log_side_request_usage(conversation_id, COMPACT, true, response.usage);
         if !response.tool_calls.is_empty() {
             tracing::info!(
@@ -196,7 +193,42 @@ impl AiManager {
         Ok(summary_of(&response))
     }
 
+    /// The request is as long as the one it makes room for, so a model that had no room for that
+    /// one has none for this one either, until its oldest part is left out.
+    async fn ask_for_summary(
+        &self,
+        vault: &SharedVault,
+        request: &mut Request,
+        keeps_last_reply: bool,
+        cancel: &CancellationToken,
+        on_event: &mut (dyn FnMut(StreamEvent) + Send + '_),
+    ) -> Result<AssistantEntry, ChatError> {
+        loop {
+            let result = stream_chat_retrying(
+                &|| self.route(vault, request),
+                &request.chat(),
+                Output::Hidden,
+                cancel,
+                on_event,
+            )
+            .await;
+            match result {
+                Err(e)
+                    if e.cause == Cause::ContextTooLong
+                        && leave_out_oldest(request, keeps_last_reply) =>
+                {
+                    tracing::info!(
+                        entries = request.entries.len(),
+                        "AI compaction is too long for the model; asking again without the oldest part"
+                    );
+                }
+                result => return result,
+            }
+        }
+    }
+
     /// The conversation counts as compacting from the start, which refuses a side question.
+    /// `keeps_last_reply`: for a retry, which goes on from the last results.
     pub(super) async fn compact_before(
         &self,
         vault: &SharedVault,
@@ -204,6 +236,7 @@ impl AiManager {
         conversation_id: &str,
         turn: &Turn,
         offer: &Arc<Offer>,
+        keeps_last_reply: bool,
     ) -> Result<(), CompactFailure> {
         let _compaction = self.start_compaction(conversation_id);
         let compact = {
@@ -211,18 +244,24 @@ impl AiManager {
             if turn.cancel.is_cancelled() || !v.is_unlocked() {
                 return Err(CompactFailure::Stopped);
             }
-            self.compact_request(
-                &v,
-                conversation_id,
-                Some(turn),
-                &turn.context,
-                turn.server_id.as_deref(),
-                COMPACT_INSTRUCTION,
-            )
-            .map_err(|e| CompactFailure::Failed {
-                status: None,
-                message: e.detail,
-            })?
+            let compact = self
+                .compact_request(
+                    &v,
+                    conversation_id,
+                    Some(turn),
+                    &turn.context,
+                    turn.server_id.as_deref(),
+                    COMPACT_INSTRUCTION,
+                )
+                .map_err(|e| CompactFailure::Failed {
+                    status: None,
+                    message: e.detail,
+                    cause: AiErrorCause::Other,
+                })?;
+            SideRequest {
+                keeps_last_reply,
+                ..compact
+            }
         };
         self.auto_compact(vault, env, conversation_id, turn, compact, offer)
             .await
@@ -241,20 +280,24 @@ impl AiManager {
     ) -> Result<(), CompactFailure> {
         let _compaction = self.start_compaction(conversation_id);
         tracing::info!(conversation_id, "AI context nearly full; compacting");
-        let summary = match self.summarize(conversation_id, compact, &turn.cancel).await {
+        let on_retry = |retry| turn.emit(AiTurnEvent::Retrying { retry });
+        let summary = match self
+            .summarize(vault, conversation_id, compact, &turn.cancel, &on_retry)
+            .await
+        {
             Ok(summary) => summary,
             Err(_) if turn.cancel.is_cancelled() => return Err(CompactFailure::Stopped),
-            Err(AiError::Cancelled) => return Err(CompactFailure::Stopped),
             Err(e) => {
                 tracing::warn!(
                     conversation_id,
-                    kind = error_kind(&e),
-                    status = ?e.status(),
+                    kind = error_kind(&e.error),
+                    status = ?e.error.status(),
                     "AI automatic compaction failed"
                 );
                 return Err(CompactFailure::Failed {
-                    status: e.status(),
-                    message: error_text(&e),
+                    status: e.error.status(),
+                    message: error_text(&e.error),
+                    cause: e.cause.into(),
                 });
             }
         };
@@ -265,6 +308,7 @@ impl AiManager {
                 message: "The context is nearly full, and the model returned no summary \
                           when asked to compact it."
                     .into(),
+                cause: AiErrorCause::Other,
             });
         };
         {
@@ -290,6 +334,7 @@ impl AiManager {
                     return Err(CompactFailure::Failed {
                         status: None,
                         message: e.detail,
+                        cause: AiErrorCause::Other,
                     });
                 }
             }
@@ -355,7 +400,12 @@ impl AiManager {
         let after = v.ai_entries_stamp();
         let view = entry_view(&entry_id, &entry);
         match turn {
-            Some(turn) => turn.record_appended_entry(before, entry_id.clone(), entry, after),
+            Some(turn) => {
+                turn.record_appended_entry(before, entry_id.clone(), entry, after);
+                // The summary was written without the reply that broke off, and the answer may
+                // still fail. So that reply stays, before the summary and out of the context.
+                *guard(&turn.cut_off) = None;
+            }
             None => {
                 self.record_appended_entry(conversation_id, before, entry_id.clone(), entry, after)
             }
@@ -413,6 +463,7 @@ pub(super) enum CompactFailure {
     Failed {
         status: Option<u16>,
         message: String,
+        cause: AiErrorCause,
     },
 }
 
@@ -430,6 +481,54 @@ pub(super) fn compact_instruction(instructions: Option<&str>) -> String {
 fn summary_of(response: &AssistantEntry) -> Option<String> {
     let text = response.text.trim();
     (response.tool_calls.is_empty() && !text.is_empty()).then(|| text.to_owned())
+}
+
+/// Leaves out about a fifth of what a Compact request summarizes, oldest first: replies with their
+/// tool results, and only once none is left what the user sent, which says what the work is for.
+/// The newest message stays. A reply after it goes last, or never with `keeps_last_reply`: a turn
+/// that lost its last results would ask for them again, and fill the context again. `false` when
+/// nothing else is left.
+fn leave_out_oldest(request: &mut Request, keeps_last_reply: bool) -> bool {
+    let entries = &request.entries;
+    let is_reply =
+        |e: &Arc<AiEntry>| matches!(e.body, EntryBody::Assistant(_) | EntryBody::Tool { .. });
+    let Some((_instruction, summarized)) = entries.split_last() else {
+        return false;
+    };
+    let tokens = |e: &Arc<AiEntry>| estimate_tokens(&entry_text(e));
+    let enough = (summarized.iter().map(tokens).sum::<u64>() / 5).max(1);
+    let newest = |wanted: &dyn Fn(&Arc<AiEntry>) -> bool| summarized.iter().rposition(wanted);
+    let message = newest(&|e| !is_reply(e)).unwrap_or(0);
+    let reply = newest(&|e| matches!(e.body, EntryBody::Assistant(_))).unwrap_or(0);
+    let last = message.max(reply);
+    let older = if keeps_last_reply || (0..last).any(|i| i != message) {
+        &summarized[..last]
+    } else {
+        summarized
+    };
+    let replies = older.iter().any(is_reply);
+    let mut kept = vec![true; entries.len()];
+    let mut left_out = 0;
+    for (i, entry) in older.iter().enumerate() {
+        // A result goes with its call.
+        if left_out >= enough && !matches!(entry.body, EntryBody::Tool { .. }) {
+            break;
+        }
+        if i != message && is_reply(entry) == replies {
+            kept[i] = false;
+            left_out += tokens(entry);
+        }
+    }
+    if kept.iter().all(|kept| *kept) {
+        return false;
+    }
+    request.raw_from = kept[..request.raw_from]
+        .iter()
+        .filter(|kept| **kept)
+        .count();
+    let mut kept = kept.into_iter();
+    request.entries.retain(|_| kept.next().unwrap_or(true));
+    true
 }
 
 fn compactable(context: &[Arc<AiEntry>]) -> bool {

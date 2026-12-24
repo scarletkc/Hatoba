@@ -320,7 +320,7 @@ async fn a_conversation_that_called_mcp_tools_by_their_names_goes_on_with_the_fi
     f.exchange(Some(&fork), "forked", f.context()).await;
     assert_eq!(user_texts(&f, &fork)[3], "forked");
     f.manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
         .await
         .unwrap();
     f.exchange(Some(&conv), "after", f.context()).await;
@@ -707,7 +707,7 @@ async fn a_name_keeps_its_tool_when_a_server_goes_mid_turn() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_retry_after_the_lock_resolves_names_through_the_conversation_tools() {
     let f = Fixture::new(vec![
-        ResponseTemplate::new(500).set_body_json(json!({"error": {"message": "overloaded"}})),
+        refused(),
         calls_of(&[call_proxy("c1", "mcp__twin__act", json!({}))]),
         answer("Done."),
     ])
@@ -769,7 +769,7 @@ async fn a_summary_lists_the_tools_and_keeps_the_prefix() {
     // As when the server has yet to start: the list still has its tools.
     f.mcp.stop_all(&f.vault).await;
     f.manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
         .await
         .unwrap();
     let (side, _) = f.side(&conv, "what did I ask?", None).await;
@@ -819,7 +819,7 @@ async fn a_turn_that_goes_on_from_a_summary_finds_the_list_there() {
         calls_of(&[call_proxy("c2", "mcp__files__echo", json!({"text": "hi"}))]),
         answer("Done."),
         answer("Again."),
-        ResponseTemplate::new(500).set_body_json(json!({"error": {"message": "overloaded"}})),
+        ResponseTemplate::new(400).set_body_json(json!({"error": {"message": "overloaded"}})),
         answer("SUMMARY: retried."),
         answer("Retried."),
     ])
@@ -878,7 +878,7 @@ async fn a_turn_that_goes_on_from_a_summary_finds_the_list_there() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_retry_after_a_compact_finds_the_lists_in_the_summary() {
     let f = Fixture::new(vec![
-        ResponseTemplate::new(500).set_body_json(json!({"error": {"message": "overloaded"}})),
+        ResponseTemplate::new(400).set_body_json(json!({"error": {"message": "overloaded"}})),
         answer("SUMMARY: a question."),
         calls_of(&[call_proxy("c1", "mcp__files__echo", json!({"text": "hi"}))]),
         answer("Done."),
@@ -894,7 +894,7 @@ async fn a_retry_after_a_compact_finds_the_lists_in_the_summary() {
     // As when the server has yet to start: the lists still have its tools.
     f.mcp.stop_all(&f.vault).await;
     f.manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
         .await
         .unwrap();
 

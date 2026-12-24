@@ -30,7 +30,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Send | 送信 |
 | Stop | 停止 |
 | Stop and Send the Queued Message | 停止して待機中のメッセージを送信 |
-| Queued: sends when the turn ends | 待機中：作業が終わったら送信します |
+| Queued: sends when the assistant finishes | 待機中：作業が終わったら送信します |
 | Edit | 編集 |
 | Remove the Queued Message | 待機中のメッセージを削除 |
 | Add Files and More | ファイルなどを追加 |
@@ -133,7 +133,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Hidden characters shown as escapes | 見えない文字をエスケープで表示 |
 | Always Allow “{prefix}” on This Host | このホストでは「{prefix}」を常に許可 |
 | Stopped | 停止しました |
-| Previous reply stopped | 前の返信は停止されました |
+| Previous reply cut off | 前の返信は途中で切れました |
 
 ## `references/ai-history.md`
 

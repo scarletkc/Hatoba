@@ -194,6 +194,7 @@ impl AiManager {
             waiting: Notify::new(),
             ended: AtomicBool::new(false),
             streamed: Mutex::new(None),
+            cut_off: Mutex::new(None),
             response: Mutex::new(None),
             entries: Mutex::new(TurnEntries {
                 cached: entries,
@@ -241,7 +242,8 @@ impl AiManager {
         self.register_op(Some(conversation_id), None, OpKind::Other, cancel)
     }
 
-    /// The conversation counts as compacting until the guard drops ([`Self::is_compacting`]).
+    /// The conversation counts as compacting until the guard drops or a stop
+    /// ([`Self::is_compacting`]).
     pub(super) fn start_compaction(&self, conversation_id: &str) -> OpGuard<'_> {
         let cancel = self.turn_token(conversation_id);
         self.register_op(Some(conversation_id), None, OpKind::Compact, cancel)
@@ -249,7 +251,10 @@ impl AiManager {
 
     pub(super) fn is_compacting(&self, conversation_id: &str) -> bool {
         guard(&self.0.ops).values().any(|op| {
-            op.kind == OpKind::Compact && op.conversation_id.as_deref() == Some(conversation_id)
+            op.kind == OpKind::Compact
+                && op.conversation_id.as_deref() == Some(conversation_id)
+                // Stopped, so it stores nothing, but its guard has yet to drop.
+                && !op.cancel.is_cancelled()
         })
     }
 
@@ -491,9 +496,24 @@ impl AiManager {
             if !waited.is_empty() {
                 stored.extend(entries.newest_results(waited));
             }
+            // A retry stopped before anything arrived leaves the reply it was to replace, which
+            // says that it was cut off by itself.
+            let streamed = streamed.filter(|(streamed, _)| {
+                !streamed.is_blank() || turn.as_ref().is_none_or(|turn| !turn.has_cut_off())
+            });
             if let Some((streamed, terminal)) = streamed {
                 let entry = AiEntry::assistant(now_ms(), streamed.into_entry(terminal));
-                match append(v, conversation_id, &entry) {
+                let replaced = match &turn {
+                    Some(turn) => turn.replace_cut_off(v, conversation_id),
+                    None => Ok(None),
+                };
+                let appended = replaced.and_then(|replaced| {
+                    if let Some(replaced) = replaced {
+                        entries.truncate_from(&replaced);
+                    }
+                    append(v, conversation_id, &entry)
+                });
+                match appended {
                     Ok(entry_id) => {
                         stored.push(entry_view(&entry_id, &entry));
                         entries.push(entry_id, entry);

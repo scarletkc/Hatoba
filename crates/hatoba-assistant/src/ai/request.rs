@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use hatoba_ai::chat::ToolDef;
 use hatoba_ai::entry::{AiEntry, EntryBody};
+use hatoba_ai::error::AiError;
 use hatoba_ai::models::known_model;
 use hatoba_ai::provider::{AuthHeader, Effort, ModelSpec, Protocol, ProviderConfig};
 use hatoba_ai::tools::{self, PromptContext, PromptTools, ToolSet};
@@ -21,6 +22,26 @@ use crate::dto::{AiAuthHeader, AiEffort, AiLocalTab, AiProtocol, AiTurnContext, 
 use crate::error::{AppError, AppResult};
 
 impl AiManager {
+    /// Where a request goes, by the settings as they are now: a wait for a connection ends with
+    /// what the user corrects meanwhile. Fails once the provider or the model is gone, so nothing
+    /// more goes to an address the user removed, and once the provider speaks another protocol
+    /// than the one the request was built for.
+    pub(super) fn route(
+        &self,
+        vault: &SharedVault,
+        request: &Request,
+    ) -> Result<(reqwest::Client, ProviderConfig), AiError> {
+        let (provider, _) = resolve_model(&lock(vault), &request.provider_id, &request.model.id)
+            .map_err(AiError::Outdated)?;
+        if provider.protocol != request.provider.protocol {
+            return Err(AiError::Outdated(
+                "The provider's protocol was changed before the request went through. Try again."
+                    .into(),
+            ));
+        }
+        Ok((self.http(), provider))
+    }
+
     pub(super) fn prepare(
         &self,
         vault: &SharedVault,

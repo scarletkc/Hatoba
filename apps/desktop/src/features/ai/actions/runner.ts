@@ -18,7 +18,7 @@ import { addAllowances, hostRefOf, savedAllowances, useAllowances } from "../rul
 import { hardRule, type HardRule } from "../rules/autoRules";
 import { JUDGE_ERROR } from "../rules/autoText";
 import { dialectOf } from "../rules/commandRules";
-import { getSlot, patchSlot, slotMode, slotOf, tabOf, useAi } from "../store";
+import { contextStartOf, getSlot, patchSlot, slotMode, slotOf, tabOf, useAi } from "../store";
 import { CallRoom, nextBatch, runConcurrently } from "../batches";
 import { screenTail } from "../terminal/terminalText";
 import {
@@ -57,20 +57,19 @@ import { refreshAllFileChanges, refreshFileChanges } from "./fileChanges";
 
 function applyEvent(slotId: string, ev: AiTurnEvent) {
   patchSlot(slotId, (s) => {
-    const before = s.conversation?.context_start ?? null;
+    const before = contextStartOf(s);
     const next = reduceTurnEvent(
       { entries: s.entries, turn: s.turn, outcome: s.outcome, contextStart: before, effortIgnored: s.effortIgnored },
       ev,
     );
+    const { contextStart } = next;
     return {
       entries: next.entries,
       turn: next.turn,
       outcome: next.outcome,
       effortIgnored: next.effortIgnored ?? s.effortIgnored,
-      conversation:
-        s.conversation && next.contextStart !== before
-          ? { ...s.conversation, context_start: next.contextStart }
-          : s.conversation,
+      ...(contextStart !== before &&
+        s.conversation && { conversation: { ...s.conversation, context_start: contextStart } }),
     };
   });
 }
