@@ -141,6 +141,9 @@ pub struct LocalPrefs {
     /// After a reply, the conversation's model suggests the user's next message in the empty
     /// input box. Off by default: each suggestion is one more request to the provider.
     pub ai_prompt_suggestions: bool,
+    /// A new conversation's title, first taken from its first message, is replaced by one that a
+    /// model writes.
+    pub ai_generate_titles: bool,
     pub ai_panel_open: bool,
     /// The AI panel's width in CSS pixels.
     pub ai_panel_width: u32,
@@ -199,6 +202,7 @@ impl Default for LocalPrefs {
             ai_bypass_confirmed: false,
             ai_notifications: true,
             ai_prompt_suggestions: false,
+            ai_generate_titles: true,
             ai_panel_open: false,
             ai_panel_width: 380,
             sidebar_width: 200,

@@ -29,6 +29,7 @@ const AI_CLEARABLE = [
   "default_effort",
   "search_provider_id",
   "judge_model",
+  "quick_model",
   "auto_compact_limit",
 ] as const;
 
@@ -233,6 +234,7 @@ export function createAiSettingsMock(): AiSettingsApi {
     send_terminal_screen: true,
     judge_model:
       providers.length && !flags.has("nojudge") ? { provider_id: "p-anthropic", model_id: "claude-haiku-5-5" } : null,
+    quick_model: null,
     memory: true,
     text_size: AI_TEXT_SIZE_DEFAULT,
     auto_compact_limit: null,
@@ -373,6 +375,7 @@ export function createAiSettingsMock(): AiSettingsApi {
       providers = providers.filter((p) => p.id !== pid);
       if (settings.default_model?.provider_id === pid) settings = { ...settings, default_model: null };
       if (settings.judge_model?.provider_id === pid) settings = { ...settings, judge_model: null };
+      if (settings.quick_model?.provider_id === pid) settings = { ...settings, quick_model: null };
     },
     ai_provider_models: async (input) => {
       await wait(500);

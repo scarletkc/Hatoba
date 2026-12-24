@@ -35,6 +35,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
       file_changes: [],
     }),
     ai_conversation_fork: async (id: string) => view(`${id}-fork`),
+    ai_conversation_generate_title: async () => null,
     ai_conversations_list: async () => [],
     ai_file_changes: async () => [],
     ai_stop: async () => {},

@@ -1,8 +1,9 @@
 import { toast } from "@hatoba/ui";
 import { listHosts } from "@/app/data";
+import { useApp } from "@/app/store";
 import { getLocale, t } from "@/i18n";
 import { api } from "@/ipc/api";
-import type { AiConversationView } from "@/ipc/types";
+import type { AiConversationView, AiTurnContext } from "@/ipc/types";
 import { safeFileName } from "@/lib/fileName";
 import { pickSavePath } from "@/lib/native";
 import { hostInfo } from "../calls/hostInfo";
@@ -110,6 +111,19 @@ export async function renameConversation(id: string, title: string) {
   } catch (e) {
     toast(aiErrorMessage(e), "error");
   }
+}
+
+/**
+ * `context` is what the first message, or its retry, went out with. A title that doesn't come leaves the message's
+ * first line, and Rust asks for none once the title is another.
+ */
+export function generateTitle(id: string, context: AiTurnContext) {
+  if (!useApp.getState().prefs.ai_generate_titles) return;
+  // Rust sends no notes with the request, so it needs no screen.
+  api.ai_conversation_generate_title(id, { ...context, screen: null }).then(
+    (view) => view && conversationEdited(view),
+    () => {},
+  );
 }
 
 export async function pinConversation(id: string, pinned: boolean) {

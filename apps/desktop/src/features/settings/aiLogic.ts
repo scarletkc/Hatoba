@@ -266,6 +266,7 @@ export function sanitizeSettings(
     ref && choices.some((c) => sameRef(c.ref, ref)) ? ref : null;
   const defaultModel = listed(modelChoices(providers), settings.default_model);
   const judgeModel = listed(judgeChoices(providers), settings.judge_model);
+  const quickModel = listed(modelChoices(providers), settings.quick_model);
   const searchId =
     settings.search_provider_id && searchProviders.some((p) => p.id === settings.search_provider_id)
       ? settings.search_provider_id
@@ -281,6 +282,7 @@ export function sanitizeSettings(
     text_size: settings.text_size,
     auto_compact_limit: settings.auto_compact_limit,
     judge_model: judgeModel,
+    quick_model: quickModel,
     memory: settings.memory,
   };
 }
@@ -309,6 +311,7 @@ export function changedSettings(prev: AiSettingsView, next: AiSettingsView): Par
   if (prev.custom_instructions !== next.custom_instructions) patch.custom_instructions = next.custom_instructions;
   if (prev.send_terminal_screen !== next.send_terminal_screen) patch.send_terminal_screen = next.send_terminal_screen;
   if (!sameRef(prev.judge_model, next.judge_model)) patch.judge_model = next.judge_model;
+  if (!sameRef(prev.quick_model, next.quick_model)) patch.quick_model = next.quick_model;
   if (prev.memory !== next.memory) patch.memory = next.memory;
   if (prev.text_size !== next.text_size) patch.text_size = next.text_size;
   if (prev.auto_compact_limit !== next.auto_compact_limit) patch.auto_compact_limit = next.auto_compact_limit;
