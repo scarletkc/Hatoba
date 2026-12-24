@@ -141,7 +141,7 @@ export function TelnetEditPage({
             savedActions={
               <LinkButton onClick={() => patch({ forget: true })}>{t("hosts.f.forgetPassword")}</LinkButton>
             }
-            loadSaved={() => api.telnet_host_show_password(host!.id)}
+            loadSaved={() => api.host_show_password(host!.id)}
             onKeepSaved={() => patch({ replacing: false, forget: false, password: "" })}
             patch={patch}
           />

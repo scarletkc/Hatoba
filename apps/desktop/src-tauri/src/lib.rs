@@ -154,7 +154,6 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             telnet_cmd::telnet_host_delete,
             telnet_cmd::telnet_host_duplicate,
             telnet_cmd::telnet_host_copy_password,
-            telnet_cmd::telnet_host_show_password,
             telnet_cmd::telnet_open,
             telnet_cmd::telnet_open_target,
             telnet_cmd::telnet_write,

@@ -1,6 +1,6 @@
 /**
  * DTOs never carry secrets, only metadata such as `has_password`. A saved host password arrives
- * alone, from `host_show_password` or `telnet_host_show_password` (§3.2, §10.1).
+ * alone, from `host_show_password` (§3.2, §10.1).
  *
  * Timestamps are Unix epoch milliseconds.
  */

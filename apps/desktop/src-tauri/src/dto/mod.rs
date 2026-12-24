@@ -2,7 +2,7 @@
 //! frontend's only definition of them.
 //! **No DTO carries a secret**: hosts expose `has_password`, keys expose only public material.
 //! Inputs may carry secrets one way (WebView → Rust), e.g. a new host password. Only
-//! `host_show_password` and `telnet_host_show_password` send one back, when the user asks to see it.
+//! `host_show_password` sends one back, when the user asks to see it.
 
 pub use hatoba_assistant::dto::*;
 

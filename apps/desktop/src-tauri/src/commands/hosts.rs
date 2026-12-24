@@ -625,16 +625,11 @@ pub async fn hosts_probe(
 #[tauri::command]
 #[specta::specta]
 pub async fn host_copy_password(app: AppHandle, id: String) -> AppResult<()> {
-    blocking(move || {
-        let state = crate::state::state(&app);
-        let password = state.with_unlocked(|v| saved_password(v, &id))?;
-        copy_secret(&app, &state, password)
-    })
-    .await
+    copy_saved_password(app, id).await
 }
 
-/// One of the two commands that send a saved password to the WebView (§3.2): call it only when the
-/// user asks to see the password.
+/// The only command that sends a saved password to the WebView (§3.2), of an SSH or a Telnet host:
+/// call it only when the user asks to see the password.
 #[tauri::command]
 #[specta::specta]
 pub async fn host_show_password(state: State<'_, AppState>, id: String) -> AppResult<String> {
@@ -643,22 +638,32 @@ pub async fn host_show_password(state: State<'_, AppState>, id: String) -> AppRe
         .await
 }
 
+/// Of an SSH or a Telnet host.
 fn saved_password(vault: &Vault, id: &str) -> AppResult<Zeroizing<String>> {
-    match find_host(vault, id)?.auth {
-        HostAuth::Password { password } if !password.is_empty() => Ok(password),
-        _ => Err(no_saved_password()),
-    }
+    let password = match vault.get(id) {
+        Some(Item::Host(host)) => match &host.auth {
+            HostAuth::Password { password } => Some(password),
+            _ => None,
+        },
+        Some(Item::TelnetHost(host)) => Some(&host.password),
+        _ => return Err(AppError::not_found("host")),
+    };
+    password
+        .filter(|p| !p.is_empty())
+        .cloned()
+        .ok_or_else(|| AppError::invalid("password", "this host has no saved password"))
 }
 
-pub(crate) fn no_saved_password() -> AppError {
-    AppError::invalid("password", "this host has no saved password")
+pub(crate) async fn copy_saved_password(app: AppHandle, id: String) -> AppResult<()> {
+    blocking(move || {
+        let state = crate::state::state(&app);
+        let password = state.with_unlocked(|v| saved_password(v, &id))?;
+        copy_secret(&app, &state, password)
+    })
+    .await
 }
 
-pub(crate) fn copy_secret(
-    app: &AppHandle,
-    state: &AppState,
-    password: Zeroizing<String>,
-) -> AppResult<()> {
+fn copy_secret(app: &AppHandle, state: &AppState, password: Zeroizing<String>) -> AppResult<()> {
     use tauri_plugin_clipboard_manager::ClipboardExt;
     let clear_secs = state
         .with_unlocked(|v| crate::prefs::read(v))?
