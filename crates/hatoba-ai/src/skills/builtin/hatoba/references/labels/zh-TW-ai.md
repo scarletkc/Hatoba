@@ -200,6 +200,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Compact Conversation | 壓縮對話 |
 | Everything above is outside the context | 以上內容不在上下文中 |
 | Context | 上下文視窗 |
+| Auto-Compact Limit | 自動壓縮上限 |
 | Stop | 停止 |
 
 ## `references/ai-file-changes.md`

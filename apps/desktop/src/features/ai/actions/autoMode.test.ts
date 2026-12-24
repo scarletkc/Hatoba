@@ -148,6 +148,7 @@ const settings = (judge: AiSettingsView["judge_model"] = { provider_id: "p1", mo
   send_terminal_screen: true,
   memory: true,
   text_size: 13,
+  auto_compact_limit: null,
   judge_model: judge,
 });
 

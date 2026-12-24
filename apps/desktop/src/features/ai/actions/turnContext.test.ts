@@ -80,6 +80,7 @@ const settings = (send_terminal_screen: boolean): AiSettingsView => ({
   send_terminal_screen,
   memory: true,
   text_size: 13,
+  auto_compact_limit: null,
   judge_model: null,
 });
 

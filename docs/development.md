@@ -44,7 +44,7 @@ pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
 pnpm build
 ```
 
-Then:
+Then, to run a whole suite, as CI does on every pull request:
 
 ```sh
 cargo test --workspace                # Rust unit tests
@@ -229,9 +229,9 @@ pnpm --filter @hatoba/site demo:check  # after build: opens the demo in Chrome a
 
 Like the docs, the demo comes from the release's tag, so it shows the version people download, and a release from before the demo builds none. `HATOBA_DEMO_REF=worktree` builds your checkout instead, as pull requests do, and `pnpm dev --mode demo` in `apps/desktop` runs the visitors' version with hot reload.
 
-## Checks before committing
+## Format and lint checks
 
-CI also runs format and lint checks:
+CI runs these checks on every pull request, so there is no need to run them locally:
 
 ```sh
 cargo fmt --all --check

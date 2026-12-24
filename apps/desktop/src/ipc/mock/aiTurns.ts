@@ -1,6 +1,7 @@
 import type { TabSource } from "@/app/tabs";
 import { noteBlock, notedPermission, parseMessage, screenStateNote, type Note } from "@/lib/ai/attachments";
 import { effectiveEffort, modelEfforts } from "@/lib/ai/effort";
+import { AUTO_COMPACT_LIMIT_AUTO, AUTO_COMPACT_RATIO, estimateTokens } from "@/lib/ai/meter";
 import { localName, movedFrom, moves, recordedTarget } from "@/lib/ai/place";
 import { formatTarget, sameTarget } from "@/session/quickConnect";
 import type {
@@ -121,9 +122,9 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     for (let i = ctx.length - 1; i >= 0; i--) {
       const e = ctx[i];
       if (e.role === "assistant" && e.usage)
-        return e.usage.input_tokens + e.usage.output_tokens + Math.ceil(JSON.stringify(ctx.slice(i + 1)).length / 4);
+        return e.usage.input_tokens + e.usage.output_tokens + estimateTokens(JSON.stringify(ctx.slice(i + 1)));
     }
-    return Math.ceil(JSON.stringify(ctx).length / 4);
+    return estimateTokens(JSON.stringify(ctx));
   }
 
   async function sentEffort(turn: Turn): Promise<AiEffort | null> {
@@ -137,14 +138,16 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
   async function compactionDue(c: Conv, turn: Turn, extra = 0): Promise<boolean> {
     if (turn.compacted) return false;
     const providers = await deps.providers();
-    const window =
-      providers.find((p) => p.id === turn.context.provider_id)?.models.find((m) => m.id === turn.context.model_id)
-        ?.context_window ?? null;
+    const model = providers
+      .find((p) => p.id === turn.context.provider_id)
+      ?.models.find((m) => m.id === turn.context.model_id);
+    const limit = (await deps.settings()).auto_compact_limit ?? AUTO_COMPACT_LIMIT_AUTO;
+    const window = Math.min(model?.context_window || limit, limit);
     const ctx = contextOf(c);
     const answered = ctx.some((e) => e.role === "assistant");
     // Like Rust: nothing to compact, or just compacted.
     if (!ctx.some((e) => e.role === "user" || e.role === "assistant") || ctx.at(-1)?.role === "summary") return false;
-    return (flags.has("autocompact") && answered) || (!!window && contextTokens(c) + extra > 0.9 * window);
+    return (flags.has("autocompact") && answered) || contextTokens(c) + extra > AUTO_COMPACT_RATIO * window;
   }
 
   /**
@@ -153,7 +156,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
    * the message is then not stored.
    */
   async function compactBefore(c: Conv, turn: Turn, text: string): Promise<boolean> {
-    if (!(await compactionDue(c, turn, Math.ceil(text.length / 4)))) return !turn.ended;
+    if (!(await compactionDue(c, turn, estimateTokens(text)))) return !turn.ended;
     return compactNow(c, turn);
   }
 

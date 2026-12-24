@@ -180,7 +180,17 @@ pub struct AiSettings {
     pub memory: bool,
     /// [`AI_TEXT_SIZE_DEFAULT`] for settings written before it existed.
     pub text_size: u32,
+    /// In tokens. `None` (absent) is Auto, whose size a later version can change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_compact_limit: Option<u64>,
 }
+
+/// Below this, the system prompt, the tools and a summary would leave a conversation little room
+/// before the next compaction.
+pub const AUTO_COMPACT_LIMIT_MIN: u64 = 100_000;
+/// Every request sends the whole context, so a model with a much larger window would make long
+/// conversations expensive before it filled up.
+pub const AUTO_COMPACT_LIMIT_AUTO: u64 = 400_000;
 
 pub const AI_TEXT_SIZE_MIN: u32 = 11;
 pub const AI_TEXT_SIZE_MAX: u32 = 24;
@@ -204,7 +214,15 @@ impl Default for AiSettings {
             judge_model: None,
             memory: true,
             text_size: AI_TEXT_SIZE_DEFAULT,
+            auto_compact_limit: None,
         }
+    }
+}
+
+impl AiSettings {
+    #[must_use]
+    pub fn auto_compact_limit(&self) -> u64 {
+        self.auto_compact_limit.unwrap_or(AUTO_COMPACT_LIMIT_AUTO)
     }
 }
 
