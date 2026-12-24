@@ -141,6 +141,10 @@ The labels that these files name in English, as the interface shows them in Trad
 
 | en | zh-TW |
 |---|---|
+| Quick Model | 快速模型 |
+| Default Model | 預設模型 |
+| Generate conversation titles | 自動產生對話標題 |
+| This Device | 此裝置 |
 | Search conversations | 搜尋對話 |
 | Open | 開啟 |
 | Fork | 建立分支 |

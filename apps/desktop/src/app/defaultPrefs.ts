@@ -14,6 +14,7 @@ export const DEFAULT_PREFS: LocalPrefs = {
   ai_bypass_confirmed: false,
   ai_notifications: true,
   ai_prompt_suggestions: false,
+  ai_generate_titles: true,
   ai_panel_open: false,
   ai_panel_width: 380,
   sidebar_width: 200,

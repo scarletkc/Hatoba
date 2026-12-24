@@ -135,6 +135,7 @@ const settings: AiSettingsView = {
   text_size: 13,
   auto_compact_limit: null,
   judge_model: { provider_id: "p1", model_id: "judge" },
+  quick_model: null,
 };
 
 const call = (id: string, name: string, args: Record<string, unknown>): AiToolCall => ({

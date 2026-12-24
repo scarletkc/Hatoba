@@ -395,6 +395,40 @@ export const commands = {
 	aiConversationPin: (id: string, pinned: boolean) => __TAURI_INVOKE<AiConversationView>("ai_conversation_pin", { id, pinned }),
 	aiConversationDelete: (id: string) => __TAURI_INVOKE<null>("ai_conversation_delete", { id }),
 	aiConversationFork: (id: string, entryId: string | null, title: string) => __TAURI_INVOKE<AiConversationView>("ai_conversation_fork", { id, entryId, title }),
+	/**
+	 *  Replaces the title a new conversation took from its first message with one the quick model
+	 *  writes, or without one the model of `context`; `null` when the title stays as it is.
+	 */
+	aiConversationGenerateTitle: (id: string, context: AiTurnContext) => __TAURI_INVOKE<{
+	id: string,
+	title: string,
+	/**  The host the conversation last worked on. */
+	host_id: string | null,
+	/**
+	 *  The quick-connect target it last worked on while `host_id` is `None`, as the
+	 *  conversation records it: the address in lowercase and without brackets.
+	 */
+	quick_target: QuickTarget | null,
+	/**
+	 *  With neither, the name of the server a fork's copies came from, when the fork could not
+	 *  tell which it is; its next message on a tab of a host or target notes the move from it.
+	 */
+	origin: string | null,
+	/**
+	 *  With neither a host nor a target, the computer whose local terminal tab it last worked
+	 *  on, by its name (`AppInfo.device_name` on that computer).
+	 */
+	local: string | null,
+	pinned: boolean,
+	/**  `entry_id` where the context sent to the model starts. */
+	context_start: string | null,
+	/**  `None` is Default. */
+	effort: AiEffort | null,
+	created_at: number,
+	updated_at: number,
+	/**  The newest entry or conversation change, for sorting history. */
+	last_activity: number,
+} | null>("ai_conversation_generate_title", { id, context }),
 	aiSend: (input: AiSendInput, channel: Channel<AiTurnEvent>) => __TAURI_INVOKE<AiSendStarted>("ai_send", { input, channel }),
 	aiRetry: (conversationId: string, context: AiTurnContext, channel: Channel<AiTurnEvent>) => __TAURI_INVOKE<null>("ai_retry", { conversationId, context, channel }),
 	aiToolResult: (conversationId: string, toolCallId: string, result: AiToolResultInput) => __TAURI_INVOKE<AiEntryView>("ai_tool_result", { conversationId, toolCallId, result }),
@@ -990,8 +1024,8 @@ export type AiSendStarted = {
 
 /**
  *  A field left out keeps its stored value. `null` clears the default model, the search
- *  provider and the judge, sets the default thinking level to Default and the auto-compact limit
- *  to Auto.
+ *  provider and the judge, sets the quick model to the conversation's model, the default thinking
+ *  level to Default and the auto-compact limit to Auto.
  */
 export type AiSettingsPatch = {
 	default_model?: AiModelRef | null,
@@ -1002,6 +1036,7 @@ export type AiSettingsPatch = {
 	custom_instructions?: string | null,
 	send_terminal_screen?: boolean | null,
 	judge_model?: AiModelRef | null,
+	quick_model?: AiModelRef | null,
 	memory?: boolean | null,
 	/**  Kept within 11 to 24. */
 	text_size?: number | null,
@@ -1030,6 +1065,11 @@ export type AiSettingsView = {
 	 *  Auto is unavailable until one is chosen.
 	 */
 	judge_model: AiModelRef | null,
+	/**
+	 *  The model of small tasks such as naming a conversation, one of a provider that chats;
+	 *  `None` is the conversation's model.
+	 */
+	quick_model: AiModelRef | null,
 	/**  Conversations start with the memories, and the assistant saves them. */
 	memory: boolean,
 	/**  The AI panel's conversation and input text size in px, 11 to 24. */
@@ -2136,6 +2176,11 @@ export type LocalPrefs = {
 	 *  input box. Off by default: each suggestion is one more request to the provider.
 	 */
 	ai_prompt_suggestions: boolean,
+	/**
+	 *  A new conversation's title, first taken from its first message, is replaced by one that a
+	 *  model writes.
+	 */
+	ai_generate_titles: boolean,
 	ai_panel_open: boolean,
 	/**  The AI panel's width in CSS pixels. */
 	ai_panel_width: number,
