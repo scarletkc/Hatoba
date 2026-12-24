@@ -556,6 +556,7 @@ fn ai_rows<'a>(settings: &'a AiSettings, v: &Vault) -> Vec<Row<'a>> {
         custom_instructions,
         send_terminal_screen,
         judge_model,
+        quick_model,
         memory,
         text_size,
         auto_compact_limit,
@@ -578,6 +579,10 @@ fn ai_rows<'a>(settings: &'a AiSettings, v: &Vault) -> Vec<Row<'a>> {
             Field::DefaultEffort,
             default_effort.map_or("default", |e| e.as_str()),
         ),
+        match quick_model {
+            Some(_) => model_row(Field::QuickModel, quick_model.as_ref(), v),
+            None => choice(Field::QuickModel, "conversation"),
+        },
         choice(
             Field::AutoCompactLimit,
             auto_compact_limit.map_or_else(|| "auto".to_owned(), |tokens| tokens.to_string()),
@@ -764,6 +769,26 @@ mod tests {
                 Field::RightClick,
                 choice(Field::RightClick, set).shown,
                 named("device_default"),
+            )]
+        );
+    }
+
+    #[test]
+    fn a_quick_model_never_set_is_the_conversations() {
+        let model = AiModelRef {
+            provider_id: "gone".into(),
+            model_id: "small".into(),
+        };
+        assert_eq!(
+            shown(
+                &vault(),
+                settings(|_| ()),
+                settings(|s| s.ai.quick_model = Some(model)),
+            ),
+            [(
+                Field::QuickModel,
+                named("conversation"),
+                Some(ConflictValue::Deleted),
             )]
         );
     }

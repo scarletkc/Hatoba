@@ -218,6 +218,7 @@ pub enum ConflictFieldName {
     SuggestCommands,
     DefaultModel,
     DefaultEffort,
+    QuickModel,
     SearchProvider,
     BuiltinSkill,
     CustomInstructions,

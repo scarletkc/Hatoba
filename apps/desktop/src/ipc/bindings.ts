@@ -1491,7 +1491,7 @@ export type ConflictFieldName =
 /**  Where a remote forward listens. */
 "server_address" | "destination" | "auto_start" | "command" | "proxy_kind" | "base_url" | "protocol" | "api_key" | "auth_header" | "models" | "chatgpt_account" | "instance_url" | "title" | "pinned" | "effort" | "description" | "enabled" | "path" | "content" | "transport" | "arguments" | "url" | "headers" | "always_ask" | 
 /**  What a memory applies to. */
-"scope" | "font_family" | "font_size" | "terminal_colors" | "dark_scheme" | "light_scheme" | "cursor_style" | "scrollback" | "right_click" | "confirm_multiline_paste" | "suggest_commands" | "default_model" | "default_effort" | "search_provider" | "builtin_skill" | "custom_instructions" | "send_terminal_screen" | "judge_model" | "memory" | "ai_text_size" | "auto_compact_limit" | 
+"scope" | "font_family" | "font_size" | "terminal_colors" | "dark_scheme" | "light_scheme" | "cursor_style" | "scrollback" | "right_click" | "confirm_multiline_paste" | "suggest_commands" | "default_model" | "default_effort" | "quick_model" | "search_provider" | "builtin_skill" | "custom_instructions" | "send_terminal_screen" | "judge_model" | "memory" | "ai_text_size" | "auto_compact_limit" | 
 /**  The versions differ, but only in what no other row shows. */
 "other";
 
