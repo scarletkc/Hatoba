@@ -1292,6 +1292,8 @@ export const AREAS: Area[] = [
           "ai.approval.reasonPlaceholder",
           "ai.approval.escaped",
           "ai.approval.alwaysAllowCommand",
+          "ai.outcome.stopped",
+          "ai.note.interrupted",
         ],
       },
       "references/ai-history.md": {

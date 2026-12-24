@@ -4,7 +4,12 @@ import { replies } from "./replies";
 
 const user = (id: string, text: string, at = 0): AiEntryView => ({ role: "user", entry_id: id, created_at: at, text });
 /** `calls` is how many calls it makes, or their IDs. */
-const assistant = (id: string, text: string, calls: number | string[] = 0, at = 0): AiEntryView => ({
+const assistant = (
+  id: string,
+  text: string,
+  calls: number | string[] = 0,
+  at = 0,
+): Extract<AiEntryView, { role: "assistant" }> => ({
   role: "assistant",
   entry_id: id,
   created_at: at,
@@ -17,6 +22,7 @@ const assistant = (id: string, text: string, calls: number | string[] = 0, at = 
   ),
   finish: calls === 0 || (Array.isArray(calls) && calls.length === 0) ? "stop" : "tool_calls",
   usage: null,
+  interrupted: false,
 });
 const tool = (id: string, call: string, at = 0): AiEntryView => ({
   role: "tool",
@@ -69,6 +75,19 @@ describe("replies", () => {
     ]);
     expect([...ends]).toEqual([["a2", { text: "Checking.", at: 300 }]]);
     expect(open).toBe("a2");
+  });
+
+  it("ends a reply before the part that was stopped before any of it arrived", () => {
+    const { ends, open } = replies([
+      user("u1", "Check", 1),
+      assistant("a1", "Checking.", 1, 2),
+      tool("t1", "a1c0", 3),
+      { ...assistant("a2", "", 0, 9), interrupted: true },
+      user("u2", "Again", 10),
+      { ...assistant("a3", "", 0, 11), interrupted: true },
+    ]);
+    expect([...ends]).toEqual([["a1", { text: "Checking.", at: 3 }]]);
+    expect(open).toBeNull();
   });
 
   it("counts a result stored after the user's next message for the reply that asked for it", () => {

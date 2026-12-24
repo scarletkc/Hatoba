@@ -400,6 +400,7 @@ describe("Ctrl+Enter during a turn", () => {
         tool_calls: [{ id: "call_1", name: "run_command", arguments: "{}" }],
         finish: "tool_calls",
         usage: null,
+        interrupted: false,
       },
     });
     queueMessage(HOME_SLOT, "check the logs");
