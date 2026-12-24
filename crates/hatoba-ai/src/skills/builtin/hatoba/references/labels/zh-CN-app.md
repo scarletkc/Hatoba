@@ -280,11 +280,11 @@ The labels that these files name in English, as the interface shows them in Simp
 |---|---|
 | Use the hatoba command in terminals | 在终端中使用 hatoba 命令 |
 
-### Other programs
+### Coding agents and scripts
 
 | en | zh-CN |
 |---|---|
-| Let other programs use saved hosts | 允许其他程序使用已保存的主机 |
+| Let coding agents and scripts use saved hosts | 允许编程 agent 和脚本使用已保存的主机 |
 | Skill for coding agents | 编程 agent 技能 |
 | Copy Command | 复制命令 |
 | Recent use | 最近使用 |
