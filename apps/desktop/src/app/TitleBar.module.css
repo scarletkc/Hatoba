@@ -28,7 +28,6 @@
 
 .navButton {
   height: 28px;
-  color: var(--fg2);
 }
 
 .navButton:disabled {

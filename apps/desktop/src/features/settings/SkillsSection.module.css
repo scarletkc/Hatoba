@@ -187,7 +187,7 @@
 
 .fileHead {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto 28px;
+  grid-template-columns: 24px minmax(0, 1fr) minmax(40px, auto) 28px;
   align-items: center;
   gap: var(--space-6);
 }
@@ -204,6 +204,7 @@
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   color: var(--fg2);
+  text-align: right;
   white-space: nowrap;
 }
 

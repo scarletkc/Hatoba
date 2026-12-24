@@ -90,7 +90,6 @@
   gap: var(--space-6);
   width: auto;
   padding: 0 8px;
-  color: var(--fg2);
   font-size: var(--text-sm);
 }
 

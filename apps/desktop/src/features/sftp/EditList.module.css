@@ -74,5 +74,4 @@
 /* Overhangs the name's line rather than making it taller. */
 .action {
   margin: -2px 0;
-  color: var(--fg2);
 }

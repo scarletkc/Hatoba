@@ -445,13 +445,7 @@ function ProviderRow({
         </span>
         <Icon name="caret-right" className={s.providerCaret} />
       </RowButton>
-      <IconButton
-        icon="trash"
-        label={t("aiSettings.provider.delete", { name: p.name })}
-        className={s.providerDelete}
-        danger
-        onClick={onDelete}
-      />
+      <IconButton icon="trash" label={t("aiSettings.provider.delete", { name: p.name })} danger onClick={onDelete} />
     </div>
   );
 }

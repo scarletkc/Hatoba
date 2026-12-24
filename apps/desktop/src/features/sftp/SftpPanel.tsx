@@ -548,24 +548,11 @@ export function SftpPanel({ tabId, sessionId, hostId, hostName, active }: Props)
         <IconButton
           icon="upload-simple"
           label={t("sftp.upload")}
-          className={s.iconBtn}
           disabled={!cwd}
           onClick={() => void pickAndUpload()}
         />
-        <IconButton
-          icon="folder-plus"
-          label={t("sftp.newFolder")}
-          className={s.iconBtn}
-          disabled={!cwd}
-          onClick={() => setCreating(true)}
-        />
-        <IconButton
-          icon="arrows-clockwise"
-          label={t("sftp.refresh")}
-          spin={refreshing}
-          className={s.iconBtn}
-          onClick={refresh}
-        />
+        <IconButton icon="folder-plus" label={t("sftp.newFolder")} disabled={!cwd} onClick={() => setCreating(true)} />
+        <IconButton icon="arrows-clockwise" label={t("sftp.refresh")} spin={refreshing} onClick={refresh} />
       </div>
 
       <div className={s.pathBar}>

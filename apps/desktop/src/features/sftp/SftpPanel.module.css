@@ -40,10 +40,6 @@
   flex: 1;
 }
 
-.iconBtn {
-  color: var(--fg2);
-}
-
 .pathBar {
   display: flex;
   align-items: center;
@@ -52,10 +48,6 @@
   flex: none;
   padding: 0 12px 0 8px;
   border-bottom: 0.5px solid var(--line);
-}
-
-.back {
-  color: var(--fg2);
 }
 
 .crumbs {

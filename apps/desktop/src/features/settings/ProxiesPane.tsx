@@ -151,7 +151,6 @@ export function ProxiesPane() {
               <IconButton
                 icon="trash"
                 label={t("settings.proxy.delete", { name: p.name })}
-                className={s.delete}
                 danger
                 onClick={() => void remove(p)}
               />

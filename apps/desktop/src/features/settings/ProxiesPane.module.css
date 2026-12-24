@@ -85,8 +85,3 @@
   font-size: var(--icon-12);
   color: var(--fg3);
 }
-
-.delete {
-  flex: none;
-  color: var(--fg2);
-}

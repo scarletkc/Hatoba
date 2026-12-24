@@ -187,11 +187,6 @@
   color: var(--fg3);
 }
 
-.providerDelete {
-  flex: none;
-  color: var(--fg2);
-}
-
 /* A field with a hint under it */
 .stack {
   display: flex;

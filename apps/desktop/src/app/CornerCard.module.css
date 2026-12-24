@@ -48,10 +48,6 @@
   font-weight: 600;
 }
 
-.close {
-  color: var(--fg2);
-}
-
 .body {
   margin: 6px 0 0;
   color: var(--fg2);

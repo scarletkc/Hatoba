@@ -28,7 +28,7 @@ export function CornerCard({
         <span className={s.title}>
           <WordBreaks>{title}</WordBreaks>
         </span>
-        <IconButton icon="x" size={14} small label={t("btn.close")} className={s.close} onClick={onClose} />
+        <IconButton icon="x" size={14} small label={t("btn.close")} onClick={onClose} />
       </div>
       {body && (
         <p className={s.body}>

@@ -158,7 +158,7 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: inherit;
+  color: var(--fg2);
   font-size: var(--icon-16);
 }
 

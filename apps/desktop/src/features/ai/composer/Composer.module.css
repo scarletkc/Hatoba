@@ -282,7 +282,6 @@
   min-width: 26px;
   height: 24px;
   padding: 0 6px;
-  color: var(--fg2);
   font-size: var(--text-xs);
   font-weight: 500;
 }
@@ -319,7 +318,6 @@
 .side {
   width: 26px;
   border-radius: 50%;
-  color: var(--fg2);
 }
 
 .side:hover:not(:disabled) {

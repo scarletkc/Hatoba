@@ -138,7 +138,6 @@
 .messageAction {
   width: 24px;
   height: 24px;
-  color: var(--fg2);
 }
 
 /* Under a finished reply: Copy, its icon in line with the text, and the time. */
@@ -701,7 +700,6 @@
   width: 14px;
   height: 14px;
   margin-inline: -2px;
-  color: var(--fg2);
 }
 
 /* A key Hatoba can’t press. */
