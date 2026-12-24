@@ -2429,8 +2429,8 @@ export type RemoteEditView = {
 	/**  The terminal tab it was opened from, whose connection it uploads over. */
 	tab_id: string,
 	/**
-	 *  The saved host's id, or `user@address:port` for a quick connection. A new tab with the same
-	 *  one lists the files that a reload left.
+	 *  The saved host's id, or `user@address:port` for a quick connection. A new tab of that host,
+	 *  also one saved at that address since, lists the files that a reload left.
 	 */
 	host_id: string,
 	/**  The host as the tab named it, which outlives the tab. */

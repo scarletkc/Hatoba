@@ -1,15 +1,19 @@
 import { Icon, IconButton, Spinner } from "@hatoba/ui";
+import { useVaultData } from "@/app/data";
 import { useTabs } from "@/app/tabs";
 import { useT } from "@/i18n";
 import type { RemoteEditView } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { canUpload, reopenEdit, stopEditing, tabEdits, uploadEdit, useEdits } from "@/session/edits";
+import { formatTarget } from "@/session/quickConnect";
 import s from "./EditList.module.css";
 
 export function EditList({ tabId, hostId }: { tabId: string; hostId: string }) {
   const t = useT();
   const items = useEdits((st) => st.items);
-  const edits = tabEdits(items, tabId, hostId);
+  const saved = useVaultData((st) => st.hosts.find((h) => h.id === hostId));
+  // The host may have been a quick connection, which goes by its address, when they were opened.
+  const edits = tabEdits(items, tabId, saved ? [hostId, formatTarget(saved)] : [hostId]);
   if (edits.length === 0) return null;
   return (
     <div className={s.section}>

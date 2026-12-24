@@ -76,10 +76,14 @@ export function loadEdits(): Promise<void> {
   return loading;
 }
 
-/** With `hostId`, also the edits left since a reload of tabs on that host. */
-export function tabEdits(items: Record<string, RemoteEditView>, tabId: string, hostId?: string): RemoteEditView[] {
+/** With `hostIds`, all that name one host, also the edits left since a reload of tabs on it. */
+export function tabEdits(
+  items: Record<string, RemoteEditView>,
+  tabId: string,
+  hostIds: readonly string[] = [],
+): RemoteEditView[] {
   return Object.values(items)
-    .filter((e) => e.tab_id === tabId || (e.session !== "tab" && e.host_id === hostId))
+    .filter((e) => e.tab_id === tabId || (e.session !== "tab" && hostIds.includes(e.host_id)))
     .sort((a, b) => a.edit_id.localeCompare(b.edit_id));
 }
 

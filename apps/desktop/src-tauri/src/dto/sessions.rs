@@ -349,8 +349,8 @@ pub struct RemoteEditView {
     pub edit_id: String,
     /// The terminal tab it was opened from, whose connection it uploads over.
     pub tab_id: String,
-    /// The saved host's id, or `user@address:port` for a quick connection. A new tab with the same
-    /// one lists the files that a reload left.
+    /// The saved host's id, or `user@address:port` for a quick connection. A new tab of that host,
+    /// also one saved at that address since, lists the files that a reload left.
     pub host_id: String,
     /// The host as the tab named it, which outlives the tab.
     pub host: String,

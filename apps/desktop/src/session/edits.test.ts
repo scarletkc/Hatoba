@@ -299,7 +299,7 @@ describe("the files that a reload left in editing", () => {
     const own = { ...edit("e1", "saved"), tab_id: "tab-2", host: "renamed" };
     const namesake = { ...edit("e2", "failed", "kept"), host_id: "h2", host: "renamed" };
     const items = { e1: own, e2: namesake, e3: edit("e3", "failed", "kept"), e4: edit("e4", "failed") };
-    expect(tabEdits(items, "tab-2", "h1").map((e) => e.edit_id)).toEqual(["e1", "e3"]);
+    expect(tabEdits(items, "tab-2", ["h1"]).map((e) => e.edit_id)).toEqual(["e1", "e3"]);
     // Closing that session ends only its own.
     expect(tabEdits(items, "tab-2").map((e) => e.edit_id)).toEqual(["e1"]);
   });
