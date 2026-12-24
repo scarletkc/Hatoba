@@ -10,6 +10,7 @@ import {
   IconButton,
   LinkButton,
   Menu,
+  PopupButton,
   PopupSelect,
   Section,
   Segmented,
@@ -478,7 +479,7 @@ export function ProviderDialog({
         {fetched.state === "error" && (
           <ErrorText icon="warning-circle">
             <div>{t("aiSettings.models.fetchFailed")}</div>
-            <div className={`${s.fetchDetail} selectable`}>{fetched.text}</div>
+            <div className={cx(s.fetchDetail, "selectable")}>{fetched.text}</div>
           </ErrorText>
         )}
 
@@ -664,19 +665,15 @@ function EffortCell({
   const text = formatEfforts(levels, (e) => t(effortKey(e)), t("aiSettings.models.effort.none"));
   return (
     <>
-      <button
+      <PopupButton
         ref={ref}
-        type="button"
-        className={cx(controlStyles.popup, s.effort)}
-        aria-label={t("aiSettings.models.effort.label", { id })}
-        aria-haspopup="menu"
-        aria-expanded={!!menu.anchor}
+        open={!!menu.anchor}
+        label={text}
         title={text}
+        aria-label={t("aiSettings.models.effort.label", { id })}
+        className={s.effort}
         onClick={() => ref.current && menu.openBelow(ref.current, true)}
-      >
-        <span className={controlStyles.popupLabel}>{text}</span>
-        <Icon name="caret-up-down" className={controlStyles.popupCaret} />
-      </button>
+      />
       {menu.anchor && (
         <Menu
           anchor={menu.anchor}

@@ -9,6 +9,7 @@ import type { CallInfo } from "../turn";
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
 const { MessageList } = await import("./Messages");
+const { AddedContextHost } = await import("./AddedContext");
 const { blankSlot, patchSlot, useAi } = await import("../store");
 const { newTurn } = await import("../turn");
 const { noteBlock } = await import("@/lib/ai/attachments");
@@ -102,6 +103,49 @@ describe("a stopped reply", () => {
   });
 });
 
+describe("the context Hatoba adds", () => {
+  const environment = noteBlock({ kind: "environment", body: "Today's date is 2026-12-24." });
+  const button = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[aria-label="View Added Context"]');
+  const shown = () => document.querySelector('[role="dialog"] pre')?.textContent;
+
+  it("opens word for word from its message, outside the panel, whose Esc stops the turn", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const panelKey = vi.fn();
+    useAi.setState({ slots: { home: slot([{ ...user, text: `${environment}\n\nquestion` }]) } });
+    act(() =>
+      root.render(
+        <>
+          <div onKeyDown={panelKey}>
+            <MessageList slotId="home" host={null} empty={null} />
+          </div>
+          <AddedContextHost />
+        </>,
+      ),
+    );
+    unmount = () => {
+      root.unmount();
+      host.remove();
+    };
+    expect(shown()).toBeUndefined();
+    act(() => button(host)!.click());
+    expect(shown()).toBe(environment);
+    act(() => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(shown()).toBeUndefined();
+    expect(panelKey).not.toHaveBeenCalled();
+  });
+
+  it("is offered on a summary that starts with notes, and not where there are none", () => {
+    const summary = (text: string): AiEntryView => ({ role: "summary", entry_id: "s1", created_at: 0, text });
+    expect(button(mount(slot([summary(`${environment}\n\nWe restarted nginx.`)])))).not.toBeNull();
+    act(() => unmount?.());
+    expect(button(mount(slot([user, reply("stop"), summary("We restarted nginx.")])))).toBeNull();
+  });
+});
+
 describe("permission mode dividers", () => {
   const sent = (id: string, mode: "manual" | "auto" | "bypass" | null, text: string): AiEntryView => ({
     role: "user",
@@ -171,6 +215,36 @@ describe("the lists of MCP tools and skills", () => {
     expect(text).toContain("Listed 6 MCP tools");
     expect(text).toContain("Listed 6 skills");
     expect(text).not.toContain("Listed 5");
+  });
+});
+
+describe("the instructions", () => {
+  const environment = noteBlock({ kind: "environment", body: "Today's date is 2026-12-24." });
+  const instructions = noteBlock({ kind: "user_instructions", body: "Be brief." });
+  const sent = (id: string, ...notes: string[]): AiEntryView => ({
+    role: "user",
+    entry_id: id,
+    created_at: 0,
+    text: [...notes, "hello"].join("\n\n"),
+  });
+  const summary = (...notes: string[]): AiEntryView => ({
+    role: "summary",
+    entry_id: "s1",
+    created_at: 0,
+    text: [...notes, "We looked."].join("\n\n"),
+  });
+  const changed = "Custom instructions updated";
+
+  it("show a change, and nothing where the context is first told of them", () => {
+    expect(render(slot([sent("u1", environment, instructions)]))).not.toContain(changed);
+    // As 0.9.2 and older stored it, without the notes.
+    const old = [sent("u1"), reply("stop")];
+    expect(render(slot([...old, sent("u2", environment, instructions)]))).not.toContain(changed);
+    expect(render(slot([sent("u1", environment), summary(), sent("u2", environment, instructions)]))).not.toContain(
+      changed,
+    );
+    expect(render(slot([sent("u1", environment), reply("stop"), sent("u2", instructions)]))).toContain(changed);
+    expect(render(slot([sent("u1"), summary(environment), sent("u2", instructions)]))).toContain(changed);
   });
 });
 

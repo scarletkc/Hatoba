@@ -226,6 +226,14 @@
   gap: var(--space-6);
 }
 
+.summaryRow {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
 .reasoningHead,
 .summaryHead {
   display: inline-flex;
@@ -239,6 +247,13 @@
   background: transparent;
   color: var(--fg2);
   font-size: var(--text-sm);
+}
+
+/* Its title takes two lines in a narrow panel. */
+.summaryHead {
+  height: auto;
+  min-height: 22px;
+  text-align: left;
 }
 
 .reasoningHead:hover,

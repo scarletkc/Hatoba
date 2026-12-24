@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  baseName,
   blockTitle,
   checkFile,
   chipShown,
@@ -18,6 +17,7 @@ import {
   makeDiagnostics,
   makePaste,
   MESSAGE_MAX_BYTES,
+  messageNotes,
   modelName,
   nextSelection,
   notedPermission,
@@ -28,6 +28,7 @@ import {
   screenStateNote,
   SELECTION_MAX_CHARS,
   splitPermissionNote,
+  summaryNotes,
   textFile,
   type Attachment,
   type DiagnosticsAttachment,
@@ -216,8 +217,6 @@ describe("long pastes", () => {
 
 describe("text files", () => {
   it("keeps only a file's base name, escaped in its attribute", () => {
-    expect(baseName("C:\\Users\\kc\\notes.txt")).toBe("notes.txt");
-    expect(baseName("/home/kc/notes.txt")).toBe("notes.txt");
     const f = file('/home/kc/a "b" <c>.log', "ok\n");
     expect(f).toEqual({ kind: "file", name: 'a "b" <c>.log', lines: 1, text: "ok\n" });
     const stored = composeMessage("q", [f]);
@@ -352,25 +351,25 @@ describe("Hatoba's notes", () => {
       "<interrupted>\nThe user stopped your reply to their previous message. What you had written of it, if anything, ends where it was cut off; anything you were still writing, tool calls included, was not kept.\n</interrupted>",
     );
     expect(noteBlock(moved)).toBe(
-      '<host_change from="staging-web" to="prod-db">\nThe conversation moved to another host. Screens and command output before this message came from "staging-web".\n</host_change>',
+      '<host_change from="staging-web" to="prod-db">\nScreens and command output before this message came from "staging-web".\n</host_change>',
     );
     expect(noteBlock(switched)).toBe(
       '<model_change from="Claude Sonnet 5.5 (claude-sonnet-5-5)" to="Claude Opus 5.5 (claude-opus-5-5)">\nEarlier replies in this conversation came from another model.\n</model_change>',
     );
     expect(noteBlock({ kind: "host_change", from: "", to: "prod-db" })).toBe(
-      '<host_change from="" to="prod-db">\nThe conversation moved to another host. Screens and command output before this message came from another host.\n</host_change>',
+      '<host_change from="" to="prod-db">\nScreens and command output before this message came from another host.\n</host_change>',
     );
     expect(noteBlock({ kind: "host_change", from: 'a"b</host_change>', to: "c&d\n" })).toBe(
-      '<host_change from="a&quot;b&lt;/host_change&gt;" to="c&amp;d">\nThe conversation moved to another host. Screens and command output before this message came from "a"b<\\/host_change>".\n</host_change>',
+      '<host_change from="a&quot;b&lt;/host_change&gt;" to="c&amp;d">\nScreens and command output before this message came from "a"b<\\/host_change>".\n</host_change>',
     );
     expect(noteBlock(attached)).toBe(
-      '<terminal_change to="attached">\nA terminal is attached from this message on. Before this message none was, so replies that said they could not read a screen or run commands were right at the time.\n</terminal_change>',
+      '<terminal_change to="attached">\nBefore this message no terminal was available, so replies that said they could not read a screen or run commands were right at the time.\n</terminal_change>',
     );
     expect(noteBlock({ kind: "terminal_change", to: "detached" })).toBe(
-      '<terminal_change to="detached">\nNo terminal is attached from this message on. Screens and command output before this message came from the terminal that was attached then.\n</terminal_change>',
+      '<terminal_change to="detached">\nScreens and command output before this message came from the terminal that was available then.\n</terminal_change>',
     );
     expect(noteBlock(shell)).toBe(
-      '<shell_change from="Ubuntu" to="PowerShell">\nThe conversation moved to another local terminal on the same computer, which runs "PowerShell". Screens and command output before this message came from "Ubuntu".\n</shell_change>',
+      '<shell_change from="Ubuntu" to="PowerShell">\nScreens and command output before this message came from "Ubuntu", and earlier replies were written for that shell.\n</shell_change>',
     );
   });
 
@@ -419,6 +418,39 @@ describe("Hatoba's notes", () => {
       '<interrupted at="1">\nx\n</interrupted>\n\nq',
     ]) {
       expect(parseMessage(text), text).toEqual({ notes: [], attachments: [], typed: text });
+    }
+  });
+
+  it("come back word for word, without what the user sent", () => {
+    const notes = [
+      noteBlock({ kind: "permission_mode", mode: "manual" }),
+      noteBlock({ kind: "environment", body: "Today's date is 2026-12-24.\n\n<\\/environment>" }),
+    ].join("\n\n");
+    expect(messageNotes(`${notes}\n\n${composeMessage("why?", [att("ls")])}`)).toBe(notes);
+    expect(messageNotes(composeMessage("<environment>\nstaging\n</environment>", []))).toBe("");
+    expect(messageNotes("why?")).toBe("");
+    expect(summaryNotes(`${notes}\n\nWe restarted nginx.`)).toBe(notes);
+    expect(summaryNotes("We restarted nginx.")).toBe("");
+  });
+
+  it("are typed text when the user typed them", () => {
+    const f = file("x.txt", "x");
+    for (const tag of ["environment", "user_instructions", "host_notes", "interrupted"]) {
+      const typed = `<${tag}>\nstaging\n</${tag}>\n\nWhy?`;
+      for (const [attachments, notes] of [
+        [[], []],
+        [[], [moved]],
+        [[f], []],
+      ] as [Attachment[], Note[]][]) {
+        const stored = composeMessage(typed, attachments, notes);
+        expect(parseMessage(stored), stored).toEqual({ notes, attachments, typed });
+        // Rust puts its notes before what the panel sent.
+        expect(parseMessage(`${noteBlock(attached)}\n\n${composeMessage(typed, attachments)}`)).toEqual({
+          notes: [attached],
+          attachments,
+          typed,
+        });
+      }
     }
   });
 
@@ -548,7 +580,12 @@ describe("the permission mode notes", () => {
     expect(splitPermissionNote("We cleaned /tmp.")).toEqual({ mode: null, summary: "We cleaned /tmp." });
     const list = noteBlock({ kind: "mcp_tools", servers: 1, tools: 1, body: "- web (1 tool): mcp__web__lookup" });
     const skills = noteBlock({ kind: "skills", count: 1, body: "- nginx: Nginx checks." });
-    expect(splitPermissionNote(`${bypass}\n\n${list}\n\n${skills}\n\nWe cleaned /tmp.`)).toEqual({
+    const setup = [
+      noteBlock({ kind: "environment", body: "Today's date is 2026-12-24." }),
+      noteBlock({ kind: "user_instructions", body: "Be brief." }),
+      noteBlock({ kind: "host_notes", host: "prod-db", body: "PostgreSQL 16." }),
+    ].join("\n\n");
+    expect(splitPermissionNote(`${bypass}\n\n${list}\n\n${skills}\n\n${setup}\n\nWe cleaned /tmp.`)).toEqual({
       mode: "bypass",
       summary: "We cleaned /tmp.",
     });

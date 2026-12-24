@@ -8,13 +8,13 @@ import {
   IconButton,
   ListRow,
   Menu,
+  PopupButton,
   PopupSelect,
   Segmented,
   StatusLine,
   Switch,
   Tooltip,
   confirm,
-  controlStyles,
   layoutStyles,
   toast,
   useMenu,
@@ -495,23 +495,17 @@ function ModelSelect({
 
   return (
     <>
-      <button
+      <PopupButton
         ref={ref}
-        type="button"
+        open={!!menu.anchor}
+        label={selected && (selected.model.name || selected.model.id)}
+        placeholder={placeholder}
+        hint={selected?.providerName}
         aria-label={label}
-        aria-haspopup="menu"
-        aria-expanded={!!menu.anchor}
         disabled={choices.length === 0}
-        className={controlStyles.popup}
         style={{ minWidth: 260, maxWidth: 320 }}
         onClick={() => ref.current && menu.openBelow(ref.current)}
-      >
-        <span className={controlStyles.popupLabel} style={selected ? undefined : { color: "var(--fg2)" }}>
-          {selected ? selected.model.name || selected.model.id : placeholder}
-        </span>
-        {selected && <span className={controlStyles.popupHint}>{selected.providerName}</span>}
-        <Icon name="caret-up-down" className={controlStyles.popupCaret} />
-      </button>
+      />
       {menu.anchor && (
         <Menu anchor={menu.anchor} entries={entries} onClose={menu.close} minWidth={ref.current?.offsetWidth} />
       )}

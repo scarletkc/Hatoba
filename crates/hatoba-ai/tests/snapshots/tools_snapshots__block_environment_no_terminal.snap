@@ -1,0 +1,9 @@
+---
+source: crates/hatoba-ai/tests/tools_snapshots.rs
+expression: "environment_block(&Environment\n{\n    date: \"2026-12-24\", host_name: Some(\"prod-db\"), host_user: Some(\"ops\"),\n    session,\n})"
+---
+<environment>
+Today's date is 2026-12-24.
+This conversation is about the host "prod-db".
+No session is open in this conversation, so read_terminal, send_input, run_command, read_file, edit_file, write_file, grep and glob fail. Ask the user to open a session when an answer needs one of them.
+</environment>

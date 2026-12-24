@@ -6,6 +6,7 @@ import { formatRelative, useT, type MessageKey } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { ConflictView } from "@/ipc/types";
 import { SERIAL_ICON, TELNET_ICON } from "@/lib/OsIcon";
+import { cx } from "@/lib/cx";
 import { refreshSyncStatus, type T } from "./syncUtils";
 import s from "./Sync.module.css";
 
@@ -137,12 +138,8 @@ function ConflictCard({
                 <span className={s.diffDot} />
                 {fieldLabel(t, r.field)}
               </span>
-              <span className={`${s.diffValue} ${mono ? s.mono : ""} ${local.dim ? s.dim : ""} selectable`}>
-                {local.text}
-              </span>
-              <span className={`${s.diffValue} ${mono ? s.mono : ""} ${remote.dim ? s.dim : ""} selectable`}>
-                {remote.text}
-              </span>
+              <span className={cx(s.diffValue, mono && s.mono, local.dim && s.dim, "selectable")}>{local.text}</span>
+              <span className={cx(s.diffValue, mono && s.mono, remote.dim && s.dim, "selectable")}>{remote.text}</span>
             </div>
           );
         })}
@@ -205,7 +202,7 @@ export function SyncConflictsView({ onClose }: { onClose: () => void }) {
         <Button onClick={onClose}>{t("btn.later")}</Button>
       </PageHeader>
       <div className={s.scroll}>
-        <div className={`${s.column} ${s.columnTight}`}>
+        <div className={cx(s.column, s.columnTight)}>
           <div className={s.header}>
             <StatusTile icon="warning-circle" color="var(--orange)" />
             <div className={s.headerText}>

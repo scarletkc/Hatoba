@@ -77,6 +77,11 @@ function timeZone(): string {
   return zone.id;
 }
 
+/** Orders names as a person does: `web2` before `web10`, whatever the case. */
+export function nameCollator(locale?: string): Intl.Collator {
+  return new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
+}
+
 const dateFormatters = new Map<string, Intl.DateTimeFormat>();
 function fmt(locale: Locale, opts: Intl.DateTimeFormatOptions) {
   // A formatter keeps the time zone it was made in.

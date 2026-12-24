@@ -15,6 +15,8 @@ import { errorMessage } from "@/app/errors";
 import { formatDate, useT, type MessageKey } from "@/i18n";
 import { api, isTauri, toAppError } from "@/ipc/api";
 import type { GenerateAlgorithm, HostView, KeyView } from "@/ipc/types";
+import { baseName } from "@/lib/fileName";
+import { pickOpenPath, pickPageFiles } from "@/lib/native";
 import { Field } from "./Field";
 import s from "./KeyDialogs.module.css";
 
@@ -26,22 +28,15 @@ interface PickedFile {
 
 async function pickKeyFile(title: string): Promise<PickedFile | null> {
   if (isTauri()) {
-    const { open } = await import("@tauri-apps/plugin-dialog");
-    const path = await open({ multiple: false, directory: false, title });
-    return typeof path === "string" ? { path, text: null, label: path } : null;
+    const path = await pickOpenPath({ title });
+    return path === null ? null : { path, text: null, label: path };
   }
-  // Browser fallback (dev server): read the file in the page.
-  const file = await new Promise<File | null>((resolve) => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.onchange = () => resolve(input.files?.[0] ?? null);
-    input.oncancel = () => resolve(null);
-    input.click();
-  });
+  // The mock backend has no file system, so the page reads the file.
+  const [file] = await pickPageFiles();
   return file ? { path: null, text: await file.text(), label: file.name } : null;
 }
 
-const baseName = (path: string) => (path.split(/[\\/]/).pop() ?? path).replace(/\.(ppk|pem|key)$/i, "");
+const keyName = (path: string) => baseName(path).replace(/\.(ppk|pem|key)$/i, "");
 
 type ImportField = "name" | "source" | "passphrase";
 
@@ -64,7 +59,7 @@ export function ImportKeyDialog({ onClose, onDone }: { onClose: () => void; onDo
       if (!picked) return;
       setFile(picked);
       setError(null);
-      if (!name.trim()) setName(baseName(picked.label));
+      if (!name.trim()) setName(keyName(picked.label));
     } catch (e) {
       setError({ field: "source", message: errorMessage(t, e) });
     }

@@ -1,36 +1,63 @@
 import { isTauri } from "@/ipc/api";
 
+export interface FileFilter {
+  name: string;
+  extensions: string[];
+}
+
 /**
  * In a plain browser there is no dialog, so the suggested name is returned (the mock backend
  * turns it into a download).
  */
-export async function pickSavePath(
-  defaultName: string,
-  filter: { name: string; extensions: string[] },
-): Promise<string | null> {
+export async function pickSavePath(defaultName: string, filter?: FileFilter): Promise<string | null> {
   if (!isTauri()) return defaultName;
   const { save } = await import("@tauri-apps/plugin-dialog");
-  return save({ defaultPath: defaultName, filters: [filter] });
+  return save({ defaultPath: defaultName, filters: filter && [filter] });
 }
 
 /**
- * In a plain browser there is no dialog, so a made-up path is returned (the mock backend does
- * not read it).
+ * In a plain browser there is no dialog, so `demo` or a made-up path is returned (the mock backend
+ * does not read it).
  */
 export async function pickOpenPath(options: {
   title?: string;
   directory?: boolean;
-  filter?: { name: string; extensions: string[] };
+  filter?: FileFilter;
+  startIn?: string;
+  demo?: string;
 }): Promise<string | null> {
-  if (!isTauri()) return options.directory ? "/demo/folder" : `/demo/export.${options.filter?.extensions[0] ?? "txt"}`;
+  if (!isTauri())
+    return (
+      options.demo ?? (options.directory ? "/demo/folder" : `/demo/export.${options.filter?.extensions[0] ?? "txt"}`)
+    );
   const { open } = await import("@tauri-apps/plugin-dialog");
-  const path = await open({
+  return open({
     title: options.title,
     multiple: false,
     directory: !!options.directory,
-    filters: options.filter ? [options.filter] : undefined,
+    defaultPath: options.startIn,
+    filters: options.filter && [options.filter],
   });
-  return typeof path === "string" ? path : null;
+}
+
+/** In a plain browser, only the files' names. */
+export async function pickOpenPaths(): Promise<string[]> {
+  if (!isTauri()) return (await pickPageFiles({ multiple: true })).map((f) => f.name);
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  return (await open({ multiple: true, directory: false })) ?? [];
+}
+
+/** The page's own picker, which gives the files' contents but not their paths. */
+export function pickPageFiles(options: { multiple?: boolean; accept?: string } = {}): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = !!options.multiple;
+    input.accept = options.accept ?? "";
+    input.onchange = () => resolve(Array.from(input.files ?? []));
+    input.oncancel = () => resolve([]);
+    input.click();
+  });
 }
 
 /**
