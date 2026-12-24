@@ -6,7 +6,7 @@ use hatoba_ai::entry::{AiEntry, EntryBody};
 use hatoba_ai::error::AiError;
 use hatoba_ai::models::known_model;
 use hatoba_ai::provider::{AuthHeader, Effort, ModelSpec, Protocol, ProviderConfig};
-use hatoba_ai::tools::{self, PromptContext, PromptModel, PromptTools, ToolSet};
+use hatoba_ai::tools::{self, PromptContext, PromptTools, ToolSet};
 use hatoba_core::Vault;
 use hatoba_core::model::{
     AiEffort as CoreEffort, AiModel as CoreModel, AiProtocol as CoreProtocol, AiProvider, Item,
@@ -192,16 +192,7 @@ pub(super) fn prompt(
     context: &AiTurnContext,
     fallback: Option<PromptTools>,
 ) -> (String, Vec<ToolDef>) {
-    let provider = v.get(&context.provider_id).and_then(Item::as_ai_provider);
-    let model_name = provider
-        .and_then(|p| p.models.iter().find(|m| m.id == context.model_id))
-        .map_or("", |m| m.name.as_str());
     let system = tools::system_prompt(&PromptContext {
-        model: PromptModel {
-            id: &context.model_id,
-            name: model_name,
-            provider: provider.map_or("", |p| p.name.as_str()),
-        },
         memory: memory::on(v),
         tools: fallback.unwrap_or(PromptTools::All),
     });

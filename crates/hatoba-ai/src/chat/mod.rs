@@ -12,6 +12,14 @@
 //!   with every assistant entry rebuilt from its fields. That retry comes first, keeping the
 //!   progress updates and the level, unless the error also names the display, its beta header or
 //!   the effort fields.
+//! - Anthropic Messages and Responses: a request that replayed another model's `raw` and is refused
+//!   with any 4xx but one about the key, the URL, the size or the rate is sent once more with every
+//!   assistant entry rebuilt from its fields, since a gateway can refuse what Anthropic and OpenAI
+//!   sort out themselves. So is a Responses request that replayed any reasoning, when the error
+//!   names reasoning but no level. When that retry is refused too and an option (the progress
+//!   updates, or the reasoning fields) is left out next, the entries go back in, since the option
+//!   can be all that was refused. [`StreamEvent::RawIgnored`] says that they stayed out, and the
+//!   conversation's later requests replay only what came after ([`ChatRequest::raw_from`]).
 //! - Responses: `store: false` (no `previous_response_id`, nothing kept on the provider). Only
 //!   `response.completed` and `response.incomplete` end a response; `response.failed` and `error`
 //!   events are errors. A request refused with a 4xx about reasoning summaries is sent once more
@@ -96,9 +104,9 @@ pub struct ChatRequest<'a, E = AiEntry> {
     pub tools: &'a [ToolDef],
     pub entries: &'a [E],
     pub effort: Option<Effort>,
-    /// Index in `entries` starting from which Anthropic requests may replay stored `raw` assistant
-    /// blocks (`0` allows all entries; `entries.len()` skips all). Entries before this index
-    /// belong to a prefix whose replayed thinking was already rejected.
+    /// Index in `entries` starting from which Anthropic and Responses requests may replay stored
+    /// `raw` messages (`0` allows all entries; `entries.len()` skips all). Entries before this
+    /// index belong to a prefix whose replayed reasoning was already rejected.
     pub raw_from: usize,
 }
 
@@ -417,10 +425,11 @@ pub(crate) fn rejects_summary(err: &AiError) -> bool {
     }
 }
 
-/// Vendors and gateways word that refusal in many ways, so any 4xx but those about the key, the
-/// URL, the size or the rate counts, and a refusal counts towards [`REFUSAL_STRIKES`] only when
-/// the summarized retry succeeds.
-pub(crate) fn may_refuse_updates(err: &AiError) -> bool {
+/// Whether the error can be about a part of the request that not every provider takes: progress
+/// updates or another model's `raw`. Vendors and gateways word that refusal in many ways, so any
+/// 4xx but those about the key, the URL, the size or the rate counts. A refusal of the updates
+/// counts towards [`REFUSAL_STRIKES`] only when the summarized retry succeeds.
+pub(crate) fn may_refuse_a_part(err: &AiError) -> bool {
     matches!(
         err,
         AiError::Http { status, .. }
@@ -452,10 +461,18 @@ pub(crate) fn rejects_only_replayed_raw(err: &AiError) -> bool {
     let AiError::Http { message, .. } = err else {
         return false;
     };
-    let message = message.to_ascii_lowercase();
     rejects_replayed_raw(err)
-        && (message.contains("bound to a different conversation")
-            || !(rejects_effort(err) || message.contains("beta")))
+        && (message
+            .to_ascii_lowercase()
+            .contains("bound to a different conversation")
+            || !names_thinking_option(err))
+}
+
+pub(crate) fn names_thinking_option(err: &AiError) -> bool {
+    let AiError::Http { message, .. } = err else {
+        return false;
+    };
+    rejects_effort(err) || message.to_ascii_lowercase().contains("beta")
 }
 
 async fn post(

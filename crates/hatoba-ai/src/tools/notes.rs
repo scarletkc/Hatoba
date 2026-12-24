@@ -418,6 +418,17 @@ mod tests {
     }
 
     #[test]
+    fn a_model_is_labelled_by_its_id_alone_when_its_name_adds_nothing() {
+        for name in ["", "  ", "qwen3:8b"] {
+            assert_eq!(model_label("qwen3:8b", name), "qwen3:8b");
+        }
+        assert_eq!(
+            model_label("claude-sonnet-5-5", "Claude Sonnet 5.5"),
+            "Claude Sonnet 5.5 (claude-sonnet-5-5)"
+        );
+    }
+
+    #[test]
     fn closing_tags_are_escaped_the_way_attachment_blocks_escape_them() {
         assert_eq!(
             escape_closing_tag(

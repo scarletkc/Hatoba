@@ -117,7 +117,8 @@ pub struct EntryTarget {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AssistantEntry {
-    /// The provider item id that produced it. With `model_id`, decides whether `raw` is replayed.
+    /// The provider item id that produced it. `raw` goes to no other provider, and to another model
+    /// of this one only as the adapters' `request` module says.
     pub provider_id: String,
     pub model_id: String,
     pub text: String,
