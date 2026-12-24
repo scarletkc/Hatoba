@@ -32,7 +32,8 @@ use offer::{
 pub use offer::{Offer, OfferedTool, tool_view};
 use std::collections::HashMap;
 use std::future::Future;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use futures::future::join_all;
@@ -73,6 +74,34 @@ fn spawn(task: impl Future<Output = ()> + Send + 'static) {
     }
 }
 
+/// Waits for a server's session to end and fails the server then, unless it was stopped or
+/// restarted. The manager owns the connection, so a strong reference here would keep both alive.
+async fn fail_once_closed(
+    manager: Weak<Inner>,
+    vault: SharedVault,
+    id: String,
+    generation: u64,
+    closed: impl Future<Output = ()>,
+) {
+    closed.await;
+    let Some(manager) = manager.upgrade().map(McpManager) else {
+        return;
+    };
+    let Some(server) = manager.existing(&id) else {
+        return;
+    };
+    let (current, phase) = {
+        let s = guard(&server.state);
+        (s.generation == generation, s.phase)
+    };
+    match phase {
+        McpServerState::Running if current => manager.lost(&vault, &id, generation),
+        // A call found it first, maybe before the last lines of stderr were read.
+        McpServerState::Failed if current => manager.emit(&vault, &id),
+        _ => {}
+    }
+}
+
 pub trait McpEvents: Send + Sync + 'static {
     fn status(&self, status: McpServerStatus);
 }
@@ -105,8 +134,15 @@ struct Halted {
     start_ended: Option<CancellationToken>,
 }
 
+/// Never the same twice, also across the servers map being emptied: what a session that a lock
+/// stopped still reports does not reach the server started after the unlock.
+fn next_generation() -> u64 {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    LAST.fetch_add(1, Ordering::Relaxed) + 1
+}
+
 struct ServerState {
-    /// Bumped by every start and stop, so that a start that was overtaken drops its result.
+    /// A new one for every start and stop, so that a start that was overtaken drops its result.
     generation: u64,
     phase: McpServerState,
     name: String,
@@ -144,7 +180,7 @@ impl Default for ServerState {
 
 impl ServerState {
     fn begin(&mut self, name: &str, config: &McpTransportConfig) -> Begun {
-        self.generation += 1;
+        self.generation = next_generation();
         self.phase = McpServerState::Starting;
         name.clone_into(&mut self.name);
         self.config = Some(config.clone());
@@ -170,7 +206,7 @@ impl ServerState {
     }
 
     fn halt(&mut self) -> Halted {
-        self.generation += 1;
+        self.generation = next_generation();
         self.phase = McpServerState::Stopped;
         self.config = None;
         self.error = None;
@@ -591,6 +627,7 @@ impl McpManager {
                 started = start => started,
             };
             drop(config);
+            let closed = started.as_ref().ok().map(|(conn, _)| conn.ended());
             let unlocked = guard(&vault).is_unlocked();
             let (current, stale) = {
                 let mut s = guard(&server.state);
@@ -629,6 +666,15 @@ impl McpManager {
             }
             server.settled.notify_waiters();
             drop(ended);
+            if let Some(closed) = closed {
+                spawn(fail_once_closed(
+                    Arc::downgrade(&manager.0),
+                    Arc::clone(&vault),
+                    id.clone(),
+                    generation,
+                    closed,
+                ));
+            }
             // The prompts and resources follow: the tools, which requests wait for, do not wait for
             // them.
             if current {
@@ -1015,7 +1061,8 @@ impl McpManager {
         }
     }
 
-    /// A call found the session closed: the server fails, unless it was restarted meanwhile.
+    /// The session was found closed: the server fails, unless it was stopped or restarted
+    /// meanwhile.
     fn lost(&self, vault: &SharedVault, id: &str, generation: u64) {
         let Some(server) = self.existing(id) else {
             return;

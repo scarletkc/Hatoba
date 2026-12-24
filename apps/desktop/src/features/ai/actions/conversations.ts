@@ -2,6 +2,7 @@ import { toast } from "@hatoba/ui";
 import { listHosts } from "@/app/data";
 import { getLocale, t } from "@/i18n";
 import { api } from "@/ipc/api";
+import type { AiConversationView } from "@/ipc/types";
 import { safeFileName } from "@/lib/fileName";
 import { pickSavePath } from "@/lib/native";
 import { hostInfo } from "../calls/hostInfo";
@@ -60,13 +61,39 @@ export async function loadCatalog() {
 
 registerCatalogReload(loadCatalog);
 
-export async function loadHistory() {
+/** Counts the renames, pins, forks and deletes that are done: a list read before one may lack it. */
+let historyEdits = 0;
+let historyReads = 0;
+let latestHistoryRead = Promise.resolve();
+
+/** Settles once the newest read has, also when another read or an edit overtook this one. */
+export function loadHistory(): Promise<void> {
+  latestHistoryRead = readHistory(++historyReads);
+  return latestHistoryRead;
+}
+
+/** Locking drops the reads under way: their titles are what the vault holds. */
+export function dropHistoryReads() {
+  historyReads++;
+  latestHistoryRead = Promise.resolve();
+}
+
+async function readHistory(read: number): Promise<void> {
+  const edits = historyEdits;
   try {
     const history = await api.ai_conversations_list();
+    if (read !== historyReads) return latestHistoryRead;
+    if (edits !== historyEdits) return loadHistory();
     useAi.setState({ history, historyFailed: false });
   } catch {
+    if (read !== historyReads) return latestHistoryRead;
     useAi.setState((st) => ({ history: st.history ?? [], historyFailed: true }));
   }
+}
+
+function conversationEdited(view: AiConversationView) {
+  historyEdits++;
+  updateConversation(view);
 }
 
 /** A sync pull may have brought entries from another device (§13.7). Running turns keep their state. */
@@ -79,7 +106,7 @@ export function refreshAfterSync() {
 
 export async function renameConversation(id: string, title: string) {
   try {
-    updateConversation(await api.ai_conversation_rename(id, title));
+    conversationEdited(await api.ai_conversation_rename(id, title));
   } catch (e) {
     toast(aiErrorMessage(e), "error");
   }
@@ -87,7 +114,7 @@ export async function renameConversation(id: string, title: string) {
 
 export async function pinConversation(id: string, pinned: boolean) {
   try {
-    updateConversation(await api.ai_conversation_pin(id, pinned));
+    conversationEdited(await api.ai_conversation_pin(id, pinned));
   } catch (e) {
     toast(aiErrorMessage(e), "error");
   }
@@ -115,7 +142,7 @@ export async function forkConversation(slotId: string, id: string, entryId: stri
     if (!useAi.getState().history) await loadHistory();
     const taken = (useAi.getState().history ?? []).map((c) => c.title);
     const fork = await api.ai_conversation_fork(id, entryId, forkTitle(t, original?.title ?? "", taken));
-    updateConversation(fork);
+    conversationEdited(fork);
     // Another conversation shown, or a turn or compaction started since, even one that has ended or a conversation
     // shown again, is the slot moving on; what one under way when Fork was chosen does meanwhile is not. Every
     // message, stored entry and reload gives the slot a new entries array, so in an idle slot the same array also
@@ -178,6 +205,7 @@ export async function deleteConversation(id: string) {
     await api.ai_conversation_delete(id);
     discardSideInputsFor(id);
     dropDraft(id);
+    historyEdits++;
     useAi.setState((st) => ({ history: st.history?.filter((c) => c.id !== id) ?? null }));
   } catch (e) {
     if (saved) saveDraft(id, saved);

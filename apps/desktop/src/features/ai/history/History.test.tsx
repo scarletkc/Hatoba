@@ -15,7 +15,9 @@ vi.mock("@/ipc/api", async (importActual) => ({
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
+const { useApp } = await import("@/app/store");
 const { t } = await import("@/i18n");
+const { resetForLock } = await import("../actions/slots");
 const { History } = await import("./History");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -38,6 +40,7 @@ const conv = (id: string, title: string): AiConversationView => ({
 let unmount: (() => void) | null = null;
 
 beforeEach(() => {
+  useApp.setState({ phase: "unlocked" });
   ipc.list.mockReset().mockResolvedValue([conv("a", "Deploy notes"), conv("b", "Disk usage")]);
   ipc.rename.mockReset().mockImplementation(async (id, title) => conv(id, title));
 });
@@ -94,6 +97,21 @@ async function hold(target: Element, key: string) {
   await act(async () => void target.dispatchEvent(e));
   return e.defaultPrevented;
 }
+
+describe("History behind the lock screen", () => {
+  it("reads the list again after the unlock", async () => {
+    const host = await render();
+    expect(rows(host)).toHaveLength(2);
+    await act(async () => {
+      resetForLock();
+      useApp.setState({ phase: "locked" });
+    });
+    expect(rows(host)).toHaveLength(0);
+    expect(ipc.list).toHaveBeenCalledTimes(1);
+    await act(async () => useApp.setState({ phase: "unlocked" }));
+    expect(rows(host)).toHaveLength(2);
+  });
+});
 
 describe("History rename", () => {
   it("gives the focus to the row's More button when Enter or Escape ends it", async () => {

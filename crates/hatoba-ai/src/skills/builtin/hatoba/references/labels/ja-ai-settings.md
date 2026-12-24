@@ -252,6 +252,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | The provider rejected the API key. Check the key, and for the Anthropic protocol the auth header. | プロバイダーが API キーを拒否しました。キーを確認してください。Anthropic プロトコルでは認証ヘッダーも確認してください。 |
 | Couldn’t reach the server. Check the base URL and your network. | サーバーに接続できません。ベース URL とネットワークを確認してください。 |
 | The base URL can’t be used. Check it, and leave out any username or password. | ベース URL は使えません。URL を確認し、ユーザー名やパスワードを含めないでください。 |
+| There’s no model to test with. Add one first. | テストするモデルがありません。先にモデルを追加してください。 |
+| Cloudflare’s documentation lists the model IDs of Workers AI. | Workers AI のモデル ID は Cloudflare のドキュメントで確認できます。 |
 | The provider returned an error. | プロバイダーがエラーを返しました。 |
 | Enter a full address that starts with https:// or http://. | https:// または http:// で始まる完全なアドレスを入力してください。 |
 | The base URL can’t contain a username or password. | ベース URL にユーザー名やパスワードは含められません。 |
@@ -293,7 +295,7 @@ The labels that these files name in English, as the interface shows them in Japa
 
 | en | ja |
 |---|---|
-| It failed to start or to answer. | 起動できなかったか、応答がありませんでした。 |
+| It didn’t start, didn’t answer, or stopped by itself. | 起動できなかったか、応答がなかったか、途中で終了しました。 |
 | Failed | 失敗 |
 | Last lines of stderr | stderr の最後の行 |
 | Enter the command. | コマンドを入力してください。 |

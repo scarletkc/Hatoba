@@ -301,13 +301,13 @@ export function createAiSettingsMock(): AiSettingsApi {
       adaptive_thinking: null,
     }));
 
+  const hasModelList = (input: AiProviderInput) =>
+    input.protocol !== "system_one" || !/\/ai\/run(\/|$)/.test(input.base_url);
+
   const modelsFor = (input: AiProviderInput): AiModel[] => {
     const host = hostOf(input.base_url) ?? "";
     if (input.protocol === "anthropic") return claudeModels;
-    if (input.protocol === "system_one")
-      return /\/ai\/run/.test(input.base_url)
-        ? plain(["@cf/cloudflare/clef", "@cf/cloudflare/clef-flash"])
-        : plain(["jev-latest"]);
+    if (input.protocol === "system_one") return plain(["jev-latest"]);
     if (/openrouter/i.test(input.base_url)) {
       return Array.from({ length: 150 }, (_, i) => {
         const vendor = ["openai", "anthropic", "google", "meta-llama", "mistralai", "qwen"][i % 6];
@@ -376,6 +376,7 @@ export function createAiSettingsMock(): AiSettingsApi {
         if (chatgpt.status !== "signed_in") throw notSignedIn();
         return chatgptModels();
       }
+      if (!hasModelList(input)) throw appError("ai_no_model_list", "no model list at this base URL");
       return modelsFor(input).map(copyModel);
     },
     ai_provider_test: async (input) => {
@@ -387,6 +388,9 @@ export function createAiSettingsMock(): AiSettingsApi {
       if (chatgpt) return { ok: true, failure: null, status: 200, message: null };
       if (flags.has("testfail")) return authFail(input.protocol);
       if (urlProblem(input.base_url)) return { ok: false, failure: "invalid_url", status: null, message: null };
+      if (!input.models.length && !hasModelList(input)) {
+        return { ok: false, failure: "no_model_list", status: null, message: null };
+      }
       const host = hostOf(input.base_url) ?? "";
       if (host.endsWith(".invalid")) {
         return {
