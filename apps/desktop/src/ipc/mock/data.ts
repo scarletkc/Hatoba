@@ -3,6 +3,7 @@ import { mockLocale } from "./visitor";
 import type {
   AvailableUpdate,
   CliActivity,
+  ConflictValue,
   ConflictView,
   DeviceView,
   FileEntry,
@@ -717,6 +718,9 @@ export const DEVICES: DeviceView[] = [
   },
 ];
 
+const text = (value: string): ConflictValue => ({ kind: "text", value });
+const choice = (value: string): ConflictValue => ({ kind: "choice", value });
+
 export const CONFLICTS: ConflictView[] = [
   {
     id: 1,
@@ -729,9 +733,10 @@ export const CONFLICTS: ConflictView[] = [
     local_deleted: false,
     remote_deleted: false,
     fields: [
-      { field: "port", local: "22", remote: "2222" },
-      { field: "jump_host", local: "host:bastion-tokyo", remote: null },
-      { field: "proxy", local: say("proxy:Office proxy", "proxy:办公室代理", "proxy:辦公室代理"), remote: "deleted" },
+      { field: "port", local: text("22"), remote: text("2222") },
+      { field: "password", local: null, remote: null },
+      { field: "jump_host", local: text("bastion-tokyo"), remote: null },
+      { field: "proxy", local: text(say("Office proxy", "办公室代理", "辦公室代理")), remote: { kind: "deleted" } },
     ],
     created_at: ago(20 * MIN),
   },
@@ -745,8 +750,59 @@ export const CONFLICTS: ConflictView[] = [
     remote_updated_at: ago(DAY + 2 * 60 * MIN),
     local_deleted: false,
     remote_deleted: true,
-    fields: [{ field: "name", local: "db-ops-2026", remote: null }],
+    fields: [
+      { field: "state", local: choice("modified"), remote: choice("deleted") },
+      { field: "name", local: text("db-ops-2026"), remote: null },
+    ],
     created_at: ago(DAY),
+  },
+  {
+    id: 3,
+    item_id: "settings",
+    item_type: "settings",
+    item_name: "settings",
+    resolution: "remote_won",
+    local_updated_at: ago(DAY + 40 * MIN),
+    remote_updated_at: ago(DAY + 10 * MIN),
+    local_deleted: false,
+    remote_deleted: false,
+    fields: [
+      { field: "font_size", local: text("13"), remote: text("15") },
+      { field: "dark_scheme", local: choice(""), remote: choice("nord") },
+      {
+        field: "custom_instructions",
+        local: text(
+          say("Explain a command before running it.", "执行命令前先说明它的作用。", "執行命令前先說明它的作用。"),
+        ),
+        remote: text(
+          Array.from({ length: 12 }, (_, i) =>
+            say(
+              `${i + 1}. Check disk space before writing to a server.`,
+              `${i + 1}. 写入服务器前先检查磁盘空间。`,
+              `${i + 1}. 寫入伺服器前先檢查磁碟空間。`,
+            ),
+          ).join("\n"),
+        ),
+      },
+      { field: "memory", local: { kind: "flag", value: true }, remote: { kind: "flag", value: false } },
+    ],
+    created_at: ago(DAY),
+  },
+  {
+    id: 4,
+    item_id: "f-grafana",
+    item_type: "forward",
+    item_name: "Grafana dashboards",
+    resolution: "remote_won",
+    local_updated_at: ago(2 * DAY + 90 * MIN),
+    remote_updated_at: ago(2 * DAY + 5 * MIN),
+    local_deleted: false,
+    remote_deleted: false,
+    fields: [
+      { field: "local_address", local: text("127.0.0.1:3001"), remote: text("127.0.0.1:3000") },
+      { field: "auto_start", local: { kind: "flag", value: true }, remote: { kind: "flag", value: false } },
+    ],
+    created_at: ago(2 * DAY),
   },
 ];
 

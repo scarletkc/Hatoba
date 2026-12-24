@@ -257,6 +257,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-6);
+  /* A long label wraps, and leaves the width to the values. */
+  max-width: 150px;
   border-top: 0.5px solid var(--line);
 }
 
@@ -274,6 +276,13 @@
   overflow-wrap: anywhere;
   /* Two versions of a command can differ in a line break alone. */
   white-space: pre-wrap;
+  /* A skill file or custom instructions scroll here, so the rest of the card stays in reach. */
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.diffUnseen {
+  grid-column: span 2;
 }
 
 .mono {

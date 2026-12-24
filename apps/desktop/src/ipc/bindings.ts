@@ -295,7 +295,7 @@ export const commands = {
 	syncLogin: (password: string) => __TAURI_INVOKE<null>("sync_login", { password }),
 	syncCheckWorker: () => __TAURI_INVOKE<void>("sync_check_worker"),
 	syncDismissWorkerUpdate: () => __TAURI_INVOKE<null>("sync_dismiss_worker_update"),
-	syncSetAuto: (enabled: boolean) => __TAURI_INVOKE<void>("sync_set_auto", { enabled }),
+	syncSetAuto: (enabled: boolean) => __TAURI_INVOKE<null>("sync_set_auto", { enabled }),
 	/**
 	 *  The connection ends first, and its running round stops before the saved settings are cleared, so
 	 *  no round writes sync state after this returns or into a connection set up later (spec §6.3).
@@ -1516,17 +1516,41 @@ export type CloudflarePermission = "workers_scripts" | "d1";
 
 export type ConflictAction = "keep" | "restore";
 
+/**
+ *  A field that differs. Both sides can still read the same, as two proxies of one name do, and
+ *  both are `None` for a secret.
+ */
 export type ConflictField = {
-	/**
-	 *  A field key the interface translates, such as `port`, `jump_host`, `tags`, `name` or
-	 *  `state`.
-	 */
-	field: string,
-	local: string | null,
-	remote: string | null,
+	field: ConflictFieldName,
+	/**  `None` where that version holds nothing. */
+	local: ConflictValue | null,
+	remote: ConflictValue | null,
 };
 
+/**  A row of the review, which the interface labels. */
+export type ConflictFieldName = 
+/**  Whether that version is an edit or a deletion. */
+"state" | "name" | "address" | "port" | "username" | "password" | "auth" | "key" | "jump_host" | "proxy" | "group" | "tags" | "favorite" | "note" | "ai_notes" | "env" | "baud_rate" | "data_bits" | "parity" | "stop_bits" | "flow_control" | "fingerprint" | 
+/**  The host of a forward. */
+"host" | "forward_kind" | 
+/**  Where a local or a dynamic forward listens. */
+"local_address" | 
+/**  Where a remote forward listens. */
+"server_address" | "destination" | "auto_start" | "command" | "proxy_kind" | "base_url" | "protocol" | "api_key" | "auth_header" | "models" | "chatgpt_account" | "instance_url" | "title" | "pinned" | "effort" | "description" | "enabled" | "path" | "content" | "transport" | "arguments" | "url" | "headers" | "always_ask" | 
+/**  What a memory applies to. */
+"scope" | "font_family" | "font_size" | "terminal_colors" | "dark_scheme" | "light_scheme" | "cursor_style" | "scrollback" | "right_click" | "confirm_multiline_paste" | "suggest_commands" | "default_model" | "default_effort" | "quick_model" | "search_provider" | "builtin_skill" | "custom_instructions" | "send_terminal_screen" | "judge_model" | "memory" | "ai_text_size" | "auto_compact_limit" | 
+/**  The versions differ, but only in what no other row shows. */
+"other";
+
 export type ConflictResolution = "local_won" | "remote_won" | "kept_both" | "modified_won";
+
+export type ConflictValue = 
+/**  Shown as it is. */
+{ kind: "text"; value: string } | 
+/**  One of the field's own values, which the interface names. */
+{ kind: "choice"; value: string } | { kind: "flag"; value: boolean } | 
+/**  The item the field points at no longer exists. */
+{ kind: "deleted" };
 
 export type ConflictView = {
 	id: number,
@@ -1538,7 +1562,7 @@ export type ConflictView = {
 	remote_updated_at: number | null,
 	local_deleted: boolean,
 	remote_deleted: boolean,
-	/**  Only the fields that differ; secrets are never included. */
+	/**  Never empty. Secrets are never included. */
 	fields: ConflictField[],
 	created_at: number,
 };

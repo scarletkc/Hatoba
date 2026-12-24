@@ -65,7 +65,6 @@ struct Inner {
     cancel: CancelToken,
     state: SyncState,
     message: Option<String>,
-    auto: bool,
     pending_trigger: Option<Trigger>,
     worker: Option<WorkerCheck>,
     /// The vault has been given the chance to learn which remote this connection syncs with
@@ -100,7 +99,6 @@ impl Default for SyncController {
                 cancel: CancelToken::new(),
                 state: SyncState::Off,
                 message: None,
-                auto: true,
                 pending_trigger: None,
                 worker: None,
                 remote_identified: false,
@@ -265,14 +263,6 @@ impl SyncController {
     pub fn lacks_token(&self) -> bool {
         let inner = self.inner();
         inner.backend.is_none() && inner.state == SyncState::TokenFailed
-    }
-
-    pub fn set_auto(&self, auto: bool) {
-        self.inner().auto = auto;
-    }
-
-    pub fn auto(&self) -> bool {
-        self.inner().auto
     }
 
     fn paused(&self) -> bool {
@@ -447,9 +437,32 @@ pub fn local_ai_change(app: &AppHandle) {
     trigger(app, Trigger::LocalChange);
 }
 
+/// For a change to the vault's items that no edit command made, such as a pull, a restored conflict
+/// or a sync setup. The UI reads the items again, and what runs from one or holds a copy of one
+/// follows; nothing does for the assistant's own items.
+pub fn items_changed(app: &AppHandle, scope: ChangeScope) {
+    data_changed(app, scope);
+    if scope == ChangeScope::Ai {
+        return;
+    }
+    // The session of a ChatGPT provider that is gone ends.
+    hatoba_assistant::ai::chatgpt::end_orphaned(&state(app).vault);
+    // A running rule that is gone stops, and a renamed one is renamed in the tray.
+    crate::connection::rules_changed(app);
+    // The proxy of this device's own connections.
+    crate::app_proxy::refresh(app);
+}
+
+/// Sync was just set up on this vault. The setup ran a first round, which may have pulled.
+pub fn set_up(app: &AppHandle) {
+    items_changed(app, ChangeScope::All);
+    emit_status(app);
+    trigger(app, Trigger::Manual);
+}
+
 /// Tells the UI that the vault's items changed. The status alone says nothing about them, so a
 /// round that brings nothing new makes the UI read nothing again.
-pub fn data_changed(app: &AppHandle, scope: ChangeScope) {
+fn data_changed(app: &AppHandle, scope: ChangeScope) {
     let _ = VaultChangedEvent { scope }.emit(app);
 }
 
@@ -495,12 +508,11 @@ pub fn status(app: &AppHandle) -> SyncStatus {
     let st = state(app);
     let vault = st.vault();
     let config = vault.sync_config().ok().flatten();
-    let (state, message, auto, worker, too_large) = {
+    let (state, message, worker, too_large) = {
         let inner = st.sync.inner();
         (
             inner.state,
             inner.message.clone(),
-            inner.auto,
             inner.worker.as_ref().map(|w| (w.compat, w.version.clone())),
             inner.too_large.clone(),
         )
@@ -566,7 +578,7 @@ pub fn status(app: &AppHandle) -> SyncStatus {
         } else {
             0
         },
-        auto_sync: auto,
+        auto_sync: vault.sync_auto(),
         message,
         counts,
         worker,
@@ -667,21 +679,11 @@ pub async fn run_round(app: &AppHandle) -> AppResult<()> {
         .with_cancel(conn.cancel.clone());
     let mut report = SyncReport::default();
     let result = engine.sync_into(&mut report).await;
-    // Pages pulled before a failure stay in the vault, so the UI and the hooks below act on them
-    // either way.
+    // Pages pulled before a failure stay in the vault, so they count either way.
     if let Some(scope) = pull_change_scope(&report)
         && st.sync.is_current(&conn)
     {
-        data_changed(app, scope);
-        // A ChatGPT provider deleted on another device ends its session here.
-        if report.pulled > 0 && report.touched_non_ai {
-            hatoba_assistant::ai::chatgpt::end_orphaned(&st.vault);
-            // A rule deleted on another device stops here, and one renamed there is renamed in
-            // the tray.
-            crate::connection::rules_changed(app);
-            // The proxy of this device's own connections, edited or deleted on another device.
-            crate::app_proxy::refresh(app);
-        }
+        items_changed(app, scope);
     }
     let outcome = match result {
         Ok(()) => {
@@ -783,7 +785,13 @@ pub fn spawn_scheduler(app: AppHandle) {
             }
             let due = trigger.is_some() || !woke;
             let manual = trigger == Some(Trigger::Manual);
-            if !due || st.sync.backend().is_none() || !(st.sync.auto() || manual) {
+            if !due {
+                continue;
+            }
+            // Only a round that runs sets the next retry: one that is skipped below would leave a
+            // time in the past, and this loop without a wait.
+            retry_at = None;
+            if st.sync.backend().is_none() || !(manual || st.vault().sync_auto()) {
                 continue;
             }
             let state = st.sync.inner().state;
@@ -791,14 +799,11 @@ pub fn spawn_scheduler(app: AppHandle) {
                 continue; // needs the user first
             }
             match run_round(&app).await {
-                Ok(()) => {
-                    backoff.reset();
-                    retry_at = None;
-                }
+                Ok(()) => backoff.reset(),
                 Err(e) if matches!(e.code, ErrorCode::SyncOffline | ErrorCode::Sync) => {
                     retry_at = Some(tokio::time::Instant::now() + backoff.next_delay());
                 }
-                Err(_) => retry_at = None,
+                Err(_) => {}
             }
         }
     });
