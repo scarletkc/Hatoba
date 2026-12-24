@@ -291,8 +291,8 @@ fn glob_results_are_sorted_and_filtered() {
         out,
         "2 files under /etc match nginx/sites-*/*, sorted by path:\n/etc/nginx/sites-enabled/\
          a\n/etc/nginx/sites-enabled/b\n[1 file or directory could not be read: permission \
-         denied. glob never uses sudo; to search them, use send_input to run the search with \
-         sudo in the terminal's shell.]\n"
+         denied. glob uses no sudo or elevation; to search them, use send_input to run the search \
+         in the terminal's shell, with sudo where the host has it.]\n"
     );
     let none = glob_result("*.rs", &search(None, "*.rs"), &found("/home/ops/.", "", ""));
     assert_eq!(none, "No files under /home/ops match *.rs.\n");
@@ -340,8 +340,9 @@ fn grep_lists_files_and_counts() {
     assert_eq!(
         out,
         "2 files with a matching line under /etc, sorted by path:\n/etc/a.conf\n/etc/b.conf\n\
-         [1 file or directory could not be read: permission denied. grep never uses sudo; to \
-         search them, use send_input to run the search with sudo in the terminal's shell.]\n\
+         [1 file or directory could not be read: permission denied. grep uses no sudo or \
+         elevation; to search them, use send_input to run the search in the terminal's shell, with \
+         sudo where the host has it.]\n\
          [The host reported: grep: warning: stray \\ before d]\n"
     );
     let args = grep(r#"{"pattern":"x","output_mode":"count"}"#);

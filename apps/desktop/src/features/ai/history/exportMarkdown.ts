@@ -3,7 +3,8 @@ import type { AiConversationView, AiEntryView, AiToolCall } from "@/ipc/types";
 import { formatTarget } from "@/session/quickConnect";
 import { folderName, parseMessage, pathName, splitPermissionNote, type Attachment } from "@/lib/ai/attachments";
 import { closedFence, fenced, quoted } from "./markdownText";
-import { noteTitle } from "../messages/notes";
+import { noteTitle, shownNotes } from "../messages/notes";
+import { startingSetup } from "../messages/startingLists";
 import { localName, placeLabel } from "@/lib/ai/place";
 import { exitStatusOf, prettyArgs, shownCall, toolKind, toolLabel } from "../tools";
 import { blankStop, endsStopped } from "../turn";
@@ -108,12 +109,14 @@ export function conversationMarkdown({ conversation, entries, host }: ExportSour
     ? entries.findIndex((e) => e.entry_id === conversation.context_start)
     : -1;
 
+  const setup = startingSetup(entries);
   entries.forEach((entry, i) => {
     if (i === contextAt && i > 0) blocks.push("---", `*${t("ai.outsideContext")}*`);
     switch (entry.role) {
       case "user": {
         const { notes, attachments, typed } = parseMessage(entry.text);
-        for (const n of notes) if (n.kind !== "terminal_state") blocks.push(`*${noteTitle(t, n)}*`);
+        for (const n of shownNotes(notes, setup.has(entry.entry_id)))
+          if (n.kind !== "terminal_state") blocks.push(`*${noteTitle(t, n)}*`);
         blocks.push(`## ${t("ai.export.you")}`);
         for (const n of notes) {
           if (n.kind !== "terminal_state") continue;

@@ -8,15 +8,15 @@ import { AttachmentCardFor, ScreenCard } from "../composer/AttachmentChips";
 import { MODE_ICON } from "../tools";
 import { EditMessage } from "./EditMessage";
 import { CopyButton, ForkButton, MessageTime } from "./MessageActions";
-import { noteLabel, noteTitle } from "./notes";
+import { noteLabel, noteTitle, shownNotes } from "./notes";
 import s from "./Messages.module.css";
 
 /**
  * Copy takes what was typed, without the attachments. The notes Hatoba stored before a message are dividers
  * above it, not part of the bubble; an edit shows them while it is sent, and Rust works them out again for
  * the new message. The conversation's `first` message shows no permission mode divider: its note only tells
- * the model the mode the conversation started in, which is no switch. Nor does a message show a list that its
- * context starts with (`startsLists`).
+ * the model the mode the conversation started in, which is no switch. Nor does a message show a list, the instructions
+ * or the host's notes that its context starts with (`startsLists`, `startsSetup`).
  */
 export const UserMessage = memo(function UserMessage({
   entryId,
@@ -25,6 +25,7 @@ export const UserMessage = memo(function UserMessage({
   pending,
   first,
   startsLists,
+  startsSetup,
   onResend,
   onFork,
   untracked,
@@ -35,6 +36,7 @@ export const UserMessage = memo(function UserMessage({
   pending: boolean;
   first: boolean;
   startsLists: boolean;
+  startsSetup: boolean;
   onResend?: (entryId: string, text: string) => Promise<boolean>;
   onFork?: (entryId: string) => void;
   untracked: (entryId: string) => number;
@@ -43,7 +45,7 @@ export const UserMessage = memo(function UserMessage({
   const [editing, setEditing] = useState(false);
   const parts = useMemo(() => parseMessage(text), [text]);
   // The memories a conversation starts with are the assistant's context, not a change to show.
-  const notes = parts.notes
+  const notes = shownNotes(parts.notes, startsSetup)
     .filter(
       (note) =>
         note.kind !== "terminal_state" &&
@@ -105,6 +107,9 @@ const NOTE_ICONS = {
   terminal_state: "terminal-window",
   mcp_tools: "plug",
   skills: "book-open-text",
+  environment: "info",
+  user_instructions: "pencil-simple",
+  host_notes: "pencil-simple",
   memory: "brain",
 } as const;
 

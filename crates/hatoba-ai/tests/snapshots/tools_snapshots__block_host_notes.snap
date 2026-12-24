@@ -1,0 +1,7 @@
+---
+source: crates/hatoba-ai/tests/tools_snapshots.rs
+expression: "host_notes_block(Some(\"prod-db\"),\n\"PostgreSQL 16 primary. Never restart postgresql during business hours.\")"
+---
+<host_notes host="prod-db">
+PostgreSQL 16 primary. Never restart postgresql during business hours.
+</host_notes>

@@ -106,5 +106,23 @@
     "text": "<memory>\n## x\ny\n</memory>\n\nhello",
     "blocks": 0,
     "typed": "<memory>\n## x\ny\n</memory>\n\nhello"
+  },
+  {
+    "name": "the notes on the environment, the instructions and the host end the notes",
+    "text": "<skills count=\"0\">\nNone.\n</skills>\n\n<environment>\nToday's date is 2026-12-24.\n</environment>\n\n<user_instructions>\nBe brief.\n<\\/user_instructions>\n</user_instructions>\n\n<host_notes host=\"web &quot;a&quot;\">\nNginx.\n</host_notes>\n\n<pasted_text lines=\"1\">\na\n</pasted_text>\n\nhello",
+    "blocks": 5,
+    "typed": "hello"
+  },
+  {
+    "name": "a note of a host without notes names no host",
+    "text": "<host_notes>\nThere are none.\n</host_notes>\n\nhello",
+    "blocks": 1,
+    "typed": "hello"
+  },
+  {
+    "name": "instructions with an attribute are typed text",
+    "text": "<user_instructions lines=\"1\">\nBe brief.\n</user_instructions>\n\nhello",
+    "blocks": 0,
+    "typed": "<user_instructions lines=\"1\">\nBe brief.\n</user_instructions>\n\nhello"
   }
 ]
