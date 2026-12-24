@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   Badge,
   Button,
@@ -19,11 +19,11 @@ import { cx } from "@/lib/cx";
 import { pickSavePath } from "@/lib/native";
 import { aiErrorMessage } from "./aiShared";
 import { BuiltinSkillDialog } from "./BuiltinSkillDialog";
+import { useFreshReads } from "./freshReads";
 import { SkillDialog } from "./SkillDialog";
 import { SkillImportDialog } from "./SkillImportDialog";
 import { EmptyBlock, LoadStatus } from "./sectionParts";
 import { BUILTIN_SKILL_NAME, sortSkills, upsertSkill } from "./skillsLogic";
-import { useLiveLoad } from "./liveLoad";
 import a from "./AiPane.module.css";
 import s from "./SkillsSection.module.css";
 
@@ -57,30 +57,28 @@ export function SkillsSection({ builtin }: { builtin: BuiltinSwitch | null }) {
   const [importPath, setImportPath] = useState<string | null>(null);
   const importMenu = useMenu();
   const importButton = useRef<HTMLButtonElement>(null);
-  const live = useRef(true);
 
-  const load = useCallback(async () => {
-    setLoadError(null);
-    try {
-      const [list, built] = await Promise.all([api.skills_list(), api.skill_builtin_get()]);
-      if (!live.current) return;
+  const reads = useFreshReads(
+    () => Promise.all([api.skills_list(), api.skill_builtin_get()]),
+    ([list, built]) => {
+      setLoadError(null);
       setBuiltinSkill(built);
       setSkills(sortSkills(list));
-    } catch (e) {
-      if (live.current) setLoadError(e);
-    }
-  }, []);
+    },
+    setLoadError,
+  );
 
-  useLiveLoad(live, load, [load]);
-
-  const save = (skill: SkillView) => setSkills((cur) => upsertSkill(cur ?? [], skill));
+  const put = (skill: SkillView) => setSkills((cur) => upsertSkill(cur ?? [], skill));
+  const saved = (skill: SkillView) => {
+    reads.edited();
+    put(skill);
+  };
 
   const toggle = async (skill: SkillView, enabled: boolean) => {
-    save({ ...skill, enabled });
+    put({ ...skill, enabled });
     try {
-      await api.skill_set_enabled(skill.id, enabled);
+      await reads.save(() => api.skill_set_enabled(skill.id, enabled));
     } catch (e) {
-      save(skill);
       toast(aiErrorMessage(t, e), "error");
     }
   };
@@ -94,7 +92,7 @@ export function SkillsSection({ builtin }: { builtin: BuiltinSwitch | null }) {
     });
     if (!ok) return;
     try {
-      await api.skill_delete(skill.id);
+      await reads.save(() => api.skill_delete(skill.id));
       setSkills((cur) => (cur ?? []).filter((x) => x.id !== skill.id));
       toast(t("aiSettings.skills.deleted", { name: skill.name }));
     } catch (e) {
@@ -170,7 +168,14 @@ export function SkillsSection({ builtin }: { builtin: BuiltinSwitch | null }) {
 
       <div className={cx(layoutStyles.group, a.clip)}>
         {!loaded && (
-          <LoadStatus failed={t("aiSettings.skills.loadFailed")} error={loadError} onRetry={() => void load()} />
+          <LoadStatus
+            failed={t("aiSettings.skills.loadFailed")}
+            error={loadError}
+            onRetry={() => {
+              setLoadError(null);
+              reads.refresh();
+            }}
+          />
         )}
         {loaded && builtinSkill && (
           <BuiltinRow
@@ -210,7 +215,7 @@ export function SkillsSection({ builtin }: { builtin: BuiltinSwitch | null }) {
           id={editing.id}
           takenNames={list.filter((x) => x.id !== editing.id).map((x) => x.name)}
           onClose={() => setEditing(null)}
-          onSaved={save}
+          onSaved={saved}
         />
       )}
       {viewing && builtinSkill && <BuiltinSkillDialog skill={builtinSkill} onClose={() => setViewing(false)} />}
@@ -220,8 +225,8 @@ export function SkillsSection({ builtin }: { builtin: BuiltinSwitch | null }) {
           takenNames={list.map((x) => x.name)}
           onClose={() => setImportPath(null)}
           onImported={(skill) => {
-            save(skill);
-            void load();
+            saved(skill);
+            reads.refresh();
           }}
         />
       )}
