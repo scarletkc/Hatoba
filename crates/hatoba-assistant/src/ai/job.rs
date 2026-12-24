@@ -1,6 +1,6 @@
 use hatoba_ai::AiError;
 use hatoba_ai::entry::ToolStatus;
-use hatoba_ai::mcp::deferred;
+use hatoba_ai::mcp::deferred::{self, ProxyCall};
 use hatoba_ai::provider::{ModelSpec, ProviderConfig};
 use hatoba_ai::tools::{
     self, BuiltinTool, CommandStop, FetchUrlArgs, MemoryArgs, ReadSkillArgs, RunCommandArgs,
@@ -223,11 +223,13 @@ impl Job {
 
 pub type ResolvedCall = (OfferedTool, Map<String, Value>);
 
-/// `Some(Err(refusal))` is the call's result when it cannot run, so it neither asks nor
-/// runs: arguments that cannot be read, a name the conversation has no tool of, a deleted
-/// server, or arguments that do not match a deferred tool's input schema. The approval card
-/// (`mcp_proxy_info`), the judge (`judge_state`), and the run (`ai_tool_run`) all resolve
-/// here.
+/// `Some(Err(refusal))` is the call's result when it cannot run: arguments that cannot be read,
+/// a name the conversation has no tool of, a deleted server, or arguments that do not match the
+/// tool's input schema. The judge (`judge_state`) and the run (`ai_tool_run`) resolve every call
+/// here, and the approval card (`mcp_proxy_info`) a `call_mcp_tool` call, which is then refused
+/// without asking. No request offers an MCP tool under its own name, but a model may still call
+/// one by it, as the calls of a conversation from Hatoba 0.9.2 and earlier do; the card of such a
+/// call only looks up its tool (`mcp_tool_info`), so it asks first and is refused when it runs.
 pub fn resolve_call(
     v: &Vault,
     mcp: &McpManager,
@@ -235,44 +237,42 @@ pub fn resolve_call(
     name: &str,
     arguments: &str,
 ) -> Option<Result<ResolvedCall, String>> {
-    if name.starts_with(MCP_PREFIX) {
-        let Some(tool) = mcp.offered(conversation_id, name) else {
-            return Some(Err(format!(
-                "There is no MCP tool named \"{name}\": no MCP server offers it now."
-            )));
-        };
-        if let Err(refusal) = check_server(v, &tool) {
-            return Some(Err(refusal));
-        }
-        return Some(parse::<Map<String, Value>>(arguments).map(|args| (tool, args)));
+    let call = if name.starts_with(MCP_PREFIX) {
+        parse(arguments).map(|arguments| ProxyCall {
+            tool: name.to_owned(),
+            arguments,
+        })
+    } else if name == tools::CALL_MCP_TOOL {
+        deferred::parse_call(arguments)
+    } else {
+        return None;
+    };
+    Some(call.and_then(|call| resolve_mcp(v, mcp, conversation_id, call)))
+}
+
+fn resolve_mcp(
+    v: &Vault,
+    mcp: &McpManager,
+    conversation_id: &str,
+    call: ProxyCall,
+) -> Result<ResolvedCall, String> {
+    let Some(tool) = mcp.offered(conversation_id, &call.tool) else {
+        return Err(format!(
+            "The call did not run: this conversation has no MCP tool named \"{}\" now. Call {} \
+             to find the tools you can call.",
+            call.tool,
+            tools::SEARCH_TOOLS
+        ));
+    };
+    check_server(v, &tool)?;
+    let problems = deferred::check_arguments(&tool.tool.input_schema, &call.arguments);
+    if !problems.is_empty() {
+        return Err(tools::truncate_result_to(
+            &deferred::mismatch_result(&tool.name, &problems, &tool.tool.input_schema),
+            tools::MAX_MCP_RESULT_CHARS,
+        ));
     }
-    if name == tools::CALL_MCP_TOOL {
-        let call = match deferred::parse_call(arguments) {
-            Ok(call) => call,
-            Err(e) => return Some(Err(e)),
-        };
-        let Some(tool) = mcp.offered(conversation_id, &call.tool) else {
-            return Some(Err(format!(
-                "The call did not run: this conversation has no MCP tool named \"{}\" now. Call \
-                 {} to find the tools you can call.",
-                call.tool,
-                tools::SEARCH_TOOLS
-            )));
-        };
-        if let Err(refusal) = check_server(v, &tool) {
-            return Some(Err(refusal));
-        }
-        let problems = deferred::check_arguments(&tool.tool.input_schema, &call.arguments);
-        if !problems.is_empty() {
-            return Some(Err(tools::truncate_result(&deferred::mismatch_result(
-                &tool.name,
-                &problems,
-                &tool.tool.input_schema,
-            ))));
-        }
-        return Some(Ok((tool, call.arguments)));
-    }
-    None
+    Ok((tool, call.arguments))
 }
 
 /// Refuses a call whose server item was deleted elsewhere before a request stopped it here.

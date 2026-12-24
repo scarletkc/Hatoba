@@ -36,9 +36,6 @@ impl AiManager {
             if self.is_compacting(conversation_id) {
                 return Ok(None);
             }
-            // The MCP tools that the next message's request offers, of the servers that run now;
-            // none starts for a suggestion.
-            let offer = self.0.mcp.running_offer(&v, context);
             let turn = self.running(conversation_id);
             let request = self.context_request(
                 &v,
@@ -46,8 +43,6 @@ impl AiManager {
                 turn.as_deref(),
                 context,
                 server_id.as_deref(),
-                &offer,
-                false,
             )?;
             // Without a Send, the conversation goes only where it went, and only with what the
             // user saw: a provider saved since, say with a new base URL, or entries after the

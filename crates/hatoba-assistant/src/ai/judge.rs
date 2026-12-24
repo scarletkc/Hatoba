@@ -264,8 +264,8 @@ pub(super) fn judge_state(
     earlier_calls.reverse();
     let call = &calls[index];
     let mut judged = shown_call(&call.name, &call.arguments);
-    // A direct call shows its tool's details even when it cannot run; a deferred call is judged as
-    // the tool it resolves to.
+    // A call by the tool's own name shows its details even when it cannot run; a `call_mcp_tool`
+    // call is judged as the tool it resolves to.
     let offered = if call.name.starts_with(MCP_PREFIX) {
         mcp.offered(conversation_id, &call.name)
     } else if let Some(Ok((tool, arguments))) =

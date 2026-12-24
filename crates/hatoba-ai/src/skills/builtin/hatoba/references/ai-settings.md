@@ -30,7 +30,7 @@ Other labels: **Name**, **Clear**, **Model ID**, **Display Name**.
 
 ## Skills
 
-A skill is a set of instructions for the assistant in the Agent Skills format: a `SKILL.md` with a name and a description, and optional text files such as `topics/nginx.md`. The assistant sees the name and description of every enabled skill and reads the rest with its **Read skill** tool when it needs it (no approval needed). Skills contain text only. Hatoba never runs a file from a skill, and `allowed-tools` changes nothing. Skills sync to the other devices. Skill text reaches the model as instructions, so import only skills you trust.
+A skill is a set of instructions for the assistant in the Agent Skills format: a `SKILL.md` with a name and a description, and optional text files such as `topics/nginx.md`. The assistant sees the name and description of every enabled skill and reads the rest with its **Read skill** tool when it needs it (no approval needed). A conversation's first message lists the skills for it; after you turn one on or off, the next message lists them again, with a divider above it, "Listed N skills" or "No skills available". Skills contain text only. Hatoba never runs a file from a skill, and `allowed-tools` changes nothing. Skills sync to the other devices. Skill text reaches the model as instructions, so import only skills you trust.
 
 Other labels: **Description**, **Files to Save**, **Replace Skill**.
 

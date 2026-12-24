@@ -1,12 +1,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use hatoba_ai::chat::ToolDef;
 use hatoba_ai::mcp::deferred::ListedTool;
 use hatoba_ai::mcp::{self, McpConnection, McpPrompt, McpResource, McpTool, McpTransportConfig};
-use hatoba_ai::provider::Protocol;
 use hatoba_core::Vault;
-use serde_json::Value;
 
 use super::device::{DeviceState, error_kind, transport_config};
 use crate::dto::{
@@ -18,59 +15,14 @@ pub(super) const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
 /// is refused here rather than sent to the WebView to be refused there.
 pub(super) const MAX_FETCH_BYTES: usize = 512 * 1024;
 
-/// A running server's listed tools with their JSON schemas pre-cleaned once per list/relist for
-/// both schema dialects (`Anthropic` vs OpenAI-family), so AI requests never rerun `clean_schema`
-/// under the vault mutex.
-#[derive(Clone, Debug)]
-pub(super) struct ServerTools {
-    tools: Arc<[McpTool]>,
-    anthropic_schemas: Arc<[Value]>,
-    chat_schemas: Arc<[Value]>,
-}
+/// Shared, so an offer costs no copy of a server's tools.
+pub(super) type ToolList = Arc<[McpTool]>;
 
-impl Default for ServerTools {
-    fn default() -> Self {
-        Self {
-            tools: Arc::from([]),
-            anthropic_schemas: Arc::from([]),
-            chat_schemas: Arc::from([]),
-        }
-    }
-}
-
-impl ServerTools {
-    pub(super) fn new(tools: Vec<McpTool>) -> Self {
-        let anthropic_schemas: Arc<[Value]> = tools
-            .iter()
-            .map(|t| mcp::clean_schema(&t.input_schema, Protocol::Anthropic))
-            .collect();
-        let chat_schemas: Arc<[Value]> = tools
-            .iter()
-            .map(|t| mcp::clean_schema(&t.input_schema, Protocol::ChatCompletions))
-            .collect();
-        Self {
-            tools: Arc::from(tools),
-            anthropic_schemas,
-            chat_schemas,
-        }
-    }
-
-    pub(super) fn len(&self) -> usize {
-        self.tools.len()
-    }
-
-    pub(super) fn clear(&mut self) {
-        *self = Self::default();
-    }
-
-    fn schema(&self, protocol: Protocol, index: usize) -> &Value {
-        match protocol {
-            Protocol::Anthropic => &self.anthropic_schemas[index],
-            Protocol::ChatCompletions | Protocol::Responses | Protocol::SystemOne => {
-                &self.chat_schemas[index]
-            }
-        }
-    }
+/// By name, so a server that lists the same tools in another order changes neither the
+/// `mcp_tools` note nor which of two alike names gets a suffix.
+pub(super) fn tool_list(mut tools: Vec<McpTool>) -> ToolList {
+    tools.sort_by(|a, b| a.name.cmp(&b.name));
+    tools.into()
 }
 
 #[derive(Clone, Debug)]
@@ -86,13 +38,13 @@ pub(super) struct OfferedEntry {
     pub(super) name: String,
     pub(super) server_id: String,
     pub(super) server_name: String,
-    source: ServerTools,
+    source: ToolList,
     index: usize,
 }
 
 impl OfferedEntry {
     pub(super) fn tool(&self) -> &McpTool {
-        &self.source.tools[self.index]
+        &self.source[self.index]
     }
 
     pub(super) fn to_offered_tool(&self) -> OfferedTool {
@@ -116,13 +68,13 @@ pub struct Offer {
 
 impl Offer {
     /// The servers are `(id, name, tools)` sorted by name, then id.
-    pub(super) fn new(servers: &[(String, String, ServerTools)]) -> Self {
+    pub(super) fn new(servers: &[(String, String, ToolList)]) -> Self {
         let input: Vec<(&str, Vec<&str>)> = servers
             .iter()
             .map(|(_, name, tools)| {
                 (
                     name.as_str(),
-                    tools.tools.iter().map(|t| t.name.as_str()).collect(),
+                    tools.iter().map(|t| t.name.as_str()).collect(),
                 )
             })
             .collect();
@@ -146,18 +98,6 @@ impl Offer {
         Self { tools }
     }
 
-    /// Descriptions as the server wrote them, schemas pre-cleaned for the protocol.
-    pub fn tool_defs(&self, protocol: Protocol) -> Vec<ToolDef> {
-        self.tools
-            .iter()
-            .map(|t| ToolDef {
-                name: t.name.clone(),
-                description: t.tool().description.clone(),
-                input_schema: t.source.schema(protocol, t.index).clone(),
-            })
-            .collect()
-    }
-
     pub fn listed(&self) -> Vec<ListedTool<'_>> {
         self.tools
             .iter()
@@ -168,11 +108,6 @@ impl Offer {
                 tool: t.tool(),
             })
             .collect()
-    }
-
-    /// As a response records them and the `mcp_change` note names them.
-    pub fn server_names(&self) -> Vec<String> {
-        mcp::change::server_names(self.tools.iter().map(|t| t.server_name.as_str()))
     }
 
     pub(super) fn find(&self, name: &str) -> Option<OfferedTool> {

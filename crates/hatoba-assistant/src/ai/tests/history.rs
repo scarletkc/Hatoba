@@ -4,6 +4,9 @@ use super::*;
 fn search_finds_titles_and_message_text_once_per_conversation() {
     use hatoba_ai::tools::{PermissionMode, permission_mode_block, terminal_state_block};
 
+    const MCP_LIST: &str = "<mcp_tools servers=\"1\" tools=\"1\">\n- web (1 tool): \
+         mcp__web__listed-needle\n</mcp_tools>\n\n<skills count=\"1\">\n- nginx: \
+         listed-needle\n</skills>\n\n";
     let vault: SharedVault = {
         let mut vault = Vault::open_in_memory().unwrap();
         vault
@@ -48,7 +51,7 @@ fn search_finds_titles_and_message_text_once_per_conversation() {
             AiEntry::user(
                 1,
                 format!(
-                    "{}{}how full is /var?",
+                    "{}{}{MCP_LIST}how full is /var?",
                     permission_mode_block(PermissionMode::Bypass),
                     terminal_state_block("prod", false, "$ df\nscreen-needle")
                 ),
@@ -64,7 +67,10 @@ fn search_finds_titles_and_message_text_once_per_conversation() {
             AiEntry::user(2, "nginx again"),
             AiEntry::summary(
                 3,
-                format!("{}{long}", permission_mode_block(PermissionMode::Bypass)),
+                format!(
+                    "{}{MCP_LIST}{long}",
+                    permission_mode_block(PermissionMode::Bypass)
+                ),
             ),
             AiEntry::user(4, "Ärger mit Umlauten"),
         ],
@@ -88,6 +94,7 @@ fn search_finds_titles_and_message_text_once_per_conversation() {
     assert!(search("tool-only-needle").is_empty());
     assert!(search("screen-needle").is_empty());
     assert!(search("bypass").is_empty());
+    assert!(search("listed-needle").is_empty());
     assert_eq!(search("/var")[0].snippet, "how full is /var?");
     let hits = search("nginx");
     assert_eq!(hits.len(), 1);

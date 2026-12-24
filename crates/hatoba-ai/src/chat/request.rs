@@ -66,9 +66,11 @@ use serde_json::{Value, json};
 
 use super::ChatRequest;
 use crate::entry::{AiEntry, AssistantEntry, EntryBody, ToolCall, ToolStatus, pair_results};
+use crate::mcp::deferred::LIST_TAG;
 use crate::provider::{Effort, ModelSpec, Protocol};
 use crate::tools::{
-    escape_closing_tag, permission_mode_block, split_memory_note, split_permission_note,
+    SKILLS_TAG, escape_closing_tag, permission_mode_block, split_counted_note, split_memory_note,
+    split_permission_note,
 };
 
 pub(crate) const DEFAULT_MAX_TOKENS: u64 = 16_000;
@@ -360,17 +362,20 @@ fn plan<'a, E: Borrow<AiEntry>>(
 
 /// In a `<summary>` block that the summary cannot close. It says who wrote the summary and that
 /// the system prompt wins over it, so the model neither restates the summary to the user nor
-/// argues with it about which tools it has. The `permission_mode` and `memory` notes Hatoba stored
-/// before the summary start the message, outside the block, as they start a user's message.
+/// argues with it about which tools it has. The `permission_mode`, `memory`, `mcp_tools` and
+/// `skills` notes Hatoba stored before the summary start the message, outside the block, as they
+/// start a user's message.
 pub(crate) fn summary_text(stored: &str) -> String {
     let (mode, rest) = split_permission_note(stored);
-    let (memory, summary) = split_memory_note(rest);
+    let (memory, rest) = split_memory_note(rest);
+    let (mcp_tools, rest) = split_counted_note(rest, LIST_TAG, &["servers", "tools"]);
+    let (skills, summary) = split_counted_note(rest, SKILLS_TAG, &["count"]);
     format!(
-        "{}{memory}This conversation continues from a summary of its earlier part, which the \
-         assistant wrote to replace it:\n\n<summary>\n{}\n</summary>\n\nThe system prompt and the \
-         tools of this request are current: where the summary says otherwise about them, they \
-         win. Carry on from the summary without mentioning it: answer what follows it, or go on \
-         with the task in progress.",
+        "{}{memory}{mcp_tools}{skills}This conversation continues from a summary of its earlier \
+         part, which the assistant wrote to replace it:\n\n<summary>\n{}\n</summary>\n\nThe \
+         system prompt and the tools of this request are current: where the summary says otherwise \
+         about them, they win. Carry on from the summary without mentioning it: answer what \
+         follows it, or go on with the task in progress.",
         mode.map(permission_mode_block).unwrap_or_default(),
         escape_closing_tag(summary.trim(), "summary")
     )
