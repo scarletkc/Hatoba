@@ -5,7 +5,7 @@ use hatoba_ai::entry::{AiEntry, EntryBody, Finish};
 use hatoba_core::Vault;
 use hatoba_core::sync::SharedVault;
 
-use super::compact::compact_output_tokens;
+use super::compact::{compact_output_tokens, with_notes_that_fit};
 use super::request::turn_server_id;
 use super::setup::setup_notes;
 use super::side::log_side_request_usage;
@@ -50,10 +50,10 @@ impl AiManager {
                 return Ok(None);
             }
             let notes = setup_notes(&v, context, server_id.as_deref(), &request.entries);
-            request.entries.push(Arc::new(AiEntry::user(
-                now_ms(),
-                format!("{notes}{SUGGEST_INSTRUCTION}"),
-            )));
+            let message = with_notes_that_fit(&request, &notes, SUGGEST_INSTRUCTION);
+            request
+                .entries
+                .push(Arc::new(AiEntry::user(now_ms(), message)));
             (op, request)
         };
         // The reply grew the context since the turn's last request, and Anthropic refuses a

@@ -422,6 +422,27 @@ describe("Hatoba's notes", () => {
     }
   });
 
+  it("are typed text when the user typed them", () => {
+    const f = file("x.txt", "x");
+    for (const tag of ["environment", "user_instructions", "host_notes", "interrupted"]) {
+      const typed = `<${tag}>\nstaging\n</${tag}>\n\nWhy?`;
+      for (const [attachments, notes] of [
+        [[], []],
+        [[], [moved]],
+        [[f], []],
+      ] as [Attachment[], Note[]][]) {
+        const stored = composeMessage(typed, attachments, notes);
+        expect(parseMessage(stored), stored).toEqual({ notes, attachments, typed });
+        // Rust puts its notes before what the panel sent.
+        expect(parseMessage(`${noteBlock(attached)}\n\n${composeMessage(typed, attachments)}`)).toEqual({
+          notes: [attached],
+          attachments,
+          typed,
+        });
+      }
+    }
+  });
+
   it("show the terminal's screen as Rust writes it, after the reverts and before the MCP tool list", () => {
     // The cases of the_screen_note_shows_the_screen_without_blank_lines_at_its_ends in
     // crates/hatoba-ai/src/tools/notes.rs.

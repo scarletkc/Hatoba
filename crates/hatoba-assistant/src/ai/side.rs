@@ -11,7 +11,7 @@ use hatoba_core::Vault;
 use hatoba_core::sync::SharedVault;
 use tokio_util::sync::CancellationToken;
 
-use super::compact::compact_output_tokens;
+use super::compact::{compact_output_tokens, with_notes_that_fit};
 use super::entries::find_conversation;
 use super::notes::{mcp_note, next_message_notes, skills_note};
 use super::request::{next_request, prompt, turn_server_id};
@@ -314,7 +314,7 @@ impl SideRequest {
     ) -> Self {
         next.model.max_output_tokens = Some(compact_output_tokens(&next.model));
         let notes = setup_notes(v, context, server_id, &next.entries);
-        let message = format!("{notes}{instruction}");
+        let message = with_notes_that_fit(&next, &notes, instruction);
         Self::new(v, context, next, message, PromptTools::Compact)
     }
 }

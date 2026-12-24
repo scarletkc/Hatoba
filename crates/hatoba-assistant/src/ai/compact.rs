@@ -452,6 +452,21 @@ pub(super) fn compact_output_tokens(model: &ModelSpec) -> u64 {
     tokens.max(1)
 }
 
+/// `instruction` as the last message of a request that asks for [`compact_output_tokens`], after
+/// `notes` unless they would push it past the context window. The user's instructions and a host's
+/// notes can be 48 KB, and a refused Compact request would leave a full conversation without a way
+/// to shrink. The summary is stored with the notes either way.
+pub(super) fn with_notes_that_fit(request: &Request, notes: &str, instruction: &str) -> String {
+    let message = format!("{notes}{instruction}");
+    let tokens = context_tokens(&request.entries)
+        .saturating_add(estimate_tokens(&message))
+        .saturating_add(compact_output_tokens(&request.model));
+    match request.model.context_window {
+        Some(window) if window > 0 && tokens > window => instruction.to_owned(),
+        _ => message,
+    }
+}
+
 /// Never when the context is empty or ends with a summary (it was just compacted, and no
 /// entry has followed it since), or the model cannot be resolved (the turn then says why).
 pub(super) fn compaction_before(
