@@ -196,8 +196,12 @@ pub async fn dial(
             None => tcp_connect(host, port, &clock).await,
         }
     };
-    let (stream, _) = clock.run(budget, work).await??;
-    Ok(stream)
+    clock
+        .run(budget, work)
+        .await
+        .and_then(|dialled| dialled)
+        .map(|(stream, _)| stream)
+        .map_err(|e| e.at(host, port))
 }
 
 /// RFC 8305 §5 Connection Attempt Delay.

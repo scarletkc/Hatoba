@@ -64,7 +64,7 @@ export function createLocalMock(ctx: LocalMockDeps): LocalApi {
       }, 0);
       fake.onExit = () => {
         onFrame(frame(FRAME_CLOSED, new Uint8Array()));
-        stateEvt("disconnected", { exit_status: 0 });
+        stateEvt("disconnected", { end: { kind: "exited", status: 0 } });
         shells.delete(sid);
       };
       return sid;

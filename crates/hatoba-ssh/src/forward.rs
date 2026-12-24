@@ -99,9 +99,17 @@ async fn listen(bind_address: &str, bind_port: u16) -> Result<TcpListener, SshEr
         "" => "127.0.0.1",
         a => a,
     };
-    TcpListener::bind((host, bind_port))
-        .await
-        .map_err(|e| SshError::io_context(&format!("listen on {host}:{bind_port}"), &e))
+    TcpListener::bind((host, bind_port)).await.map_err(|e| {
+        let kind = match e.kind() {
+            std::io::ErrorKind::AddrInUse => SshErrorKind::PortInUse,
+            _ => SshErrorKind::Listen,
+        };
+        SshError::new(
+            kind,
+            format!("listen on {}: {e}", host_port(host, bind_port)),
+        )
+        .at(host, bind_port)
+    })
 }
 
 #[derive(Clone)]
@@ -356,13 +364,14 @@ pub(crate) async fn start_remote(
             .unwrap_or(Err(russh::Error::Disconnect))
             .map_err(|e| match e {
                 russh::Error::RequestDenied => SshError::new(
-                    SshErrorKind::Channel,
+                    SshErrorKind::RemoteListen,
                     format!(
                         "the server did not listen on {}: the port may be in use or need root, or \
                          the server does not allow remote forwarding",
                         host_port(&address, fwd.bind_port)
                     ),
-                ),
+                )
+                .at(&address, fwd.bind_port),
                 e => SshError::from(e),
             })?,
         Err(_) => {
@@ -386,12 +395,13 @@ pub(crate) async fn start_remote(
                 }
             });
             return Err(SshError::new(
-                SshErrorKind::Channel,
+                SshErrorKind::Timeout,
                 format!(
                     "timed out waiting for the server to listen on {}",
                     host_port(&address, fwd.bind_port)
                 ),
-            ));
+            )
+            .at(session.host(), session.port()));
         }
     };
     let port = match fwd.bind_port {

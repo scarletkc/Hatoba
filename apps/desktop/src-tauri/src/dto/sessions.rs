@@ -32,8 +32,25 @@ pub struct SessionStateEvent {
     /// The connection's round-trip time, once connected.
     pub latency_ms: Option<u32>,
     pub error: Option<crate::error::AppError>,
-    /// The remote exit status of a clean `disconnected`.
-    pub exit_status: Option<u32>,
+    /// Why a `disconnected` session ended by itself; `None` with an `error`, or when Hatoba closed
+    /// it.
+    pub end: Option<SessionEnd>,
+}
+
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SessionEnd {
+    Exited {
+        status: u32,
+    },
+    /// The signal's name without `SIG`, such as `TERM`.
+    Signal {
+        name: String,
+    },
+    /// The server ended it, with its own text, often empty.
+    Server {
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -208,7 +225,7 @@ pub struct ServerSuggestionsView {
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum DashboardHold {
-    /// The host or a jump host asks for its password on every connection.
+    /// The host asks for its password on every connection.
     Password,
     /// The key's passphrase is not saved, or the saved one is wrong.
     Passphrase,
@@ -424,7 +441,7 @@ pub struct ForwardInput {
 
 /// Used once, never stored.
 #[derive(Clone, Default, Deserialize, Type)]
-pub struct ForwardOptions {
+pub struct SignInOptions {
     pub password: Option<String>,
     pub passphrase: Option<String>,
 }

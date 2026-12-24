@@ -96,6 +96,35 @@ export function savedHostFields(state: MockState, input: HostInput | TelnetHostI
   };
 }
 
+/** How a host signs in: the password method with none saved asks for one, as in the backend. */
+export function signInMethod(
+  input: Pick<HostInput, "auth_kind" | "password">,
+  existing: HostView | undefined,
+): Pick<HostView, "auth_kind" | "has_password"> {
+  const has_password =
+    input.auth_kind === "password" && (input.password !== null ? input.password.length > 0 : !!existing?.has_password);
+  return { auth_kind: input.auth_kind === "password" && !has_password ? "ask" : input.auth_kind, has_password };
+}
+
+/** Why a connection to `host` can't start with the `password` entered for it, as the backend finds before it connects. */
+export function signInRefusal(
+  hosts: HostView[],
+  host: Pick<HostView, "name" | "auth_kind" | "jump_host_id">,
+  password: string | null,
+): AppError | null {
+  const jumpOf = (h: Pick<HostView, "jump_host_id">) => hosts.find((x) => x.id === h.jump_host_id);
+  for (let jump = jumpOf(host); jump; jump = jumpOf(jump)) {
+    if (jump.auth_kind === "ask")
+      return appError("ssh", `jump host ${jump.name} needs a saved password or key`, {
+        ssh_kind: "jump_password_missing",
+        host: jump.name,
+      });
+  }
+  if (host.auth_kind === "ask" && !password)
+    return appError("ssh", "a password is required for this host", { ssh_kind: "password_missing", host: host.name });
+  return null;
+}
+
 /** A group that no longer exists is no group, as in Rust. */
 export const liveGroup = (state: MockState, groupId: string | null) =>
   state.groups.some((g) => g.id === groupId) ? groupId : null;
@@ -111,7 +140,7 @@ export function editHosts(state: MockState, edit: <T extends HostView | TelnetHo
 
 export type SessionStates = (state: SessionStateEvent["state"], extra?: Partial<SessionStateEvent>) => void;
 
-/** Sends the `ssh://state` events of session `sid`, with no latency, error or exit status unless `extra` has one. */
+/** Sends the `ssh://state` events of session `sid`, with no latency, error or end unless `extra` has one. */
 export function sessionStates(emit: MockEmit, sid: string, hostId: string | null): SessionStates {
   return (state, extra = {}) =>
     emit("ssh://state", {
@@ -120,7 +149,7 @@ export function sessionStates(emit: MockEmit, sid: string, hostId: string | null
       state,
       latency_ms: null,
       error: null,
-      exit_status: null,
+      end: null,
       ...extra,
     });
 }

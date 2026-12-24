@@ -23,6 +23,7 @@ import { useT } from "@/i18n";
 import { api, appError } from "@/ipc/api";
 import type { AuthKind, HostInput, HostView, QuickTarget } from "@/ipc/types";
 import { cx } from "@/lib/cx";
+import { NO_CREDENTIALS, withHostCredentials } from "@/session/credentials";
 import { ENV_FOCUS_ID, EnvVarsSection } from "./EnvVarsSection";
 import {
   BasicSection,
@@ -193,8 +194,6 @@ export function HostEditPage({
     };
   };
 
-  const target = { host: form.address.trim(), port: Number(form.port) };
-
   const showErrors = (e: Errors) => {
     setErrors(e);
     setUserTouched(true);
@@ -206,10 +205,12 @@ export function HostEditPage({
     else if (e.aiNotes) document.getElementById("host-aiNotes")?.focus();
   };
 
+  const blocked = (e: Errors) => Object.values(e).some(Boolean) || envBlocked;
+
   const save = async () => {
     if (saving) return;
     const e = validate();
-    if (Object.values(e).some(Boolean) || envBlocked) return showErrors(e);
+    if (blocked(e)) return showErrors(e);
     await persist(
       () => api.host_save(toInput()),
       (err) => handleHostSaveError(t, err, BACKEND_FIELDS, showErrors),
@@ -218,22 +219,31 @@ export function HostEditPage({
 
   const runTest = async () => {
     const e = validate();
-    if (e.address || e.port || e.key || e.name || e.proxy || e.aiNotes || envBlocked) return showErrors(e);
+    if (blocked(e)) return showErrors(e);
     const mine = ++generation.current;
     const show = (next: TestState) => {
       if (mine === generation.current) setTest(next);
     };
     show({ state: "running" });
-    try {
-      const r = await api.ssh_test(toInput());
-      if (r.ok) {
-        const base = r.host_key_verified ? t("hosts.test.ok") : t("hosts.test.okUnverified");
-        show({ state: "ok", text: r.latency_ms !== null ? `${base} · ${r.latency_ms} ms` : base });
-      } else {
-        show({ state: "error", text: errorMessage(t, r.error ?? appError("ssh", ""), target) });
-      }
-    } catch (err) {
-      show({ state: "error", text: errorMessage(t, err, target) });
+    const input = toInput();
+    const tested = await withHostCredentials(
+      {
+        host: () => ({ ...input, name: input.name || input.address }),
+        initial: NO_CREDENTIALS,
+        stale: () => mine !== generation.current,
+      },
+      (entered) => api.ssh_test(input, entered),
+    );
+    if (!tested.ok) {
+      show(tested.cancelled ? { state: "idle" } : { state: "error", text: errorMessage(t, tested.error) });
+      return;
+    }
+    const r = tested.value;
+    if (r.ok) {
+      const base = r.host_key_verified ? t("hosts.test.ok") : t("hosts.test.okUnverified");
+      show({ state: "ok", text: r.latency_ms !== null ? `${base} · ${r.latency_ms} ms` : base });
+    } else {
+      show({ state: "error", text: errorMessage(t, r.error ?? appError("ssh", "")) });
     }
   };
 

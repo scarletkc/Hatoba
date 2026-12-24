@@ -133,7 +133,7 @@ describe("the hosts' shared connections", () => {
   });
 
   it("keeps why a forward failed to start on the connection", () => {
-    const busy: AppError = appError("ssh", "address in use", { ssh_kind: "io" });
+    const busy: AppError = appError("ssh", "address in use", { ssh_kind: "port_in_use" });
     emit("ssh://connections", {
       version: ++version,
       connections: [{ host_id: "h1", host_name: "db", forwards: [], failed: [{ forward_id: "f1", error: busy }] }],
@@ -162,11 +162,7 @@ describe("starting a forward", () => {
   it("asks for the password when the host's connection closed after it was skipped", async () => {
     ui.host = host("ask");
     ipc.start
-      .mockRejectedValueOnce({
-        code: "invalid_input",
-        field: "password",
-        detail: "a password is required for this host",
-      })
+      .mockRejectedValueOnce({ code: "ssh", ssh_kind: "password_missing", detail: "" })
       .mockResolvedValueOnce(15432);
     ui.password.mockResolvedValue("pw");
     expect(await startForward("h1", "f15432")).toBe(15432);
@@ -186,7 +182,7 @@ describe("starting a forward", () => {
   });
 
   it("rejects with the failure, which the page shows", async () => {
-    const busy = { code: "ssh", ssh_kind: "io", detail: "listen on 127.0.0.1:15432: address in use" };
+    const busy = { code: "ssh", ssh_kind: "port_in_use", detail: "listen on 127.0.0.1:15432: address in use" };
     ipc.start.mockRejectedValue(busy);
     await expect(startForward("h1", "f15432")).rejects.toBe(busy);
   });

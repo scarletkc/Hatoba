@@ -609,7 +609,6 @@ export const AREAS: Area[] = [
           "ssh.err.proxy_unreachable",
           "ssh.err.proxy_auth",
           "ssh.err.proxy_missing",
-          "err.invalid_input",
           "err.locked",
           "hosts.sort.address",
           "hosts.f.port",

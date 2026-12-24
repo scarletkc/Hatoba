@@ -377,7 +377,6 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
           {tab.status === "failed" && (telnet || serial) && (
             <DeviceErrorCard
               name={deviceHost?.name ?? tab.title}
-              telnetTarget={telnetTarget}
               error={info.error}
               onRetry={() => void reconnectSession(tab.id)}
               onEdit={deviceHost ? () => editSessionHost(deviceHost.id) : null}

@@ -7,9 +7,9 @@ pub(crate) fn host_list(vault: &Vault) -> Vec<HostInfo> {
         .hosts()
         .into_iter()
         .map(|(id, h)| HostInfo {
-            auth: match &h.auth {
-                HostAuth::Password { password } if !password.is_empty() => AuthKind::Password,
-                HostAuth::Password { .. } | HostAuth::Ask => AuthKind::Ask,
+            auth: match h.auth.effective() {
+                HostAuth::Password { .. } => AuthKind::Password,
+                HostAuth::Ask => AuthKind::Ask,
                 HostAuth::Key { .. } => AuthKind::Key,
                 HostAuth::Agent => AuthKind::Agent,
             },

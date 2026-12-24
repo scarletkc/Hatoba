@@ -203,7 +203,7 @@ export const commands = {
 	/**  The names of the executables on its `PATH`, sorted, each once. */
 	commands: string[],
 } | null>("ssh_suggestions", { sessionId }),
-	sshTest: (input: HostInput) => __TAURI_INVOKE<TestResult>("ssh_test", { input }),
+	sshTest: (input: HostInput, options: SignInOptions) => __TAURI_INVOKE<TestResult>("ssh_test", { input, options }),
 	localShells: () => __TAURI_INVOKE<LocalShellView[]>("local_shells"),
 	localOpen: (shellId: string, options: LocalOpenOptions, channel: Channel<TermFrame>) => __TAURI_INVOKE<string>("local_open", { shellId, options, channel }),
 	localWrite: (sessionId: string, data: string) => __TAURI_INVOKE<null>("local_write", { sessionId, data }),
@@ -248,7 +248,7 @@ export const commands = {
 	 *  Signs in with `options` when no tab or forward has it open, and returns the port it listens on
 	 *  (on the server for a remote forward).
 	 */
-	forwardStart: (hostId: string, forwardId: string, options: ForwardOptions) => __TAURI_INVOKE<number>("forward_start", { hostId, forwardId, options }),
+	forwardStart: (hostId: string, forwardId: string, options: SignInOptions) => __TAURI_INVOKE<number>("forward_start", { hostId, forwardId, options }),
 	forwardStop: (hostId: string, forwardId: string) => __TAURI_INVOKE<void>("forward_stop", { hostId, forwardId }),
 	connectionsList: () => __TAURI_INVOKE<ConnectionsEvent>("connections_list"),
 	snippetSave: (input: SnippetInput) => __TAURI_INVOKE<SnippetView>("snippet_save", { input }),
@@ -1291,6 +1291,14 @@ export type AppError = {
 	field: string | null,
 	/**  `ssh`: the classified SSH failure. */
 	ssh_kind: SshErrorKind | null,
+	/**
+	 *  `ssh`: what the failure is about: the address that could not be reached or signed in to,
+	 *  the one a port forward could not listen on, or the name of the saved host whose settings
+	 *  keep Hatoba from connecting.
+	 */
+	host: string | null,
+	/**  The port of an address in `host`. */
+	port: number | null,
 	/**  `key_parse`: why the private key could not be read. */
 	key_kind: KeyParseErrorKind | null,
 	/**
@@ -1590,7 +1598,7 @@ export type DashboardEvent =
 { kind: "failed"; host_id: string; error: AppError };
 
 export type DashboardHold = 
-/**  The host or a jump host asks for its password on every connection. */
+/**  The host asks for its password on every connection. */
 "password" | 
 /**  The key's passphrase is not saved, or the saved one is wrong. */
 "passphrase" | 
@@ -1811,12 +1819,6 @@ export type ForwardKind =
 "remote" | 
 /**  `ssh -D`: a SOCKS proxy on this computer, whose connections the server opens. */
 "dynamic";
-
-/**  Used once, never stored. */
-export type ForwardOptions = {
-	password: string | null,
-	passphrase: string | null,
-};
 
 /**
  *  A saved forward. The bind address and port are on this computer, or on the server for a
@@ -2697,6 +2699,12 @@ export type ServerSuggestionsView = {
 	commands: string[],
 };
 
+export type SessionEnd = { kind: "exited"; status: number } | 
+/**  The signal's name without `SIG`, such as `TERM`. */
+{ kind: "signal"; name: string } | 
+/**  The server ended it, with its own text, often empty. */
+{ kind: "server"; message: string };
+
 export type SessionState = "connecting" | "connected" | "disconnected" | "failed";
 
 export type SessionStateEvent = {
@@ -2707,8 +2715,11 @@ export type SessionStateEvent = {
 	/**  The connection's round-trip time, once connected. */
 	latency_ms: number | null,
 	error: AppError | null,
-	/**  The remote exit status of a clean `disconnected`. */
-	exit_status: number | null,
+	/**
+	 *  Why a `disconnected` session ended by itself; `None` with an `error`, or when Hatoba closed
+	 *  it.
+	 */
+	end: SessionEnd | null,
 };
 
 /**
@@ -2729,6 +2740,12 @@ export type SignInLink = {
 	url: string,
 	/**  Whether the default browser opened it. */
 	browser_opened: boolean,
+};
+
+/**  Used once, never stored. */
+export type SignInOptions = {
+	password: string | null,
+	passphrase: string | null,
 };
 
 /**
@@ -2831,7 +2848,25 @@ export type SshErrorKind = "dns" | "refused" | "timeout" | "unreachable" | "auth
 /**  The proxy did not open the connection to the server. */
 "proxy" | 
 /**  The host or the device default names a proxy that was deleted. */
-"proxy_missing" | "other";
+"proxy_missing" | 
+/**  The jump host did not open the connection to the next hop. */
+"jump_tunnel" | 
+/**  `host` asks for its password, and none was given. */
+"password_missing" | 
+/**  The jump host `host` asks for its password, which only the host itself can do. */
+"jump_password_missing" | 
+/**  `host` names a jump host that was deleted. */
+"jump_missing" | 
+/**  The jump hosts of `host` loop, or are too many. */
+"jump_loop" | 
+/**  `host` names a key that was deleted. */
+"key_missing" | 
+/**  Something on this computer already listens where a port forward should. */
+"port_in_use" | 
+/**  This computer cannot listen where a port forward should. */
+"listen" | 
+/**  The server did not listen for a remote forward. */
+"remote_listen" | "other";
 
 export type StandardMenuItem = "services" | "hide" | "hide_others" | "show_all" | "undo" | "redo" | "cut" | "copy" | "paste" | "select_all" | "fullscreen" | "minimize" | "maximize";
 

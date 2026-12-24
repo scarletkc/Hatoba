@@ -17,8 +17,7 @@ it("tells the port of a device that refused apart from its IPv6 address", () => 
     root.render(
       <DeviceErrorCard
         name="switch"
-        telnetTarget={{ address: "fe80::1", port: 23 }}
-        error={appError("ssh", "", { ssh_kind: "refused" })}
+        error={appError("ssh", "", { ssh_kind: "refused", host: "fe80::1", port: 23 })}
         onRetry={() => {}}
         onEdit={null}
         onChoosePort={null}
