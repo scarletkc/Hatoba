@@ -159,7 +159,7 @@ export const commands = {
 	keyDelete: (id: string) => __TAURI_INVOKE<null>("key_delete", { id }),
 	keyPublic: (id: string) => __TAURI_INVOKE<string>("key_public", { id }),
 	/**  The key travels on stdin, so nothing from it is interpreted by the remote shell. */
-	keyDeploy: (keyId: string, hostId: string) => __TAURI_INVOKE<null>("key_deploy", { keyId, hostId }),
+	keyDeploy: (keyId: string, hostId: string, options: SignInOptions) => __TAURI_INVOKE<null>("key_deploy", { keyId, hostId, options }),
 	knownHostsList: () => __TAURI_INVOKE<KnownHostView[]>("known_hosts_list"),
 	/**  Forgets every key saved for the address and port, as `ssh-keygen -R` does. */
 	knownHostDelete: (host: string, port: number) => __TAURI_INVOKE<null>("known_host_delete", { host, port }),

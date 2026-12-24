@@ -829,7 +829,7 @@ pub async fn connect_for_task(
     app: &AppHandle,
     state: &AppState,
     host_id: &str,
-    overrides: Option<&Overrides>,
+    overrides: &Overrides,
 ) -> AppResult<SshSession> {
     let cfg = state.with_unlocked(|v| {
         let host = v
@@ -837,7 +837,7 @@ pub async fn connect_for_task(
             .and_then(Item::as_host)
             .cloned()
             .ok_or_else(|| AppError::not_found("host"))?;
-        build_config(v, &host, Some(host_id), overrides)
+        build_config(v, &host, Some(host_id), Some(overrides))
     })?;
     connect_with(app, cfg, None).await
 }
