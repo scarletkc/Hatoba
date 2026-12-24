@@ -254,6 +254,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | The provider rejected the API key. Check the key, and for the Anthropic protocol the auth header. | 供應商拒絕了 API 金鑰。請檢查金鑰，Anthropic 協定還要檢查驗證標頭。 |
 | Couldn’t reach the server. Check the base URL and your network. | 連不上伺服器。請檢查基礎 URL 和網路。 |
 | The base URL can’t be used. Check it, and leave out any username or password. | 基礎 URL 不可用。請檢查它，並去掉其中的使用者名稱或密碼。 |
+| There’s no model to test with. Add one first. | 沒有可測試的模型。請先新增一個模型。 |
+| Cloudflare’s documentation lists the model IDs of Workers AI. | Workers AI 的模型 ID 可以在 Cloudflare 的文件中查到。 |
 | The provider returned an error. | 供應商傳回了錯誤。 |
 | Enter a full address that starts with https:// or http://. | 請輸入以 https:// 或 http:// 開頭的完整網址。 |
 | The base URL can’t contain a username or password. | 基礎 URL 不能包含使用者名稱或密碼。 |
@@ -295,7 +297,7 @@ The labels that these files name in English, as the interface shows them in Trad
 
 | en | zh-TW |
 |---|---|
-| It failed to start or to answer. | 啟動失敗，或沒有回應。 |
+| It didn’t start, didn’t answer, or stopped by itself. | 啟動失敗、沒有回應，或已自行停止。 |
 | Failed | 失敗 |
 | Last lines of stderr | stderr 的最後幾行 |
 | Enter the command. | 請輸入命令。 |

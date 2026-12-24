@@ -9,6 +9,7 @@ vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, remo
 const ipc = vi.hoisted(() => ({
   handlers: new Map<string, (payload: never) => void>(),
   calls: [] as string[],
+  listed: Promise.resolve(),
 }));
 
 const mcpServer: McpServerView = {
@@ -84,6 +85,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
     },
     ai_conversations_list: async () => {
       ipc.calls.push("ai_conversations_list");
+      await ipc.listed;
       return [conversationDetail.conversation];
     },
     ai_conversation_get: async () => {
@@ -106,6 +108,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
 }));
 
 const { useApp } = await import("@/app/store");
+const { loadHistory } = await import("./actions/conversations");
 const { useAiLifecycle } = await import("./lifecycle");
 const { resetMcp, useMcp } = await import("./mcp");
 const { blankSlot, useAi } = await import("./store");
@@ -152,6 +155,22 @@ async function mount() {
   await flush();
   ipc.calls.length = 0;
 }
+
+describe("a lock while the history is read", () => {
+  it.each([
+    ["event", () => emit("vault://locked", null)],
+    ["phase", () => act(() => useApp.setState({ phase: "locked" }))],
+  ])("keeps the titles out of the store (%s)", async (_name, lock) => {
+    await mount();
+    let answer = () => {};
+    ipc.listed = new Promise((resolve) => (answer = resolve));
+    const read = loadHistory();
+    lock();
+    answer();
+    await read;
+    expect(useAi.getState()).toMatchObject({ history: null, historyFailed: false });
+  });
+});
 
 describe("useAiLifecycle vault://changed handling", () => {
   it("skips catalog and MCP reloads on ai-scope changes while still refreshing history and idle slots", async () => {

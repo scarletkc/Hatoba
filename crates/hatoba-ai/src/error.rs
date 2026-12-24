@@ -25,6 +25,10 @@ pub enum AiError {
     UnsupportedContentType(String),
     #[error("{0}")]
     SignIn(String),
+    /// Nothing was sent: a Workers AI base URL has no `/models`, and takes a request for it as a
+    /// call to a model named `models`.
+    #[error("no model list at this base URL")]
+    NoModelList,
     #[error("cancelled")]
     Cancelled,
 }

@@ -29,6 +29,9 @@ The rest is stated only here.
   the user to use their master password, which is wrong for a vault unlocked with a PIN (#217).*
 - **Leave out what users can't see.** Release notes and posts don't mention prompt rewrites or
   refactors.
+- **Leave out a vendor's facts that go out of date**, such as the model IDs, prices or limits of a
+  service. Point to the vendor's documentation instead. *Counter-example: an error named two Workers
+  AI model IDs when Cloudflare already had four (#696).*
 
 ## UI copy
 

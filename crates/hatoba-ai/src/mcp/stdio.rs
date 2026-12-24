@@ -13,6 +13,7 @@ use std::time::Duration;
 use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::{ChildStderr, ChildStdin, ChildStdout};
+use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
 use super::McpError;
@@ -143,8 +144,15 @@ async fn read_stderr(mut stderr: impl AsyncRead + Unpin, tail: StderrTail) {
     tail.push(&line);
 }
 
-pub(crate) fn capture_stderr(stderr: ChildStderr, tail: StderrTail) {
-    tokio::spawn(read_stderr(stderr, tail));
+/// The token fires once the stream has ended and its last line is in `tail`.
+pub(crate) fn capture_stderr(stderr: ChildStderr, tail: StderrTail) -> CancellationToken {
+    let read = CancellationToken::new();
+    let done = read.clone().drop_guard();
+    tokio::spawn(async move {
+        let _done = done;
+        read_stderr(stderr, tail).await;
+    });
+    read
 }
 
 /// Whether two environment variable names are the same variable (Windows ignores case).

@@ -1597,6 +1597,8 @@ export const AREAS: Area[] = [
           "aiSettings.test.fail.auth",
           "aiSettings.test.fail.network",
           "aiSettings.test.fail.invalid_url",
+          "aiSettings.test.fail.no_model_list",
+          "err.ai_no_model_list",
           "aiSettings.err.provider",
           "aiSettings.err.urlInvalid",
           "aiSettings.err.urlRejected",
