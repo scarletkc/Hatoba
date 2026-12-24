@@ -1233,10 +1233,8 @@ export const AREAS: Area[] = [
           "ai.tools.starting",
           "ai.tools.failed",
           "ai.status.mcpStarting",
-          "ai.note.mcpAvailable",
-          "ai.note.mcpUnavailable",
-          "ai.note.mcpChange",
           "ai.note.mcpTools",
+          "ai.note.mcpToolsNone",
         ],
       },
       "references/ai-tools.md": {
@@ -1468,6 +1466,8 @@ export const AREAS: Area[] = [
         "Terminal Screen": ["aiSettings.screen.row"],
         Skills: [
           "ai.tool.read_skill",
+          "ai.note.skills",
+          "ai.note.skillsNone",
           "aiSettings.skills.add",
           "aiSettings.skills.import",
           "aiSettings.skills.import.folder",

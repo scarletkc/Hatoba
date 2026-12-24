@@ -76,6 +76,13 @@ fn titles_skip_the_attachment_blocks_a_message_starts_with() {
         "Pasted text"
     );
     assert_eq!(title_of(notes), "");
+    // Hatoba 0.7.3 to 0.9.2 wrote it.
+    let servers = "<mcp_change available=\"1\" unavailable=\"0\">\nNow available:\n- GitHub\n\
+                   </mcp_change>\n\n";
+    assert_eq!(
+        title_of(&format!("{notes}{servers}Which tools?")),
+        "Which tools?"
+    );
     let odd = "<host_change to=\"b\" from=\"a\">\nx\n</host_change>\n\nq";
     assert_eq!(title_of(odd), "<host_change to=\"b\" from=\"a\">");
     let late = "<pasted_text lines=\"1\">\nx\n</pasted_text>\n\n\

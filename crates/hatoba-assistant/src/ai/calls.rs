@@ -377,7 +377,10 @@ impl AiManager {
         );
         (
             ToolStatus::Ok,
-            tools::truncate_result(&deferred::search_result(&listed, &matches, &args.query)),
+            tools::truncate_result_to(
+                &deferred::search_result(&listed, &matches, &args.query),
+                tools::MAX_MCP_RESULT_CHARS,
+            ),
         )
     }
 

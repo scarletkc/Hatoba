@@ -3,8 +3,7 @@ use crate::mcp::tests::{hanging_server, put_server, set_enabled, stdio_server};
 use crate::mcp::{proxy_info, set_always_allow};
 use hatoba_core::model::{McpServer, McpTransport};
 
-/// Tools of the `big` mock server, each with a long description, so that their definitions
-/// come to more than a tenth of [`WINDOW`] while the list of their names stays within 2% of it.
+/// Tools of the `big` mock server, the list of whose names stays within 2% of [`WINDOW`].
 const BIG_TOOLS: usize = 40;
 const WINDOW: u64 = 30_000;
 
@@ -56,10 +55,7 @@ async fn big_mock() -> MockServer {
         .map(|n| {
             json!({
                 "name": format!("tool_{n:02}"),
-                "description": format!(
-                    "Padding tool {n:02}. {}",
-                    "It stands for one of the many tools a large server lists. ".repeat(5)
-                ),
+                "description": format!("Padding tool {n:02}."),
                 "inputSchema": {"type": "object",
                                 "properties": {"value": {"type": "string"}},
                                 "required": ["value"]}
@@ -170,75 +166,201 @@ fn deferred_tools() -> Vec<String> {
         .collect()
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn mcp_tools_below_the_threshold_are_offered_directly() {
-    let f = Fixture::new(vec![answer("One."), answer("Two.")]).await;
-    f.set_context_window(1_000_000);
-    let (_files, _big, _mock) = servers(&f).await;
-    let (conv, _) = f.exchange(None, "hello", f.context()).await;
-    f.exchange(Some(&conv), "again", f.context()).await;
-
-    let requests = f.requests().await;
-    for request in &requests {
-        let names = tool_names(request);
-        assert!(names.contains(&"mcp__files__echo".to_owned()), "{names:?}");
-        assert!(names.contains(&"mcp__big__tool_00".to_owned()));
-        assert!(
-            !names
-                .iter()
-                .any(|n| n == "search_tools" || n == "call_mcp_tool")
-        );
-    }
-    assert_eq!(user_texts(&f, &conv), [manual("hello").as_str(), "again"]);
-    f.mcp.shutdown().await;
+fn listed(servers: usize, tools: usize) -> String {
+    format!("<mcp_tools servers=\"{servers}\" tools=\"{tools}\">\n")
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn servers_that_come_or_go_between_replies_are_noted() {
-    use hatoba_ai::mcp::change;
-
-    let f = Fixture::new((0..4).map(|i| answer(&format!("Answer {i}."))).collect()).await;
+async fn a_few_mcp_tools_are_listed_from_the_first_message_on() {
+    let f = Fixture::new((0..5).map(|i| answer(&format!("Answer {i}."))).collect()).await;
     f.set_context_window(1_000_000);
-    let (_files, big, _mock) = servers(&f).await;
-    let without_big = AiTurnContext {
-        disabled_mcp_servers: vec![big],
+    let files = put_server(&f.vault, stdio_server("files"));
+    set_enabled(&f.vault, &files, true);
+    let off = AiTurnContext {
+        disabled_mcp_servers: vec![files],
         ..f.context()
     };
-    let (conv, _) = f.exchange(None, "which MCP servers?", f.context()).await;
-    f.exchange(Some(&conv), "and now?", without_big.clone())
-        .await;
-    f.exchange(Some(&conv), "still?", without_big).await;
+    let (conv, _) = f.exchange(None, "hello", f.context()).await;
+    f.exchange(Some(&conv), "again", f.context()).await;
+    f.exchange(Some(&conv), "and now?", off.clone()).await;
+    f.exchange(Some(&conv), "still?", off).await;
     f.exchange(Some(&conv), "back?", f.context()).await;
 
-    let both = vec!["big".to_owned(), "files".to_owned()];
-    let files = vec!["files".to_owned()];
-    let expected = [
-        manual("which MCP servers?"),
-        format!("{}and now?", change::block(&both, &files)),
-        "still?".to_owned(),
-        format!("{}back?", change::block(&files, &both)),
-    ];
-    assert_eq!(user_texts(&f, &conv), expected);
-    let recorded: Vec<Option<Vec<String>>> = f
-        .entries(&conv)
-        .into_iter()
-        .filter_map(|e| match e.body {
-            EntryBody::Assistant(a) => Some(a.mcp_servers),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        recorded,
-        [
-            Some(both.clone()),
-            Some(files.clone()),
-            Some(files),
-            Some(both)
-        ]
-    );
-    let last = f.requests().await.pop().unwrap();
-    assert_eq!(user_messages(&last), expected);
+    let texts = user_texts(&f, &conv);
+    assert!(texts[0].starts_with(&manual(&listed(1, 5))), "{}", texts[0]);
+    assert_eq!(texts[1], "again");
+    assert!(texts[2].starts_with(&listed(0, 0)), "{}", texts[2]);
+    assert_eq!(texts[3], "still?");
+    assert!(texts[4].starts_with(&listed(1, 5)), "{}", texts[4]);
+
+    let requests = f.requests().await;
+    assert_eq!(tool_names(&requests[0]), deferred_tools());
+    for request in &requests {
+        assert_eq!(prefix(request), prefix(&requests[0]));
+    }
+    assert_eq!(user_messages(requests.last().unwrap()), texts);
     f.mcp.shutdown().await;
+}
+
+#[tokio::test]
+async fn without_mcp_tools_the_two_fixed_tools_are_offered_and_no_note_lists_any() {
+    let f = Fixture::new(vec![
+        calls(&[("c1", "search_tools", json!({"query": "github"}))]),
+        answer("None."),
+    ])
+    .await;
+    let (started, sink) = f.send(None, "any MCP tools?").await;
+    let conv = started.conversation.id;
+    sink.tool_calls_done(1).await;
+    let c1 = f.run(&conv, "c1", None, None).await.unwrap();
+    assert_eq!(
+        view_content(&c1),
+        (
+            "c1",
+            AiToolStatus::Ok,
+            "This conversation has no MCP tools now."
+        )
+    );
+    sink.ended().await;
+    assert_eq!(user_texts(&f, &conv), [manual("any MCP tools?")]);
+    assert_eq!(tool_names(&f.requests().await[0]), deferred_tools());
+}
+
+/// As Hatoba 0.7.3 to 0.9.2 stored it: MCP tools called by their own names, the servers recorded
+/// with each reply, and an `mcp_change` note.
+fn direct_conversation(f: &Fixture) -> String {
+    let mut v = lock(&f.vault);
+    let conv = v
+        .put(
+            None,
+            Item::AiConversation(AiConversation {
+                title: "old".into(),
+                ..AiConversation::default()
+            }),
+        )
+        .unwrap();
+    let call = json!({"id": "old1", "type": "function",
+                      "function": {"name": "mcp__files__echo", "arguments": "{\"text\":\"hi\"}"}});
+    let entries = [
+        json!({"created_at": 1, "role": "user", "text": manual("echo hi")}),
+        json!({"created_at": 2, "role": "assistant", "provider_id": f.provider_id,
+               "model_id": "m1", "text": "",
+               "tool_calls": [{"id": "old1", "name": "mcp__files__echo",
+                               "arguments": "{\"text\":\"hi\"}"}],
+               "finish": "tool_calls",
+               "raw": {"role": "assistant", "content": null, "tool_calls": [call],
+                       "provider_note": "RAW-ONLY"},
+               "terminal": true, "mcp_servers": ["files", "github"]}),
+        json!({"created_at": 3, "role": "tool", "tool_call_id": "old1", "status": "ok",
+               "content": "hi"}),
+        json!({"created_at": 4, "role": "assistant", "provider_id": f.provider_id,
+               "model_id": "m1", "text": "It said hi.", "finish": "stop",
+               "terminal": true, "mcp_servers": ["files", "github"]}),
+        json!({"created_at": 5, "role": "user", "text": format!("{CHANGE}and now?")}),
+        json!({"created_at": 6, "role": "assistant", "provider_id": f.provider_id,
+               "model_id": "m1", "text": "GitHub is gone.", "finish": "stop",
+               "terminal": true, "mcp_servers": ["files"]}),
+    ];
+    for entry in entries {
+        v.ai_append_entry(&conv, &entry.to_string()).unwrap();
+    }
+    conv
+}
+
+const CHANGE: &str = "<mcp_change available=\"0\" unavailable=\"1\">\nWith this message, the MCP \
+     servers whose tools you can call changed. Replies before it had the tools offered then, so \
+     what they said about MCP tools was true at the time.\nNo longer available:\n- GitHub\n\
+     </mcp_change>\n\n";
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_conversation_that_called_mcp_tools_by_their_names_goes_on_with_the_fixed_tools() {
+    let f = Fixture::new(vec![
+        // A model may go on calling a tool as the history does.
+        calls(&[
+            ("c1", "mcp__files__echo", json!({"text": "again"})),
+            ("c2", "mcp__files__echo", json!({"text": 5})),
+            ("c3", "mcp__github__list_issues", json!({})),
+        ]),
+        answer("Done."),
+        answer("Forked."),
+        answer("SUMMARY: echoes."),
+        answer("After."),
+    ])
+    .await;
+    let files = put_server(&f.vault, stdio_server("files"));
+    set_enabled(&f.vault, &files, true);
+    let conv = direct_conversation(&f);
+    assert_eq!(f.detail(&conv).entries.len(), 6);
+
+    let (_, sink) = f.send(Some(&conv), "go on").await;
+    sink.tool_calls_done(1).await;
+    let c1 = f.run(&conv, "c1", None, None).await.unwrap();
+    assert_eq!(view_content(&c1), ("c1", AiToolStatus::Ok, "again"));
+    let c2 = f.run(&conv, "c2", None, None).await.unwrap();
+    assert!(
+        view_content(&c2)
+            .2
+            .contains("do not match the input schema"),
+        "{c2:?}"
+    );
+    let c3 = f.run(&conv, "c3", None, None).await.unwrap();
+    assert!(
+        view_content(&c3).2.contains("Call search_tools to find"),
+        "{c3:?}"
+    );
+    sink.ended().await;
+    f.idle(&conv).await;
+
+    let texts = user_texts(&f, &conv);
+    assert_eq!(texts[..2], [manual("echo hi"), format!("{CHANGE}and now?")]);
+    assert!(texts[2].starts_with(&listed(1, 5)), "{}", texts[2]);
+    assert!(texts[2].ends_with("</mcp_tools>\n\ngo on"));
+
+    let fork = f.fork(&conv, None, "fork").unwrap().id;
+    f.exchange(Some(&fork), "forked", f.context()).await;
+    assert_eq!(user_texts(&f, &fork)[3], "forked");
+    f.manager
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .await
+        .unwrap();
+    f.exchange(Some(&conv), "after", f.context()).await;
+    assert_eq!(user_texts(&f, &conv)[3], "after");
+
+    let requests = f.requests().await;
+    let summary = user_messages(requests.last().unwrap()).remove(0);
+    assert!(summary.starts_with(&manual(&listed(1, 5))), "{summary}");
+    for request in &requests {
+        assert_eq!(tool_names(request), deferred_tools());
+    }
+    let replayed = &messages(&requests[0])[2];
+    assert_eq!(replayed["provider_note"], "RAW-ONLY");
+    assert_eq!(
+        replayed["tool_calls"][0]["function"]["name"],
+        "mcp__files__echo"
+    );
+    assert_eq!(tool_message(&requests[0], "old1")["content"], "hi");
+    f.mcp.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_conversation_that_shows_mcp_tools_without_a_list_is_told_when_there_are_none() {
+    let f = Fixture::new(vec![answer("None."), answer("Still none.")]).await;
+    let conv = direct_conversation(&f);
+    let entries = f.entries(&conv);
+    let note = |entries: &[AiEntry]| {
+        let entries: Vec<_> = entries.iter().cloned().map(Arc::new).collect();
+        let context = f.context();
+        crate::ai::notes::mcp_note(&lock(&f.vault), &context, &entries, &Default::default())
+    };
+    assert_eq!(note(&entries[..1]), "");
+    assert!(note(&entries[1..2]).starts_with(&listed(0, 0)), "a call");
+    assert_eq!(note(&entries[2..4]), "");
+    assert!(note(&entries[4..5]).starts_with(&listed(0, 0)), "a change");
+    f.exchange(Some(&conv), "any tools?", f.context()).await;
+    f.exchange(Some(&conv), "still?", f.context()).await;
+    let texts = user_texts(&f, &conv);
+    assert!(texts[2].starts_with(&listed(0, 0)), "{}", texts[2]);
+    assert_eq!(texts[3], "still?");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -279,8 +401,8 @@ async fn deferred_mcp_tools_are_searched_and_called_through_fixed_tools() {
     );
     assert!(first.contains("- big (40 tools): mcp__big__tool_00, mcp__big__tool_01,"));
     assert!(first.contains(
-        "- files (5 tools): mcp__files__echo, mcp__files__fail, mcp__files__notify, \
-         mcp__files__pid, mcp__files__env\n</mcp_tools>\n\nuse the tools"
+        "- files (5 tools): mcp__files__echo, mcp__files__env, mcp__files__fail, \
+         mcp__files__notify, mcp__files__pid\n</mcp_tools>\n\nuse the tools"
     ));
 
     sink.tool_calls_done(1).await;
@@ -371,7 +493,8 @@ async fn deferred_mcp_tools_are_searched_and_called_through_fixed_tools() {
         "{}",
         texts[1]
     );
-    assert!(texts[1].contains("mcp__files__env, mcp__files__added\n</mcp_tools>\n\nagain"));
+    assert!(texts[1].contains("- files (6 tools): mcp__files__added, mcp__files__echo,"));
+    assert!(texts[1].ends_with("mcp__files__pid\n</mcp_tools>\n\nagain"));
     assert_eq!(texts[2], "and again");
 
     let requests = f.requests().await;
@@ -386,6 +509,47 @@ async fn deferred_mcp_tools_are_searched_and_called_through_fixed_tools() {
             .unwrap()
             .contains("## mcp__files__echo")
     );
+    f.mcp.shutdown().await;
+}
+
+/// No request has the tool's definition, so a search and a refused call are all that show it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_long_input_schema_reaches_the_model_whole() {
+    let schema = json!({
+        "type": "object",
+        "properties": {
+            "body": {"type": "string", "description": "x".repeat(20_000)},
+            "kind": {"type": "string", "enum": ["page", "database"]},
+            "parent": {"type": "string", "description": "y".repeat(20_000)}
+        },
+        "required": ["kind"]
+    });
+    let shown = serde_json::to_string(&schema).unwrap();
+    let tool = json!({"name": "create", "description": "Creates a page.", "inputSchema": schema});
+    let mock = http_mcp("big", vec![tool], "big").await;
+    let f = Fixture::new(vec![
+        calls_of(&[
+            (
+                "c1".into(),
+                "search_tools".into(),
+                json!({"query": "mcp__big__create"}),
+            ),
+            call_proxy("c2", "mcp__big__create", json!({})),
+        ]),
+        answer("Done."),
+    ])
+    .await;
+    f.set_context_window(200_000);
+    put_server(&f.vault, big_server(&mock));
+
+    let (started, sink) = f.send(None, "create a page").await;
+    let conv = started.conversation.id;
+    sink.tool_calls_done(1).await;
+    for id in ["c1", "c2"] {
+        let result = f.run(&conv, id, None, None).await.unwrap();
+        assert!(view_content(&result).2.contains(&shown), "{id}");
+    }
+    sink.ended().await;
     f.mcp.shutdown().await;
 }
 
@@ -590,51 +754,8 @@ async fn a_retry_after_the_lock_resolves_names_through_the_conversation_tools() 
     f.mcp.shutdown().await;
 }
 
-/// OpenAI's Chat Completions API refuses more than 128 tools.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn more_than_128_tools_defer_them_in_a_large_window() {
-    let f = Fixture::new(vec![answer("One."), answer("Two."), answer("Three.")]).await;
-    f.set_context_window(1_000_000);
-    let mcp_tools = 128 - BUILTIN.len();
-    let tiny: Vec<Value> = (0..mcp_tools)
-        .map(|n| json!({"name": format!("t{n:03}"), "description": "", "inputSchema": {"type": "object"}}))
-        .collect();
-    let many = http_mcp("many", tiny, "many").await;
-    put_server(
-        &f.vault,
-        McpServer {
-            name: "many".into(),
-            ..big_server(&many)
-        },
-    );
-    let (conv, _) = f.exchange(None, "hello", f.context()).await;
-    let requests = f.requests().await;
-    assert_eq!(tool_names(&requests[0]).len(), 128);
-    assert_eq!(user_texts(&f, &conv), [manual("hello")]);
-
-    let (one_more, _twin) = twin(&f, "a").await;
-    f.exchange(Some(&conv), "one more", f.context()).await;
-    lock(&f.vault).delete(&one_more).unwrap();
-    f.exchange(Some(&conv), "one fewer", f.context()).await;
-
-    let texts = user_texts(&f, &conv);
-    let listed = |servers: usize, tools: usize| {
-        format!("<mcp_tools servers=\"{servers}\" tools=\"{tools}\">")
-    };
-    assert!(
-        texts[1].starts_with(&listed(2, mcp_tools + 1)),
-        "{}",
-        texts[1]
-    );
-    assert!(texts[2].starts_with(&listed(1, mcp_tools)), "{}", texts[2]);
-    let requests = f.requests().await;
-    assert_eq!(tool_names(&requests[1]), deferred_tools());
-    assert_eq!(prefix(&requests[2]), prefix(&requests[1]));
-    f.mcp.shutdown().await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_compaction_lists_the_tools_again_and_keeps_the_prefix() {
+async fn a_summary_lists_the_tools_and_keeps_the_prefix() {
     let f = Fixture::new(vec![
         answer("One."),
         answer("SUMMARY: one question."),
@@ -645,6 +766,8 @@ async fn a_compaction_lists_the_tools_again_and_keeps_the_prefix() {
     f.set_context_window(WINDOW);
     let (_files, _big, _mock) = servers(&f).await;
     let (conv, _) = f.exchange(None, "hello", f.context()).await;
+    // As when the server has yet to start: the list still has its tools.
+    f.mcp.stop_all(&f.vault).await;
     f.manager
         .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
         .await
@@ -658,72 +781,260 @@ async fn a_compaction_lists_the_tools_again_and_keeps_the_prefix() {
     assert!(texts[0].starts_with(&note));
     let list = &texts[0][note.len()..texts[0].find("hello").unwrap()];
     assert!(list.starts_with("<mcp_tools servers=\"2\" tools=\"45\">"));
-    assert_eq!(texts[1], format!("{list}again"));
+    assert_eq!(texts[1], "again");
 
     let requests = f.requests().await;
     for request in &requests {
         assert_eq!(prefix(request), prefix(&requests[0]));
     }
-    let side = user_messages(&requests[2]);
-    assert!(!side.last().unwrap().contains("<mcp_tools"));
+    for request in &requests[2..] {
+        let sent = user_messages(request);
+        let summary = format!("{note}{list}This conversation continues");
+        assert!(sent[0].starts_with(&summary), "{}", sent[0]);
+        assert!(!sent[1].contains("<mcp_tools"), "{}", sent[1]);
+    }
     f.mcp.shutdown().await;
 }
 
-fn answer_using(text: &str, prompt_tokens: u64) -> ResponseTemplate {
-    sse(&[
-        json!({"choices": [{"index": 0, "delta": {"role": "assistant", "content": text}}]}),
-        json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}),
-        json!({"choices": [], "usage": {"prompt_tokens": prompt_tokens, "completion_tokens": 5}}),
-    ])
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_message_that_defers_does_not_compact_for_the_tools_it_drops() {
-    let f = Fixture::new(vec![answer_using("One.", 26_900), answer("Two.")]).await;
-    f.set_context_window(100_000);
-    let (_files, _big, _mock) = servers(&f).await;
+async fn a_side_question_lists_no_tools_while_a_server_has_yet_to_start() {
+    let f = Fixture::new(vec![answer("One."), answer("Side.")]).await;
+    let files = put_server(&f.vault, stdio_server("files"));
+    set_enabled(&f.vault, &files, true);
     let (conv, _) = f.exchange(None, "hello", f.context()).await;
-    assert_eq!(user_texts(&f, &conv), [manual("hello")]);
-    f.set_context_window(WINDOW);
-    f.exchange(Some(&conv), "again", f.context()).await;
+    f.mcp.stop_all(&f.vault).await;
 
-    // 26,905 tokens and the message pass 90% of 30,000, but not without the tools' definitions.
-    assert!(
-        !f.entries(&conv)
-            .iter()
-            .any(|e| matches!(e.body, EntryBody::Summary { .. }))
-    );
-    let texts = user_texts(&f, &conv);
-    assert!(texts[1].starts_with("<mcp_tools servers=\"2\" tools=\"45\">"));
-    assert_eq!(f.requests().await.len(), 2);
+    let (side, _) = f.side(&conv, "which tools?", None).await;
+    side.unwrap();
+    let sent = user_messages(&f.requests().await[1]);
+    assert!(!sent.last().unwrap().contains("<mcp_tools"), "{sent:?}");
     f.mcp.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_compaction_before_the_message_that_defers_offers_the_deferred_tools() {
+async fn a_turn_that_goes_on_from_a_summary_finds_the_list_there() {
     let f = Fixture::new(vec![
-        answer_using("One.", 33_000),
-        answer("SUMMARY: the user said hello."),
-        answer("Two."),
+        calls(&[("c1", "read_terminal", json!({}))]),
+        answer("SUMMARY: the screen."),
+        calls_of(&[call_proxy("c2", "mcp__files__echo", json!({"text": "hi"}))]),
+        answer("Done."),
+        answer("Again."),
+        ResponseTemplate::new(500).set_body_json(json!({"error": {"message": "overloaded"}})),
+        answer("SUMMARY: retried."),
+        answer("Retried."),
     ])
     .await;
-    f.set_context_window(100_000);
-    let (_files, _big, _mock) = servers(&f).await;
-    let (conv, _) = f.exchange(None, "hello", f.context()).await;
-    f.set_context_window(WINDOW);
+    // The screen comes to 7,500 tokens.
+    f.set_context_window(8_000);
+    let files = put_server(&f.vault, stdio_server("files"));
+    set_enabled(&f.vault, &files, true);
+    let (started, sink) = f.send(None, "look").await;
+    let conv = started.conversation.id;
+    sink.tool_calls_done(1).await;
+    f.result(&conv, "c1", AiToolStatus::Ok, &"z".repeat(30_000), None)
+        .await
+        .unwrap();
+    sink.tool_calls_done(2).await;
+    let c2 = f.run(&conv, "c2", None, None).await.unwrap();
+    assert_eq!(view_content(&c2), ("c2", AiToolStatus::Ok, "hi"));
+    sink.ended().await;
+    f.idle(&conv).await;
     f.exchange(Some(&conv), "again", f.context()).await;
 
-    assert!(
+    let summary = |n: usize| {
         f.entries(&conv)
-            .iter()
-            .any(|e| matches!(e.body, EntryBody::Summary { .. }))
+            .into_iter()
+            .filter_map(|e| match e.body {
+                EntryBody::Summary { text } => Some(text),
+                _ => None,
+            })
+            .nth(n)
+            .unwrap()
+    };
+    assert!(
+        summary(0).starts_with(&manual(&listed(1, 5))),
+        "{}",
+        summary(0)
     );
-    let requests = f.requests().await;
-    assert_eq!(requests.len(), 3);
-    assert_eq!(tool_names(&requests[1]), deferred_tools());
-    assert_eq!(tool_names(&requests[2]), deferred_tools());
-    assert_eq!(prefix(&requests[1]), prefix(&requests[2]));
+    assert!(summary(0).ends_with("</mcp_tools>\n\nSUMMARY: the screen."));
+    // The summary shows the list, so the next message does not repeat it.
+    assert_eq!(user_texts(&f, &conv)[1], "again");
+    let next = user_messages(&f.requests().await[2]).remove(0);
+    assert!(next.starts_with(&manual(&listed(1, 5))), "{next}");
+    assert!(next.contains("<summary>\nSUMMARY: the screen.\n</summary>"));
+
+    f.set_context_window(WINDOW);
+    let (_, reason) = f
+        .exchange(Some(&conv), &"x".repeat(60_000), f.context())
+        .await;
+    assert_eq!(reason, AiTurnEndReason::Error);
+    f.set_context_window(15_000);
+    let sink = f.retry(&conv, f.context()).unwrap();
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    assert!(summary(1).contains(&listed(1, 5)), "{}", summary(1));
     f.mcp.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_after_a_compact_finds_the_lists_in_the_summary() {
+    let f = Fixture::new(vec![
+        ResponseTemplate::new(500).set_body_json(json!({"error": {"message": "overloaded"}})),
+        answer("SUMMARY: a question."),
+        calls_of(&[call_proxy("c1", "mcp__files__echo", json!({"text": "hi"}))]),
+        answer("Done."),
+        answer("Again."),
+    ])
+    .await;
+    f.set_context_window(WINDOW);
+    f.add_skill("nginx", "Debug nginx", &[]);
+    let files = put_server(&f.vault, stdio_server("files"));
+    set_enabled(&f.vault, &files, true);
+    let (conv, reason) = f.exchange(None, "hello", f.context()).await;
+    assert_eq!(reason, AiTurnEndReason::Error);
+    // As when the server has yet to start: the lists still have its tools.
+    f.mcp.stop_all(&f.vault).await;
+    f.manager
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .await
+        .unwrap();
+
+    let sink = f.retry(&conv, f.context()).unwrap();
+    sink.tool_calls_done(1).await;
+    let c1 = f.run(&conv, "c1", None, None).await.unwrap();
+    assert_eq!(view_content(&c1), ("c1", AiToolStatus::Ok, "hi"));
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv).await;
+    f.exchange(Some(&conv), "again", f.context()).await;
+
+    let texts = user_texts(&f, &conv);
+    let lists = texts[0].strip_suffix("hello").unwrap();
+    assert!(lists.starts_with(&manual(&listed(1, 5))), "{lists}");
+    assert!(lists.contains("- nginx: Debug nginx"), "{lists}");
+    let retried = user_messages(&f.requests().await[2]).remove(0);
+    assert!(
+        retried.starts_with(&format!("{lists}This conversation continues")),
+        "{retried}"
+    );
+    assert_eq!(texts[1], "again");
+    f.mcp.shutdown().await;
+}
+
+/// A message stores the lists, and a retry stores none: its requests show what changed since.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_lists_the_tools_and_skills_that_changed_since_the_message() {
+    let failed =
+        || ResponseTemplate::new(400).set_body_json(json!({"error": {"message": "refused"}}));
+    let f = Fixture::new(vec![
+        failed(),
+        failed(),
+        calls_of(&[call_proxy("c1", "mcp__files__echo", json!({"text": "hi"}))]),
+        answer("Done."),
+        answer("Again."),
+    ])
+    .await;
+    f.add_skill("nginx", "Debug nginx", &[]);
+    let (conv, reason) = f.exchange(None, "hello", f.context()).await;
+    assert_eq!(reason, AiTurnEndReason::Error);
+    let sink = f.retry(&conv, f.context()).unwrap();
+    assert_eq!(sink.ended().await, AiTurnEndReason::Error);
+    f.idle(&conv).await;
+
+    let files = put_server(&f.vault, stdio_server("files"));
+    set_enabled(&f.vault, &files, true);
+    let nginx = lock(&f.vault).skills().remove(0).0;
+    crate::skills::set_skill_enabled(&mut lock(&f.vault), &nginx, false).unwrap();
+    let sink = f.retry(&conv, f.context()).unwrap();
+    sink.tool_calls_done(1).await;
+    let c1 = f.run(&conv, "c1", None, None).await.unwrap();
+    assert_eq!(view_content(&c1), ("c1", AiToolStatus::Ok, "hi"));
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv).await;
+    let stored = user_texts(&f, &conv);
+    f.exchange(Some(&conv), "again", f.context()).await;
+
+    let requests = f.requests().await;
+    assert_eq!(user_messages(&requests[1]), stored, "nothing changed yet");
+    let retried = user_messages(&requests[2]);
+    let [message, lists] = &retried[..] else {
+        panic!("{retried:?}");
+    };
+    assert_eq!(
+        stored,
+        std::slice::from_ref(message),
+        "a retry stores no message"
+    );
+    assert!(lists.starts_with(&listed(1, 5)), "{lists}");
+    assert!(
+        lists.ends_with(hatoba_ai::tools::skills_block([]).trim_end()),
+        "{lists}"
+    );
+    assert_eq!(user_messages(&requests[3]), retried);
+    let sent = requests[2]["messages"].as_array().unwrap();
+    let next = requests[3]["messages"].as_array().unwrap();
+    assert_eq!(next[..sent.len()], sent[..], "the lists keep their place");
+    assert_eq!(
+        user_messages(&requests[4]),
+        [message.clone(), format!("{lists}\n\nagain")]
+    );
+    f.mcp.shutdown().await;
+}
+
+/// The names a retry's calls go by are those its request shows, whatever an earlier one showed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_can_call_a_tool_that_an_earlier_retry_had_not() {
+    let failed =
+        || ResponseTemplate::new(400).set_body_json(json!({"error": {"message": "refused"}}));
+    let f = Fixture::new(vec![
+        failed(),
+        failed(),
+        calls_of(&[call_proxy("c1", "mcp__files__echo", json!({"text": "hi"}))]),
+        answer("Done."),
+    ])
+    .await;
+    let files = put_server(&f.vault, stdio_server("files"));
+    set_enabled(&f.vault, &files, true);
+    let (conv, _) = f.exchange(None, "hello", f.context()).await;
+    set_enabled(&f.vault, &files, false);
+    let sink = f.retry(&conv, f.context()).unwrap();
+    assert_eq!(sink.ended().await, AiTurnEndReason::Error);
+    f.idle(&conv).await;
+    set_enabled(&f.vault, &files, true);
+    let sink = f.retry(&conv, f.context()).unwrap();
+    sink.tool_calls_done(1).await;
+    let c1 = f.run(&conv, "c1", None, None).await.unwrap();
+    assert_eq!(view_content(&c1), ("c1", AiToolStatus::Ok, "hi"));
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    let requests = f.requests().await;
+    assert_eq!(
+        user_messages(&requests[1]).last().unwrap(),
+        "<mcp_tools servers=\"0\" tools=\"0\">\nNo MCP tools are available from this message \
+         on.\n</mcp_tools>"
+    );
+    assert_eq!(user_messages(&requests[2]), user_messages(&requests[0]));
+    f.mcp.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_lists_of_a_retry_shift_the_entries_that_replay_their_raw_blocks() {
+    let f = Fixture::new(vec![]).await;
+    let turn = waiting::bare_turn(&f);
+    *crate::ai::guard(&turn.relisted) = Some(crate::ai::Relisted {
+        after: "02".into(),
+        lists: Arc::new(AiEntry::user(0, "lists")),
+    });
+    let ids = ["01", "02", "03"].map(String::from);
+    for (from, raw_from, shifted) in [(0, 1, 1), (0, 2, 2), (0, 3, 4), (1, 1, 1), (1, 2, 3)] {
+        let entry = Arc::new(AiEntry::user(0, "entry"));
+        let mut context: Vec<_> = (from..3).map(|_| Arc::clone(&entry)).collect();
+        let mut raw = raw_from;
+        turn.add_relisted(&ids[from..], &mut context, &mut raw);
+        assert_eq!(raw, shifted, "{raw_from} from {from}");
+        assert_eq!(user_text(&context[2 - from]), "lists");
+    }
+    // A summary took the place of what the lists follow.
+    let mut context = vec![Arc::new(AiEntry::user(0, "entry"))];
+    turn.add_relisted(&ids[2..], &mut context, &mut 0);
+    assert_eq!(context.len(), 1);
 }
 
 async fn turn_registered(f: &Fixture) {

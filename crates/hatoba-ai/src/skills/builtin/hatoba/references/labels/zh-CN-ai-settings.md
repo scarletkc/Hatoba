@@ -96,6 +96,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | en | zh-CN |
 |---|---|
 | Read skill | 读取技能 |
+| Listed {n} skills | 列出了 {n} 个技能 |
+| No skills available | 没有可用的技能 |
 | New Skill | 新建技能 |
 | Import | 导入 |
 | Import Folder | 导入文件夹 |

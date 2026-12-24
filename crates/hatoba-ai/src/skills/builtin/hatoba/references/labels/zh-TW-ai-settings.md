@@ -96,6 +96,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | en | zh-TW |
 |---|---|
 | Read skill | 讀取技能 |
+| Listed {n} skills | 列出了 {n} 個技能 |
+| No skills available | 沒有可用的技能 |
 | New Skill | 新增技能 |
 | Import | 匯入 |
 | Import Folder | 匯入資料夾 |

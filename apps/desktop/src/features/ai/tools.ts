@@ -15,8 +15,8 @@ export type { SendKey } from "./terminal/sendKeys";
 export { CALL_MCP_TOOL, parseArgs, proxyArguments, proxyCall, shownCall, splitMcpName };
 
 /**
- * MCP tools are `mcp__<server>__<tool>`, called directly or, once a conversation's MCP tools are deferred,
- * through `call_mcp_tool`.
+ * MCP tools are `mcp__<server>__<tool>`, called through `call_mcp_tool`, or by their own names in the
+ * conversations of older versions and by a model that goes on as those do.
  */
 export const READ_TERMINAL = "read_terminal";
 export const RUN_COMMAND = "run_command";

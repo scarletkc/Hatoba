@@ -1,5 +1,6 @@
 pub const MAX_RESULT_CHARS: usize = 30_000;
-/// Servers such as documentation or database tools return long results by design.
+/// Servers such as documentation or database tools return long results by design. Results that show
+/// an MCP tool's input schema get as much, since a schema cut in the middle is no use for a call.
 pub const MAX_MCP_RESULT_CHARS: usize = 50_000;
 
 #[must_use]

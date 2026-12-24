@@ -226,6 +226,7 @@ export function createMockApi(): HatobaApi {
       start: aiExtensions.mcp_server_start,
       toolInfo: aiExtensions.mcp_tool_info,
     },
+    skills: aiExtensions.ai_skill_commands,
     memory: memory_tool,
   });
   // Loaded only for the demo: it reaches into the app's stores, which the mock's tests leave out.

@@ -27,6 +27,7 @@ import { AssistantMessage, LiveMessage } from "./AssistantMessage";
 import { useFollowBottom } from "./followBottom";
 import { replies as findReplies } from "./replies";
 import { SideBubble } from "./SideBubble";
+import { startingLists } from "./startingLists";
 import { SummaryBlock } from "./SummaryBlock";
 import { TurnStatus } from "./TurnStatus";
 import { UserMessage } from "./UserMessage";
@@ -134,6 +135,7 @@ export const MessageList = memo(function MessageList({
   }, [entries]);
   const replies = useMemo(() => findReplies(entries), [entries]);
   const firstUser = useMemo(() => entries.find((e) => e.role === "user")?.entry_id, [entries]);
+  const starting = useMemo(() => startingLists(entries), [entries]);
   const changes = useMemo(
     () => new Map(fileChanges.map((c) => [`${c.response_id}:${c.tool_call_id}`, c])),
     [fileChanges],
@@ -229,6 +231,7 @@ export const MessageList = memo(function MessageList({
                 at={entry.created_at}
                 pending={pending}
                 first={entry.entry_id === firstUser}
+                startsLists={starting.has(entry.entry_id)}
                 onResend={canEdit && !pending ? handleResend : undefined}
                 onFork={canFork && forkable.has(entry.entry_id) ? handleFork : undefined}
                 untracked={untrackedFor}
