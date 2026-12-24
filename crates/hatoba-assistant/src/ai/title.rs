@@ -1,5 +1,6 @@
-use hatoba_ai::chat::{ChatRequest, stream_chat};
+use hatoba_ai::chat::{ChatRequest, StreamEvent, stream_chat};
 use hatoba_ai::entry::{AiEntry, EntryBody, Finish};
+use hatoba_ai::tokens::estimate_tokens;
 use hatoba_ai::tools::blocks::leading_blocks;
 use hatoba_ai::tools::escape_closing_tag;
 use hatoba_core::model::Item;
@@ -71,17 +72,31 @@ impl AiManager {
             raw_from: 0,
         };
         let stopped = || AppError::new(ErrorCode::Cancelled, "the title request was stopped");
+        let no_title = op.token().child_token();
+        let mut written = Written::default();
         let response = match stream_chat(
             &self.http(),
             &chosen.provider,
             &request,
-            op.token(),
-            &mut |_| {},
+            &no_title,
+            &mut |event| {
+                written.push(event);
+                if written.is_no_title() {
+                    no_title.cancel();
+                }
+            },
         )
         .await
         {
             Ok(response) => response,
             Err(_) if op.token().is_cancelled() => return Err(stopped()),
+            Err(_) if no_title.is_cancelled() => {
+                tracing::info!(
+                    conversation_id,
+                    "AI title request ended: its reply is no title"
+                );
+                return Ok(None);
+            }
             Err(e) => {
                 tracing::warn!(
                     conversation_id,
@@ -141,10 +156,51 @@ pub(super) const TITLE_INSTRUCTIONS: &str = "You write titles for conversations 
      words, or in up to 15 characters in Chinese or Japanese. Write the names of hosts, \
      services, files and commands, and error codes, as the message does.";
 
+/// What a reply has brought so far. The request ends as soon as that can't become a title: a small
+/// model's long answer costs money, or keeps a local server from the conversation's next request,
+/// and only Anthropic's protocol sends [`MAX_OUTPUT_TOKENS`] along.
+#[derive(Default)]
+struct Written {
+    text: String,
+    reasoning: String,
+}
+
+impl Written {
+    fn push(&mut self, event: StreamEvent) {
+        match event {
+            StreamEvent::Text(text) => self.text.push_str(&text),
+            StreamEvent::Reasoning(reasoning) => self.reasoning.push_str(&reasoning),
+            _ => {}
+        }
+    }
+
+    fn is_no_title(&self) -> bool {
+        let answer = without_thinking(&self.text).trim();
+        // Twice, since `title` takes quotes and periods off before it counts.
+        answer.contains(LINE_BREAKS)
+            || answer.chars().count() > 2 * MAX_GENERATED_CHARS
+            || estimate_tokens(&self.text) + estimate_tokens(&self.reasoning) > MAX_OUTPUT_TOKENS
+    }
+}
+
+const LINE_BREAKS: [char; 2] = ['\n', '\r'];
+
+/// LM Studio and vLLM can leave a model's thinking at the start of its text. Nothing follows
+/// thinking that has not ended.
+fn without_thinking(reply: &str) -> &str {
+    let reply = reply.trim_start();
+    match reply.strip_prefix("<think>") {
+        Some(thinking) => thinking
+            .split_once("</think>")
+            .map_or("", |(_, answer)| answer),
+        None => reply,
+    }
+}
+
 /// `None` when the reply is no title: empty, or an answer of several lines or one long line.
 pub(super) fn title(reply: &str) -> Option<String> {
-    let line = unquoted(reply.trim());
-    if line.contains(['\n', '\r']) {
+    let line = unquoted(without_thinking(reply).trim());
+    if line.contains(LINE_BREAKS) {
         return None;
     }
     let title = line.trim().trim_end_matches(['.', '。']).trim_end();

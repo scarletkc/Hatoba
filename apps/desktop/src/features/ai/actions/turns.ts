@@ -205,6 +205,8 @@ export async function retryTurn(slotId: string) {
   patchSlot(slotId, { turn: newTurn(), outcome: null, effortIgnored: false });
   try {
     await api.ai_retry(id, context, runner.onEvent);
+    // What failed the first message, such as a provider that was down, failed its title too.
+    if (slot.entries.filter((e) => e.role === "user").length === 1) generateTitle(id, context);
   } catch (e) {
     runner.dispose();
     settleFailedStart(id);

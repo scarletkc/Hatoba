@@ -35,6 +35,18 @@ impl Fixture {
         });
         v.put(Some(SETTINGS_ID), Item::Settings(settings)).unwrap();
     }
+
+    fn move_provider(&self, base_url: String) {
+        let mut v = lock(&self.vault);
+        let mut provider = v
+            .get(&self.provider_id)
+            .and_then(Item::as_ai_provider)
+            .cloned()
+            .unwrap();
+        provider.base_url = base_url;
+        v.put(Some(&self.provider_id), Item::AiProvider(provider))
+            .unwrap();
+    }
 }
 
 #[tokio::test]
@@ -131,6 +143,46 @@ async fn a_title_the_user_gave_stays() {
 
     assert_eq!(f.generate_title(&conv).await.unwrap(), None);
     assert_eq!(f.requests().await.len(), 2);
+}
+
+#[tokio::test]
+async fn a_reply_that_cannot_be_a_title_ends_the_request() {
+    for reply in [
+        text_delta("Sure! Run this:\ndf -h"),
+        text_delta(&"a".repeat(200)),
+        text_delta(&format!("<think>{}", "a".repeat(20_000))),
+        json!({"choices": [{"index": 0, "delta": {"reasoning_content": "a".repeat(20_000)}}]}),
+    ] {
+        let f = Fixture::new(vec![answer("Done.")]).await;
+        let (conv, _) = f.exchange(None, "check the disk", f.context()).await;
+        // Its reply never ends.
+        let (base_url, _) = stalling_server(&[reply]).await;
+        f.move_provider(base_url);
+        let generated = tokio::time::timeout(Duration::from_secs(20), f.generate_title(&conv))
+            .await
+            .expect("the request went on");
+        assert_eq!(generated.unwrap(), None);
+        assert_eq!(f.title(&conv), "check the disk");
+    }
+}
+
+#[tokio::test]
+async fn thinking_at_the_start_of_the_text_is_no_part_of_the_title() {
+    let f = Fixture::new(vec![
+        answer("Done."),
+        sse(&[
+            text_delta("<think>\nThe user asks\n"),
+            text_delta("about the disk.\n</think>\n\nDisk check"),
+            json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}),
+        ]),
+    ])
+    .await;
+    let (conv, _) = f.exchange(None, "check the disk", f.context()).await;
+    assert_eq!(
+        f.generate_title(&conv).await.unwrap().as_deref(),
+        Some("Disk check")
+    );
+    assert_eq!(title("<think>\nThe user asks"), None);
 }
 
 #[test]

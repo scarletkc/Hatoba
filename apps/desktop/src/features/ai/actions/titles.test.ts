@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AiConversationView, AiProviderView, AiSendInput, AiSendStarted, AiTurnContext } from "@/ipc/types";
+import type {
+  AiConversationView,
+  AiEntryView,
+  AiProviderView,
+  AiSendInput,
+  AiSendStarted,
+  AiTurnContext,
+} from "@/ipc/types";
 
 const ipc = vi.hoisted(() => ({
   send: vi.fn<(input: AiSendInput) => Promise<AiSendStarted>>(),
@@ -7,7 +14,12 @@ const ipc = vi.hoisted(() => ({
 }));
 vi.mock("@/ipc/api", async (importActual) => ({
   ...(await importActual<typeof import("@/ipc/api")>()),
-  api: { ai_send: ipc.send, ai_conversation_generate_title: ipc.title, ai_stop: () => Promise.resolve() },
+  api: {
+    ai_send: ipc.send,
+    ai_retry: () => Promise.resolve(),
+    ai_conversation_generate_title: ipc.title,
+    ai_stop: () => Promise.resolve(),
+  },
 }));
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -16,7 +28,7 @@ const { useApp } = await import("@/app/store");
 const { DEFAULT_PREFS } = await import("@/app/defaultPrefs");
 const { blankSlot, getSlot, HOME_SLOT, useAi } = await import("../store");
 const { newConversation } = await import("./slots");
-const { sendMessage } = await import("./turns");
+const { retryTurn, sendMessage } = await import("./turns");
 
 const view: AiConversationView = {
   id: "c1",
@@ -87,6 +99,24 @@ describe("generated titles", () => {
     useAi.setState({ slots: { [HOME_SLOT]: { ...blankSlot("manual"), conversationId: "c1", conversation: view } } });
     expect(await sendMessage(HOME_SLOT, "and now?")).toBe(true);
     expect(ipc.title).not.toHaveBeenCalled();
+  });
+
+  it("are asked for again when the first message is retried, and not for a later one", async () => {
+    const user = (entry_id: string): AiEntryView => ({ role: "user", entry_id, created_at: 0, text: view.title });
+    const open = (entries: AiEntryView[]) =>
+      useAi.setState({
+        slots: { [HOME_SLOT]: { ...blankSlot("manual"), conversationId: "c1", conversation: view, entries } },
+      });
+    open([user("u1"), user("u2")]);
+    await retryTurn(HOME_SLOT);
+    expect(ipc.title).not.toHaveBeenCalled();
+
+    newConversation(HOME_SLOT);
+    open([user("u1")]);
+    await retryTurn(HOME_SLOT);
+    await flush();
+    expect(ipc.title).toHaveBeenCalledExactlyOnceWith("c1", expect.objectContaining({ screen: null }));
+    expect(getSlot(HOME_SLOT).conversation?.title).toBe("Site outage");
   });
 
   it("are not asked for with the setting off", async () => {

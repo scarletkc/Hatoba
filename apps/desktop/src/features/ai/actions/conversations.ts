@@ -113,7 +113,10 @@ export async function renameConversation(id: string, title: string) {
   }
 }
 
-/** `context` is what the first message went out with. A title that doesn't come leaves the message's first line. */
+/**
+ * `context` is what the first message, or its retry, went out with. A title that doesn't come leaves the message's
+ * first line, and Rust asks for none once the title is another.
+ */
 export function generateTitle(id: string, context: AiTurnContext) {
   if (!useApp.getState().prefs.ai_generate_titles) return;
   // Rust sends no notes with the request, so it needs no screen.

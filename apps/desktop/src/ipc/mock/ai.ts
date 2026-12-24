@@ -239,10 +239,13 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
       return view(fork);
     },
     ai_conversation_generate_title: async (id) => {
-      const given = need(id).view.title;
-      await delay(1500);
       const c = need(id);
-      if (c.view.title !== given) return null;
+      const first = c.entries.find((e) => e.role === "user");
+      const fromMessage = () => first?.role === "user" && c.view.title === titleOf(first.text);
+      if (!fromMessage()) return null;
+      await delay(1500);
+      need(id);
+      if (!fromMessage()) return null;
       const title = say("Server status check", "检查服务器状态", "サーバーの状態を確認", "檢查伺服器狀態");
       c.view = { ...c.view, title, updated_at: Date.now() };
       return view(c);
