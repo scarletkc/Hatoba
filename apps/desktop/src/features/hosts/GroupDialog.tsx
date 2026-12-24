@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Dialog, TextField, confirm, toast } from "@hatoba/ui";
+import { FormDialog, TextField, confirm, toast } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { useT } from "@/i18n";
@@ -39,37 +39,25 @@ export function GroupDialog({
     }
   };
   return (
-    <Dialog
+    <FormDialog
       title={group ? t("sidebar.renameGroup") : t("sidebar.newGroup")}
       icon="folder-simple"
+      busy={busy}
+      disabled={!name.trim()}
+      submitLabel={t("btn.save")}
+      onSubmit={() => void save()}
       onClose={onClose}
-      actions={
-        <>
-          <Button onClick={onClose}>{t("btn.cancel")}</Button>
-          <Button variant="primary" busy={busy} disabled={!name.trim()} onClick={() => void save()}>
-            {t("btn.save")}
-          </Button>
-        </>
-      }
     >
-      <form
-        style={{ marginTop: 14 }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save();
-        }}
-      >
-        <TextField
-          large
-          autoFocus
-          value={name}
-          placeholder={t("sidebar.groupName")}
-          aria-label={t("sidebar.groupName")}
-          maxLength={64}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </form>
-    </Dialog>
+      <TextField
+        large
+        autoFocus
+        value={name}
+        placeholder={t("sidebar.groupName")}
+        aria-label={t("sidebar.groupName")}
+        maxLength={64}
+        onChange={(e) => setName(e.target.value)}
+      />
+    </FormDialog>
   );
 }
 

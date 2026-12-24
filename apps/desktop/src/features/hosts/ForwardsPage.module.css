@@ -203,22 +203,17 @@
 }
 
 .address {
+  display: inline-block;
   min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
   color: var(--fg);
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: pointer;
 }
 
 .address:hover {
   color: var(--accent);
-  text-decoration: underline;
 }
 
 .serverAddress {

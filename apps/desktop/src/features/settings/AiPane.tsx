@@ -10,6 +10,7 @@ import {
   Menu,
   PopupButton,
   PopupSelect,
+  RowButton,
   Segmented,
   StatusLine,
   Switch,
@@ -423,12 +424,7 @@ function ProviderRow({
   const signIn = p.chatgpt ? chatgptRowKey(p.chatgpt.status) : null;
   return (
     <div className={s.provider}>
-      <button
-        type="button"
-        className={s.providerMain}
-        title={t("aiSettings.provider.edit", { name: p.name })}
-        onClick={onEdit}
-      >
+      <RowButton title={t("aiSettings.provider.edit", { name: p.name })} onClick={onEdit}>
         <span className={s.providerIcon} aria-hidden>
           <ProviderIcon provider={p} />
         </span>
@@ -467,14 +463,8 @@ function ProviderRow({
           </span>
         </span>
         <Icon name="caret-right" className={s.providerCaret} />
-      </button>
-      <IconButton
-        icon="trash"
-        label={t("aiSettings.provider.delete", { name: p.name })}
-        className={s.providerDelete}
-        danger
-        onClick={onDelete}
-      />
+      </RowButton>
+      <IconButton icon="trash" label={t("aiSettings.provider.delete", { name: p.name })} danger onClick={onDelete} />
     </div>
   );
 }

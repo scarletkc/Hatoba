@@ -38,21 +38,12 @@
 }
 
 .queuedAction {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 22px;
   height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
   color: var(--fg3);
 }
 
-.queuedAction:hover {
-  background: var(--fill);
+.queuedAction:hover:not(:disabled) {
   color: var(--fg);
 }
 
@@ -127,29 +118,29 @@
   min-width: 4px;
 }
 
+/* The button and the hidden copies of its label. */
 .model {
   position: relative;
   display: inline-flex;
   align-items: center;
+  flex: 0 1 auto;
   gap: var(--space-6);
+  width: auto;
   height: 24px;
   min-width: 0;
   overflow: hidden;
   padding: 0 7px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
   color: var(--fg2);
   font-size: var(--text-sm);
 }
 
 .model:hover:not(:disabled),
 .model[aria-expanded="true"] {
-  background: var(--fill);
   color: var(--fg);
 }
 
 .model:disabled {
+  color: var(--fg2);
   opacity: 0.5;
 }
 
@@ -159,7 +150,6 @@
 
 /* Only the icon fits: a square button like the others in the bar. */
 .modelIconOnly {
-  justify-content: center;
   width: 26px;
   padding: 0;
 }
@@ -218,9 +208,12 @@
   flex: none;
 }
 
-.meter:hover,
-.meter[aria-expanded="true"] {
+.meter:hover {
   background: var(--fill);
+}
+
+.meter[aria-expanded="true"] {
+  background: var(--fill2);
 }
 
 .ring {
@@ -260,11 +253,6 @@
 .send {
   width: 26px;
   height: 26px;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
   border-radius: 50%;
   background: var(--accent);
   color: var(--fg-on-accent);
@@ -276,7 +264,6 @@
 
 .send:disabled {
   background: var(--fill2);
-  color: var(--fg3);
 }
 
 .stop {
@@ -290,24 +277,17 @@
 
 /* The permission mode, beside the + menu. */
 .mode {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
   gap: var(--space-4);
-  height: 24px;
+  width: auto;
   min-width: 26px;
+  height: 24px;
   padding: 0 6px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--fg2);
   font-size: var(--text-xs);
   font-weight: 500;
 }
 
-.mode:hover,
+.mode:hover:not(:disabled),
 .mode[aria-expanded="true"] {
-  background: var(--fill);
   color: var(--fg);
 }
 
@@ -316,7 +296,7 @@
   color: var(--orange);
 }
 
-.modeBypass:hover,
+.modeBypass:hover:not(:disabled),
 .modeBypass[aria-expanded="true"] {
   background: color-mix(in srgb, var(--orange) 24%, transparent);
   color: var(--orange);
@@ -328,7 +308,7 @@
   color: var(--accent);
 }
 
-.modeAuto:hover,
+.modeAuto:hover:not(:disabled),
 .modeAuto[aria-expanded="true"] {
   background: color-mix(in srgb, var(--accent) 10%, var(--accenttint));
   color: var(--accent);
@@ -336,25 +316,12 @@
 
 /* Ask a Side Question, beside Send / Stop. */
 .side {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 26px;
-  height: 26px;
-  border: 0;
   border-radius: 50%;
-  background: transparent;
-  color: var(--fg2);
 }
 
 .side:hover:not(:disabled) {
-  background: var(--fill);
   color: var(--fg);
-}
-
-.side:disabled {
-  color: var(--fg3);
 }
 
 /* How the next message fits the model's context window. */

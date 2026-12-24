@@ -1,6 +1,16 @@
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Icon, LinkButton, ListRow, Spinner, Tooltip, overlayStyles, toast, type MenuAnchor } from "@hatoba/ui";
+import {
+  Icon,
+  LinkButton,
+  ListRow,
+  PopoverItem,
+  Spinner,
+  Tooltip,
+  overlayStyles,
+  toast,
+  type MenuAnchor,
+} from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
 import { useT } from "@/i18n";
 import type { ForwardView, RunningForwardView } from "@/ipc/types";
@@ -89,17 +99,15 @@ export function ForwardsPopover({
         );
       })}
       <div className={s.separator} />
-      <button
-        type="button"
-        className={s.manage}
+      <PopoverItem
+        icon="pencil-simple"
         onClick={() => {
           onClose(false);
           onManage();
         }}
       >
-        <Icon name="pencil-simple" />
         {t("terminal.fwd.manage")}
-      </button>
+      </PopoverItem>
     </div>,
     document.body,
   );
@@ -135,14 +143,13 @@ function ForwardRow({
   const named = f.name !== "";
   const address =
     running && !remote ? (
-      <button
-        type="button"
+      <LinkButton
         className={cx(s.address, s.addressCopy)}
         title={t("terminal.fwd.copy", { addr: local })}
         onClick={() => onCopy(local)}
       >
         {local}
-      </button>
+      </LinkButton>
     ) : (
       <span className={s.address}>{remote ? t("terminal.fwd.onServer", { addr: local }) : local}</span>
     );

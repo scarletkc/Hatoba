@@ -1,5 +1,5 @@
 import { memo, useMemo, useState } from "react";
-import { DisclosureCaret, Icon, controlStyles } from "@hatoba/ui";
+import { DisclosureButton, Icon, controlStyles } from "@hatoba/ui";
 import { useT, type MessageKey } from "@/i18n";
 import type { AiFileChange, AiToolCall } from "@/ipc/types";
 import { cx } from "@/lib/cx";
@@ -176,11 +176,9 @@ function Reasoning({ text, active }: { text: string; active: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <div className={s.reasoning}>
-      <button type="button" className={s.reasoningHead} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <Icon name="brain" size={14} />
+      <DisclosureButton open={open} icon="brain" onClick={() => setOpen((v) => !v)}>
         <span className={active ? s.shimmer : undefined}>{t(active ? "ai.reasoning.active" : "ai.reasoning")}</span>
-        <DisclosureCaret open={open} size={12} />
-      </button>
+      </DisclosureButton>
       {open && <div className={cx(s.reasoningBody, controlStyles.reveal, "selectable")}>{text}</div>}
     </div>
   );

@@ -1,8 +1,20 @@
 import { useRef, type MouseEvent, type RefObject } from "react";
-import { Button, Icon, IconButton, Menu, SearchField, Segmented, Switch, TagChip, Tooltip, useMenu } from "@hatoba/ui";
+import {
+  Button,
+  FilterButton,
+  Icon,
+  IconButton,
+  LinkButton,
+  Menu,
+  SearchField,
+  Segmented,
+  Switch,
+  TagChip,
+  Tooltip,
+  useMenu,
+} from "@hatoba/ui";
 import { useT } from "@/i18n";
 import type { GroupView, ImportSource, LocalPrefs, QuickTarget } from "@/ipc/types";
-import { cx } from "@/lib/cx";
 import { shortcutLabel, type Platform } from "@/lib/platform";
 import { RecentSuggestions, SUGGESTIONS_ID } from "./HostsRows";
 import { buildImportMenuEntries, buildNewMenuEntries, hostSortLabel } from "./menus";
@@ -140,9 +152,9 @@ export function HostsTitle({
   if (!scope) return <>{title}</>;
   return (
     <span className={s.crumbs}>
-      <button type="button" className={s.crumb} onClick={onAllHosts}>
+      <LinkButton tone="plain" className={s.crumb} onClick={onAllHosts}>
         {t("hosts.title")}
-      </button>
+      </LinkButton>
       <Icon name="caret-right" className={s.crumbSep} />
       <span className={s.crumbHere}>{scope.name}</span>
       <IconButton icon="dots-three" label={t("dashboard.groupMenu")} onClick={(e) => onGroupMenu(e, scope)} />
@@ -167,6 +179,7 @@ export function GroupBar({
     <div className={s.groupBar} role="list" aria-label={t("sidebar.groups")}>
       {groups.map((g) => (
         <div key={g.id} role="listitem" className={s.groupItem}>
+          {/* eslint-disable-next-line no-restricted-syntax -- the group itself, as a tile */}
           <button
             type="button"
             className={s.groupTile}
@@ -221,27 +234,12 @@ export function HostsToolbar({
   const t = useT();
   return (
     <div className={s.toolbar}>
-      <button
-        type="button"
-        className={cx(s.toggle, favorites && s.toggleOn)}
-        aria-pressed={favorites}
-        onClick={onToggleFavorites}
-      >
-        <Icon name="star" fill={favorites} />
+      <FilterButton icon="star" on={favorites} onClick={onToggleFavorites}>
         {t("sidebar.favorites")}
-      </button>
-      <button
-        ref={tagsButtonRef}
-        type="button"
-        className={cx(s.toggle, activeTags.length > 0 && s.toggleOn)}
-        aria-haspopup="menu"
-        aria-expanded={tagsOpen}
-        onClick={onOpenTags}
-      >
-        <Icon name="tag" />
+      </FilterButton>
+      <FilterButton ref={tagsButtonRef} icon="tag" on={activeTags.length > 0} open={tagsOpen} onClick={onOpenTags}>
         {t("sidebar.tags")}
-        <Icon name="caret-down" className={s.toggleCaret} />
-      </button>
+      </FilterButton>
       {activeTags.map((tag) => (
         <TagChip key={tag} name={tag} removeLabel={t("hosts.tags.remove", { tag })} onRemove={() => onRemoveTag(tag)} />
       ))}

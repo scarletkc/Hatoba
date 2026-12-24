@@ -2,10 +2,11 @@ import { useCallback, useRef, useState } from "react";
 import {
   Button,
   Chip,
+  DisclosureCaret,
   HintText,
-  Icon,
   IconButton,
   Menu,
+  RowButton,
   StatusLine,
   Switch,
   confirm,
@@ -306,14 +307,14 @@ function ServerRow({
   return (
     <div className={cx(s.server, open && s.open)}>
       <div className={s.row}>
-        <button
-          type="button"
+        <RowButton
+          top
           className={s.main}
           aria-expanded={open}
           aria-label={t("aiSettings.mcp.row.details", { name: server.name })}
           onClick={onToggleOpen}
         >
-          <Icon name="caret-right" className={cx(s.caret, open && s.caretOpen)} />
+          <DisclosureCaret open={open} className={s.caret} />
           <span className={s.text}>
             <span className={s.nameLine}>
               <span
@@ -330,7 +331,7 @@ function ServerRow({
             </span>
             <StatusLine tone={state === "failed" ? "error" : "neutral"}>{label}</StatusLine>
           </span>
-        </button>
+        </RowButton>
         <div className={s.actions}>
           <span title={t("aiSettings.mcp.row.enableTip")}>
             <Switch

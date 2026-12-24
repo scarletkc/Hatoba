@@ -197,20 +197,10 @@
   gap: var(--space-8);
 }
 
+/* As tall as the text it lines up with. */
 .disclosure {
-  display: flex;
-  align-items: center;
-  gap: var(--space-6);
   align-self: flex-start;
-  border: 0;
-  padding: 0;
-  background: none;
-  font-size: var(--text-sm);
-  color: var(--fg2);
-}
-
-.disclosure i {
-  font-size: var(--icon-12);
+  margin-block: -3px;
 }
 
 .cwd {

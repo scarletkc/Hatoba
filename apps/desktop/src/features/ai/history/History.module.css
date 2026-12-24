@@ -166,22 +166,6 @@
   opacity: 1;
 }
 
-.renameInput {
-  width: 100%;
-  height: 22px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: var(--field);
-  box-shadow: var(--focus-ring);
-  font-size: var(--text-md);
-  outline: none;
-}
-
-.renameInput:focus-visible {
-  outline: none;
-}
-
 .message {
   display: flex;
   flex-direction: column;
