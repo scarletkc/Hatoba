@@ -452,6 +452,21 @@ pub(super) fn compact_output_tokens(model: &ModelSpec) -> u64 {
     tokens.max(1)
 }
 
+/// `instruction` as the last message of a request that asks for [`compact_output_tokens`], after
+/// `notes` unless they would push it past the context window. The user's instructions and a host's
+/// notes can be 48 KB, and a refused Compact request would leave a full conversation without a way
+/// to shrink. The summary is stored with the notes either way.
+pub(super) fn with_notes_that_fit(request: &Request, notes: &str, instruction: &str) -> String {
+    let message = format!("{notes}{instruction}");
+    let tokens = context_tokens(&request.entries)
+        .saturating_add(estimate_tokens(&message))
+        .saturating_add(compact_output_tokens(&request.model));
+    match request.model.context_window {
+        Some(window) if window > 0 && tokens > window => instruction.to_owned(),
+        _ => message,
+    }
+}
+
 /// Never when the context is empty or ends with a summary (it was just compacted, and no
 /// entry has followed it since), or the model cannot be resolved (the turn then says why).
 pub(super) fn compaction_before(
@@ -461,9 +476,6 @@ pub(super) fn compaction_before(
     text: &str,
 ) -> bool {
     let Ok((_, model)) = resolve_model(v, &context.provider_id, &context.model_id) else {
-        return false;
-    };
-    let Some(window) = model.context_window.filter(|w| *w > 0) else {
         return false;
     };
     if !compactable(list)
@@ -476,8 +488,18 @@ pub(super) fn compaction_before(
     }
     over_threshold(
         context_tokens(list).saturating_add(estimate_tokens(text)),
-        window,
+        usable_window(v, &model),
     )
+}
+
+/// How large a conversation's context may grow: the model's context window, or the auto-compact
+/// limit when that is smaller or the window is unknown. It is compacted at 90% of this.
+pub(super) fn usable_window(v: &Vault, model: &ModelSpec) -> u64 {
+    let limit = v.settings().ai.auto_compact_limit();
+    model
+        .context_window
+        .filter(|w| *w > 0)
+        .map_or(limit, |window| window.min(limit))
 }
 
 fn over_threshold(tokens: u64, window: u64) -> bool {
@@ -489,13 +511,10 @@ fn over_threshold(tokens: u64, window: u64) -> bool {
 /// would leave it outside the context. After a compaction the context ends with the
 /// summary, so it is never compacted twice in a row.
 pub(super) fn compaction_due(request: &Request) -> bool {
-    let Some(window) = request.model.context_window.filter(|w| *w > 0) else {
-        return false;
-    };
     matches!(
         request.entries.last().map(|e| &e.body),
         Some(EntryBody::Tool { .. })
-    ) && over_threshold(context_tokens(&request.entries), window)
+    ) && over_threshold(context_tokens(&request.entries), request.usable_window)
 }
 
 /// Counted the way the panel's meter counts them.

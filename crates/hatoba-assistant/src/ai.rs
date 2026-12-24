@@ -266,12 +266,10 @@ struct Streamed {
 
 impl Streamed {
     /// Stored without the reasoning (a signed thinking block cannot be replayed half done) or a
-    /// `raw`, so later requests rebuild it from its fields.
-    fn into_entry(self, terminal: bool) -> Option<AssistantEntry> {
-        if self.text.trim().is_empty() && self.tool_calls.is_empty() {
-            return None;
-        }
-        Some(AssistantEntry {
+    /// `raw`, so later requests rebuild it from its fields. Also when nothing had arrived, since
+    /// only this entry keeps that the user stopped the turn.
+    fn into_entry(self, terminal: bool) -> AssistantEntry {
+        AssistantEntry {
             provider_id: self.provider_id,
             model_id: self.model_id,
             text: self.text,
@@ -285,7 +283,7 @@ impl Streamed {
             shell: self.shell,
             interrupted: true,
             ..AssistantEntry::default()
-        })
+        }
     }
 }
 
@@ -437,6 +435,8 @@ struct Request {
     entries: Vec<Arc<AiEntry>>,
     raw_from: usize,
     last_entry_id: Option<String>,
+    /// See [`compact::usable_window`].
+    usable_window: u64,
 }
 
 impl Request {

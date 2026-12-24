@@ -187,6 +187,21 @@ export function laterContextStart(entries: AiEntryView[], a: string | null, b: s
   return ia > ib ? a : b;
 }
 
+/** A reply the user stopped before any of it arrived: it only keeps that they did, so nothing shows it. */
+export function blankStop(entry: AiEntryView): boolean {
+  return entry.role === "assistant" && entry.interrupted && !entry.text.trim() && entry.tool_calls.length === 0;
+}
+
+/** Whether the user stopped the last turn, as its entries tell once its outcome is gone. */
+export function endsStopped(entries: AiEntryView[]): boolean {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i];
+    if (e.role === "tool" && e.status !== "cancelled") continue;
+    return e.role === "tool" || (e.role === "assistant" && e.interrupted);
+  }
+  return false;
+}
+
 export function entriesBefore(entries: AiEntryView[], entryId: string): AiEntryView[] {
   const i = entries.findIndex((e) => e.entry_id === entryId);
   return i < 0 ? entries : entries.slice(0, i);
@@ -194,7 +209,7 @@ export function entriesBefore(entries: AiEntryView[], entryId: string): AiEntryV
 
 export function laterMessages(entries: AiEntryView[], entryId: string): number {
   const i = entries.findIndex((e) => e.entry_id === entryId);
-  return i < 0 ? 0 : entries.slice(i + 1).filter((e) => e.role !== "tool").length;
+  return i < 0 ? 0 : entries.slice(i + 1).filter((e) => e.role !== "tool" && !blankStop(e)).length;
 }
 
 export interface EditedFiles {

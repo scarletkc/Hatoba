@@ -1292,6 +1292,8 @@ export const AREAS: Area[] = [
           "ai.approval.reasonPlaceholder",
           "ai.approval.escaped",
           "ai.approval.alwaysAllowCommand",
+          "ai.outcome.stopped",
+          "ai.note.interrupted",
         ],
       },
       "references/ai-history.md": {
@@ -1328,6 +1330,7 @@ export const AREAS: Area[] = [
           "ai.compact.menu",
           "ai.outsideContext",
           "aiSettings.models.col.context",
+          "aiSettings.context.limit",
           "ai.stop",
         ],
       },
@@ -1416,6 +1419,7 @@ export const AREAS: Area[] = [
           "aiSettings.tab",
           "aiSettings.providers",
           "aiSettings.default",
+          "aiSettings.context",
           "aiSettings.search",
           "aiSettings.instructions",
           "aiSettings.screen",
@@ -1469,6 +1473,7 @@ export const AREAS: Area[] = [
           "aiSettings.search.baseUrl",
           "aiSettings.search.remove",
         ],
+        Context: ["aiSettings.context.limit"],
         "Terminal Screen": ["aiSettings.screen.row"],
         Skills: [
           "ai.tool.read_skill",

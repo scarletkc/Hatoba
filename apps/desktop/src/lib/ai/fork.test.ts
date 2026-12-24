@@ -16,6 +16,7 @@ const assistant = (id: string, calls: string[] = [], model = "m1"): AiEntryView 
   tool_calls: calls.map((call) => ({ id: call, name: "run_command", arguments: "{}" })),
   finish: calls.length > 0 ? "tool_calls" : "stop",
   usage: null,
+  interrupted: false,
 });
 const tool = (id: string, call: string): AiEntryView => ({
   role: "tool",

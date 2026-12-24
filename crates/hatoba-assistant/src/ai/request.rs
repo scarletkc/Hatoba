@@ -13,6 +13,7 @@ use hatoba_core::model::{
 use hatoba_core::sync::SharedVault;
 use zeroize::Zeroizing;
 
+use super::compact::usable_window;
 use super::entries::{cancel_open_calls, find_conversation};
 use super::job::web_search_for;
 use super::{AiEnv, AiManager, Halt, Relisted, Request, Turn, chatgpt, guard, lock, memory};
@@ -135,6 +136,7 @@ pub(super) fn next_request(
     let (provider, model) = resolve_model(v, &context.provider_id, &context.model_id)?;
     let (system, tools) = prompt(v, context, None);
     Ok(Request {
+        usable_window: usable_window(v, &model),
         provider_id: context.provider_id.clone(),
         provider,
         model,

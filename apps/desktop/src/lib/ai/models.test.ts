@@ -32,6 +32,7 @@ const reply = (provider_id: string, model_id: string): AiEntryView => ({
   tool_calls: [],
   finish: "stop",
   usage: null,
+  interrupted: false,
 });
 
 describe("conversationModel", () => {
@@ -46,6 +47,7 @@ describe("conversationModel", () => {
     send_terminal_screen: true,
     memory: true,
     text_size: 13,
+    auto_compact_limit: null,
     judge_model: null,
   };
 

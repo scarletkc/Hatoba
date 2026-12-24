@@ -405,6 +405,37 @@ async fn a_retry_after_a_reconnect_says_that_the_session_is_back() {
 }
 
 #[tokio::test]
+async fn a_compact_request_leaves_out_notes_that_do_not_fit() {
+    for (window, sent_along) in [(200_000, true), (4_000, false)] {
+        let f = Fixture::new(vec![answer("One."), answer("SUMMARY")]).await;
+        let host = f.add_host("prod-db", "");
+        let (conv, _) = f.exchange(None, "first", f.on_host(&host)).await;
+        f.set_context_window(window);
+        let instructions = "Be brief. ".repeat(2_000);
+        f.set_instructions(&instructions);
+        f.manager
+            .compact(&f.vault, f.env.as_ref(), &conv, &f.on_host(&host), None)
+            .await
+            .unwrap();
+        let note = user_instructions_block(&instructions);
+        let requests = f.requests().await;
+        assert_eq!(
+            shown(&requests[1])[1],
+            sent_along.then_some(note.trim_end()),
+            "window {window}"
+        );
+        assert!(
+            last_sent(&requests[1]).ends_with(COMPACT_INSTRUCTION),
+            "window {window}"
+        );
+        let EntryBody::Summary { text } = &f.entries(&conv).last().unwrap().body.clone() else {
+            panic!("no summary");
+        };
+        assert!(text.contains(&note), "window {window}");
+    }
+}
+
+#[tokio::test]
 async fn a_summary_does_not_say_that_there_are_no_instructions() {
     let f = Fixture::new(vec![answer("One."), answer("Two."), answer("SUMMARY")]).await;
     let host = f.add_host("prod-db", "");

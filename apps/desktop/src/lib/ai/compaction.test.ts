@@ -25,6 +25,7 @@ const assistant = (id: string, input_tokens: number): AiEntryView => ({
   tool_calls: [],
   finish: "stop",
   usage: { input_tokens, output_tokens: 10, estimated: false, cache_read_tokens: 0, cache_write_tokens: 0 },
+  interrupted: false,
 });
 const enough = "x".repeat(MIN_COMPACT_TOKENS * 4);
 

@@ -131,6 +131,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | Reason (optional, sent to the model) | 理由（可选，会告诉模型） |
 | Hidden characters shown as escapes | 不可见的字符已显示为转义 |
 | Always Allow “{prefix}” on This Host | 在此主机上总是允许“{prefix}” |
+| Stopped | 已停止 |
+| Previous reply stopped | 上一条回复已被停止 |
 
 ## `references/ai-history.md`
 
@@ -198,6 +200,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Compact Conversation | 压缩对话 |
 | Everything above is outside the context | 以上内容不在上下文中 |
 | Context | 上下文窗口 |
+| Auto-Compact Limit | 自动压缩上限 |
 | Stop | 停止 |
 
 ## `references/ai-file-changes.md`

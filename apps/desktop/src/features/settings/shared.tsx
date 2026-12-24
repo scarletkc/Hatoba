@@ -57,3 +57,8 @@ export function Section({ title, children }: { title: string; children: ReactNod
 export function Pane({ children }: { children: ReactNode }) {
   return <div className={s.pane}>{children}</div>;
 }
+
+/** The choices, with a stored value that is not one of them (set by another build) kept in its place. */
+export function withCurrent(choices: number[], current: number): number[] {
+  return choices.includes(current) ? choices : [...choices, current].sort((a, b) => a - b);
+}

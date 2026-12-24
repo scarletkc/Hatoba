@@ -131,6 +131,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | Reason (optional, sent to the model) | 理由（選填，會告訴模型） |
 | Hidden characters shown as escapes | 不可見的字元已顯示為跳脫序列 |
 | Always Allow “{prefix}” on This Host | 在此主機上一律允許「{prefix}」 |
+| Stopped | 已停止 |
+| Previous reply stopped | 上一則回覆已被停止 |
 
 ## `references/ai-history.md`
 
@@ -198,6 +200,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Compact Conversation | 壓縮對話 |
 | Everything above is outside the context | 以上內容不在上下文中 |
 | Context | 上下文視窗 |
+| Auto-Compact Limit | 自動壓縮上限 |
 | Stop | 停止 |
 
 ## `references/ai-file-changes.md`

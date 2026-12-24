@@ -408,7 +408,7 @@ const PERMISSION_BODY = {
 } as const satisfies Record<AiPermissionMode, string>;
 
 const INTERRUPTED_BODY =
-  "The user stopped your previous reply before it was finished. It ends where it was cut off; anything you were still writing, tool calls included, was not kept.";
+  "The user stopped your reply to their previous message. What you had written of it, if anything, ends where it was cut off; anything you were still writing, tool calls included, was not kept.";
 
 /**
  * As Rust writes it (`interrupted_block`, `host_change_block`, `terminal_change_block`,
@@ -534,7 +534,16 @@ export function orderAttachments(list: readonly Attachment[]): Attachment[] {
 
 export function composeMessage(typed: string, attachments: readonly Attachment[], notes: readonly Note[] = []): string {
   const ordered = NOTE_ORDER.flatMap((kind) => notes.filter((n) => n.kind === kind));
-  return [...ordered.map(noteBlock), ...orderAttachments(attachments).map(block), typed].join("\n\n");
+  const sent = attachments.length === 0 && startsWithNote(typed) ? `\n${typed}` : typed;
+  return [...ordered.map(noteBlock), ...orderAttachments(attachments).map(block), sent].join("\n\n");
+}
+
+/**
+ * Users type tags such as `<environment>` in prompts of their own, and one before any attachment would read as
+ * Hatoba's note. An empty line goes before it, which no block starts with, and `parseMessage` leaves it out.
+ */
+function startsWithNote(typed: string): boolean {
+  return leadingBlock(typed)?.block.kind === "note";
 }
 
 export interface MessageParts {
@@ -706,7 +715,10 @@ export function parseMessage(text: string): MessageParts {
   let old = false;
   for (;;) {
     const b = leadingBlock(parts.typed);
-    if (!b) return parts;
+    if (!b) {
+      if (parts.typed.startsWith("\n") && startsWithNote(parts.typed.slice(1))) parts.typed = parts.typed.slice(1);
+      return parts;
+    }
     if (b.block.kind === "note") {
       const note = b.block.note;
       if (

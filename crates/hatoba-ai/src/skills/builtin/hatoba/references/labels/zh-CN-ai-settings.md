@@ -30,6 +30,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | AI | AI |
 | Providers | 服务商 |
 | Default Model | 默认模型 |
+| Context | 上下文 |
 | Web Search | 网页搜索 |
 | Custom Instructions | 自定义指令 |
 | Terminal Screen | 终端屏幕 |
@@ -88,6 +89,12 @@ The labels that these files name in English, as the interface shows them in Simp
 | SearXNG | SearXNG |
 | Instance URL | 实例地址 |
 | Remove Configuration | 移除配置 |
+
+### Context
+
+| en | zh-CN |
+|---|---|
+| Auto-Compact Limit | 自动压缩上限 |
 
 ### Terminal Screen
 

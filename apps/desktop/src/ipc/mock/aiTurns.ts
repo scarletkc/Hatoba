@@ -8,6 +8,7 @@ import {
   type Note,
 } from "@/lib/ai/attachments";
 import { effectiveEffort, modelEfforts } from "@/lib/ai/effort";
+import { AUTO_COMPACT_LIMIT_AUTO, AUTO_COMPACT_RATIO, estimateTokens } from "@/lib/ai/meter";
 import { localName, movedFrom, moves, recordedTarget } from "@/lib/ai/place";
 import { formatTarget, sameTarget } from "@/session/quickConnect";
 import type {
@@ -52,7 +53,6 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     replyTerminal,
     replyShell,
     cameFrom,
-    interrupted,
     verdicts,
     newId,
     fail,
@@ -96,7 +96,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     const stored: AiEntryView[] = [];
     const part = turn?.streamed;
     if (turn) turn.streamed = null;
-    if (c && part && (part.text.trim() || part.calls.length > 0)) {
+    if (c && part) {
       const entry: Assistant = {
         role: "assistant",
         entry_id: newId(),
@@ -108,10 +108,10 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
         tool_calls: part.calls,
         finish: part.calls.length > 0 ? "tool_calls" : "stop",
         usage: null,
+        interrupted: true,
       };
       replyTerminal.set(entry.entry_id, connected(turn.context));
       recordShell(entry.entry_id, turn.context);
-      interrupted.add(entry.entry_id);
       store(c, entry);
       stored.push(entry);
     }
@@ -132,9 +132,9 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     for (let i = ctx.length - 1; i >= 0; i--) {
       const e = ctx[i];
       if (e.role === "assistant" && e.usage)
-        return e.usage.input_tokens + e.usage.output_tokens + Math.ceil(JSON.stringify(ctx.slice(i + 1)).length / 4);
+        return e.usage.input_tokens + e.usage.output_tokens + estimateTokens(JSON.stringify(ctx.slice(i + 1)));
     }
-    return Math.ceil(JSON.stringify(ctx).length / 4);
+    return estimateTokens(JSON.stringify(ctx));
   }
 
   async function sentEffort(turn: Turn): Promise<AiEffort | null> {
@@ -148,14 +148,16 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
   async function compactionDue(c: Conv, turn: Turn, extra = 0): Promise<boolean> {
     if (turn.compacted) return false;
     const providers = await deps.providers();
-    const window =
-      providers.find((p) => p.id === turn.context.provider_id)?.models.find((m) => m.id === turn.context.model_id)
-        ?.context_window ?? null;
+    const model = providers
+      .find((p) => p.id === turn.context.provider_id)
+      ?.models.find((m) => m.id === turn.context.model_id);
+    const limit = (await deps.settings()).auto_compact_limit ?? AUTO_COMPACT_LIMIT_AUTO;
+    const window = Math.min(model?.context_window || limit, limit);
     const ctx = contextOf(c);
     const answered = ctx.some((e) => e.role === "assistant");
     // Like Rust: nothing to compact, or just compacted.
     if (!ctx.some((e) => e.role === "user" || e.role === "assistant") || ctx.at(-1)?.role === "summary") return false;
-    return (flags.has("autocompact") && answered) || (!!window && contextTokens(c) + extra > 0.9 * window);
+    return (flags.has("autocompact") && answered) || contextTokens(c) + extra > AUTO_COMPACT_RATIO * window;
   }
 
   /**
@@ -164,7 +166,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
    * the message is then not stored.
    */
   async function compactBefore(c: Conv, turn: Turn, text: string): Promise<boolean> {
-    if (!(await compactionDue(c, turn, Math.ceil(text.length / 4)))) return !turn.ended;
+    if (!(await compactionDue(c, turn, estimateTokens(text)))) return !turn.ended;
     return compactNow(c, turn);
   }
 
@@ -208,6 +210,12 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     if (!c || turn.ended) return;
     if (!(await autoCompact(c, turn))) return;
     turn.emit({ kind: "request_started" });
+    const part = (turn.streamed = {
+      provider_id: turn.context.provider_id,
+      model_id: turn.context.model_id,
+      text: "",
+      calls: [] as AiToolCall[],
+    });
     if (!(await sleep(turn, 450))) return;
     if (flags.has("effortfail") && (await sentEffort(turn))) turn.emit({ kind: "effort_ignored" });
     if (flags.has("error") && !errorShown) {
@@ -222,12 +230,6 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     }
     const p = await plan(c, turn);
     if (turn.ended) return;
-    const part = (turn.streamed = {
-      provider_id: turn.context.provider_id,
-      model_id: turn.context.model_id,
-      text: "",
-      calls: [] as AiToolCall[],
-    });
     // Like Rust, a thinking block says the model thinks before any reasoning text comes.
     const silent = flags.has("updates");
     const reasoning = silent ? "" : p.reasoning;
@@ -268,6 +270,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
       tool_calls: p.calls,
       finish: p.finish,
       usage,
+      interrupted: false,
     };
     // Like Rust's `AssistantEntry.terminal` and `shell`, which the view does not carry.
     replyTerminal.set(entry.entry_id, connected(turn.context));
@@ -375,7 +378,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     if (earlier.length === 0) return permission.map((n) => `${noteBlock(n)}\n\n`).join("") + screen;
     for (const e of [...earlier].reverse()) {
       if (e.role === "assistant") {
-        if (interrupted.has(e.entry_id)) notes.push({ kind: "interrupted" });
+        if (e.interrupted) notes.push({ kind: "interrupted" });
         break;
       }
       if (

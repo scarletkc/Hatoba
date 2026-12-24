@@ -109,6 +109,7 @@ const settings: AiSettingsView = {
   judge_model: null,
   memory: true,
   text_size: 13,
+  auto_compact_limit: null,
 };
 
 const conversation: AiConversationView = {
@@ -160,6 +161,7 @@ function makeEntries(rounds: number): AiEntryView[] {
         cache_read_tokens: 0,
         cache_write_tokens: 0,
       },
+      interrupted: false,
     });
     list.push({
       role: "tool",
@@ -187,6 +189,7 @@ function makeEntries(rounds: number): AiEntryView[] {
         cache_read_tokens: 0,
         cache_write_tokens: 0,
       },
+      interrupted: false,
     });
   }
   return list;

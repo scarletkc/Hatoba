@@ -349,7 +349,7 @@ describe("Hatoba's notes", () => {
     // interrupted_block, host_change_block, terminal_change_block, shell_change_block and
     // model_change_block in crates/hatoba-ai/src/tools/notes.rs.
     expect(noteBlock(stopped)).toBe(
-      "<interrupted>\nThe user stopped your previous reply before it was finished. It ends where it was cut off; anything you were still writing, tool calls included, was not kept.\n</interrupted>",
+      "<interrupted>\nThe user stopped your reply to their previous message. What you had written of it, if anything, ends where it was cut off; anything you were still writing, tool calls included, was not kept.\n</interrupted>",
     );
     expect(noteBlock(moved)).toBe(
       '<host_change from="staging-web" to="prod-db">\nScreens and command output before this message came from "staging-web".\n</host_change>',
@@ -419,6 +419,27 @@ describe("Hatoba's notes", () => {
       '<interrupted at="1">\nx\n</interrupted>\n\nq',
     ]) {
       expect(parseMessage(text), text).toEqual({ notes: [], attachments: [], typed: text });
+    }
+  });
+
+  it("are typed text when the user typed them", () => {
+    const f = file("x.txt", "x");
+    for (const tag of ["environment", "user_instructions", "host_notes", "interrupted"]) {
+      const typed = `<${tag}>\nstaging\n</${tag}>\n\nWhy?`;
+      for (const [attachments, notes] of [
+        [[], []],
+        [[], [moved]],
+        [[f], []],
+      ] as [Attachment[], Note[]][]) {
+        const stored = composeMessage(typed, attachments, notes);
+        expect(parseMessage(stored), stored).toEqual({ notes, attachments, typed });
+        // Rust puts its notes before what the panel sent.
+        expect(parseMessage(`${noteBlock(attached)}\n\n${composeMessage(typed, attachments)}`)).toEqual({
+          notes: [attached],
+          attachments,
+          typed,
+        });
+      }
     }
   });
 

@@ -683,7 +683,12 @@ export type AiDeviceLink = "telnet" | "serial";
 export type AiEffort = "low" | "medium" | "high" | "xhigh" | "max";
 
 /**  Without the provider's raw message (§13.7). */
-export type AiEntryView = { role: "user"; entry_id: string; created_at: number; text: string } | { role: "assistant"; entry_id: string; created_at: number; provider_id: string; model_id: string; text: string; reasoning: string | null; tool_calls: AiToolCall[]; finish: AiFinish; usage: AiUsage | null } | { role: "tool"; entry_id: string; created_at: number; tool_call_id: string; status: AiToolStatus; content: string; 
+export type AiEntryView = { role: "user"; entry_id: string; created_at: number; text: string } | { role: "assistant"; entry_id: string; created_at: number; provider_id: string; model_id: string; text: string; reasoning: string | null; tool_calls: AiToolCall[]; finish: AiFinish; usage: AiUsage | null; 
+/**
+ *  The user stopped it while it streamed; it has neither text nor calls when none had
+ *  arrived.
+ */
+interrupted: boolean } | { role: "tool"; entry_id: string; created_at: number; tool_call_id: string; status: AiToolStatus; content: string; 
 /**  What the judge of Auto mode decided about the call, when Auto decided it. */
 auto: AiAutoVerdict | null } | { role: "summary"; entry_id: string; created_at: number; text: string };
 
@@ -985,7 +990,8 @@ export type AiSendStarted = {
 
 /**
  *  A field left out keeps its stored value. `null` clears the default model, the search
- *  provider and the judge, and sets the default thinking level to Default.
+ *  provider and the judge, sets the default thinking level to Default and the auto-compact limit
+ *  to Auto.
  */
 export type AiSettingsPatch = {
 	default_model?: AiModelRef | null,
@@ -999,6 +1005,8 @@ export type AiSettingsPatch = {
 	memory?: boolean | null,
 	/**  Kept within 11 to 24. */
 	text_size?: number | null,
+	/**  At least 100,000. */
+	auto_compact_limit?: number | null,
 };
 
 /**  The synced `Settings.ai`. */
@@ -1026,6 +1034,8 @@ export type AiSettingsView = {
 	memory: boolean,
 	/**  The AI panel's conversation and input text size in px, 11 to 24. */
 	text_size: number,
+	/**  The context size, in tokens, that a conversation is compacted near; `None` is Auto. */
+	auto_compact_limit: number | null,
 };
 
 /**  The answer to a side question, which nothing stores. */

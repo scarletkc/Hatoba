@@ -96,6 +96,9 @@ pub enum AiEntryView {
         tool_calls: Vec<AiToolCall>,
         finish: AiFinish,
         usage: Option<AiUsage>,
+        /// The user stopped it while it streamed; it has neither text nor calls when none had
+        /// arrived.
+        interrupted: bool,
     },
     Tool {
         entry_id: String,

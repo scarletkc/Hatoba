@@ -148,6 +148,7 @@ const settings = (judge: AiSettingsView["judge_model"] = { provider_id: "p1", mo
   send_terminal_screen: true,
   memory: true,
   text_size: 13,
+  auto_compact_limit: null,
   judge_model: judge,
 });
 
@@ -222,6 +223,7 @@ function answer(emit: Emit, entryId: string, calls: AiToolCall[]) {
       tool_calls: calls,
       finish: "tool_calls",
       usage: null,
+      interrupted: false,
     },
   });
   emit({ kind: "done", finish: "tool_calls" });

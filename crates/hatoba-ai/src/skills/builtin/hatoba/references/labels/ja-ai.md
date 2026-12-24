@@ -131,6 +131,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Reason (optional, sent to the model) | 理由（任意、モデルに伝えられます） |
 | Hidden characters shown as escapes | 見えない文字をエスケープで表示 |
 | Always Allow “{prefix}” on This Host | このホストでは「{prefix}」を常に許可 |
+| Stopped | 停止しました |
+| Previous reply stopped | 前の返信は停止されました |
 
 ## `references/ai-history.md`
 
@@ -198,6 +200,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Compact Conversation | 会話を圧縮 |
 | Everything above is outside the context | ここより上はコンテキストに含まれません |
 | Context | コンテキスト |
+| Auto-Compact Limit | 自動圧縮の上限 |
 | Stop | 停止 |
 
 ## `references/ai-file-changes.md`

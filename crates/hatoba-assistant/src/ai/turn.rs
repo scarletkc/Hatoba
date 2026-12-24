@@ -71,8 +71,8 @@ enum AfterOffer {
 
 impl AiManager {
     /// The context is compacted before the message is stored when it and the message together
-    /// would pass 90% of the model's context window, so the summary (where `context_start` moves)
-    /// comes before the message and the request carries both.
+    /// would pass 90% of the usable window, so the summary (where `context_start` moves) comes
+    /// before the message and the request carries both.
     pub async fn send(
         &self,
         vault: &SharedVault,
@@ -604,7 +604,7 @@ impl AiManager {
     /// A conversation that ends with the model's answer has nothing to retry: the request would
     /// end with an assistant message, which newer models reject as a prefill.
     ///
-    /// The turn first compacts a context that would pass 90% of the model's context window, as
+    /// The turn first compacts a context that would pass 90% of the usable window, as
     /// [`Self::send`] does before a new message (retrying with a model whose window is smaller,
     /// say), unless the context ends with a summary, so it never compacts twice in a row. The
     /// messages being retried are stored already and a summary can only follow them, so they are
