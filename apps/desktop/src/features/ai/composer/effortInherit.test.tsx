@@ -45,6 +45,7 @@ const settings: AiSettingsView = {
   text_size: 13,
   auto_compact_limit: null,
   judge_model: null,
+  quick_model: null,
 };
 
 let unmount: (() => void) | null = null;

@@ -24,6 +24,7 @@ export type AiApi = Pick<
   | "ai_conversation_pin"
   | "ai_conversation_delete"
   | "ai_conversation_fork"
+  | "ai_conversation_generate_title"
   | "ai_send"
   | "ai_retry"
   | "ai_tool_result"

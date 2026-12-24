@@ -150,6 +150,7 @@ const settings = (judge: AiSettingsView["judge_model"] = { provider_id: "p1", mo
   text_size: 13,
   auto_compact_limit: null,
   judge_model: judge,
+  quick_model: null,
 });
 
 const shell: McpToolInfo = {
