@@ -1,5 +1,5 @@
-//! What the model is told of the day, the session and what the user wrote for it. These notes are in
-//! the messages, so that the system prompt stays the same when one of them changes.
+//! What the model is told of the day, the session and what the user wrote for it. These notes are
+//! in the messages, so that the system prompt stays the same when one of them changes.
 
 use std::sync::Arc;
 

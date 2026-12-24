@@ -556,8 +556,8 @@ fn call_mcp_tool() -> ToolDef {
 /// Schemas use only `type`, `properties`, `required`, `description` and `enum`, which every
 /// provider accepts; limits are stated in the descriptions and enforced when the tool runs.
 /// The terminal, command, file and search tools are there wherever the conversation is, and
-/// `read_skill` and the last two, which stand for the MCP tools, whatever skills and servers are on,
-/// none included, so neither a move nor turning one on or off changes the definitions.
+/// `read_skill` and the last two, which stand for the MCP tools, whatever skills and servers are
+/// on, none included, so neither a move nor turning one on or off changes the definitions.
 #[must_use]
 pub fn builtin_tools(set: &ToolSet) -> Vec<ToolDef> {
     let mut tools = vec![

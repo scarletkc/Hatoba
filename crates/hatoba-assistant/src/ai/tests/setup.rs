@@ -277,8 +277,8 @@ async fn every_place_gets_the_same_system_prompt_and_tools() {
     }
 }
 
-/// Conversations of 0.9.2 and older show none of the notes, which does not mean that the model knows
-/// what they say.
+/// Conversations of 0.9.2 and older show none of the notes, which does not mean that the model
+/// knows what they say.
 #[tokio::test]
 async fn every_request_of_an_old_conversation_tells_what_its_messages_do_not() {
     let f = Fixture::new(vec![

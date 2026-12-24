@@ -296,8 +296,8 @@ pub fn skills_block<'a>(skills: impl IntoIterator<Item = (&'a str, &'a str)>) ->
     )
 }
 
-/// The user's custom instructions, on their own rather than in the `environment` note, so that a new
-/// day does not repeat them. An empty text says that earlier ones no longer apply.
+/// The user's custom instructions, on their own rather than in the `environment` note, so that a
+/// new day does not repeat them. An empty text says that earlier ones no longer apply.
 #[must_use]
 pub fn user_instructions_block(text: &str) -> String {
     let body = section_body(text, USER_INSTRUCTIONS_TAG).unwrap_or_else(|| {
