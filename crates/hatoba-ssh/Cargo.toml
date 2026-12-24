@@ -39,7 +39,7 @@ russh = { version = "0.66.1", default-features = false, features = [
     "key-encryption",
     "hash-sha1",
 ] }
-russh-sftp = "3"
+russh-sftp = "4"
 # Legacy encrypted PEM (Proc-Type: 4,ENCRYPTED) decryption; versions match russh's own.
 aes = "0.9"
 cbc = "0.2"

@@ -1,3 +1,4 @@
+import { bracketHost } from "@/lib/address";
 import { addressOf, type HostLike } from "./order";
 
 export interface HostIndexEntry<T extends HostLike = HostLike> {
@@ -6,8 +7,13 @@ export interface HostIndexEntry<T extends HostLike = HostLike> {
   address: string;
   user: string;
   tags: string[];
-  /** `user@address:port`, so queries like "deploy@43." or "host:2222" work. */
-  full: string;
+  /** The whole target, so queries like "deploy@43." or "host:2222" work. */
+  full: string[];
+}
+
+/** `user@address:port`, with an IPv6 address both as it is saved and in the brackets it shows in. */
+export function targetForms(t: { username?: string; address: string; port?: number }): string[] {
+  return [t.address, bracketHost(t.address)].map((address) => `${t.username}@${address}:${t.port}`.toLowerCase());
 }
 
 export function buildHostIndex<T extends HostLike>(hosts: T[]): HostIndexEntry<T>[] {
@@ -17,10 +23,8 @@ export function buildHostIndex<T extends HostLike>(hosts: T[]): HostIndexEntry<T
     address: addressOf(host).toLowerCase(),
     user: (host.username ?? "").toLowerCase(),
     tags: host.tags.map((t) => t.toLowerCase()),
-    full: (host.address === undefined
-      ? addressOf(host)
-      : `${host.username}@${host.address}:${host.port}`
-    ).toLowerCase(),
+    full:
+      host.address === undefined ? [addressOf(host).toLowerCase()] : targetForms({ ...host, address: host.address }),
   }));
 }
 
@@ -56,7 +60,7 @@ function scoreToken(e: HostIndexEntry, token: string): number {
   best = Math.max(best, scoreField(e.address, token, true) * 0.8);
   best = Math.max(best, scoreField(e.user, token, false) * 0.7);
   for (const tag of e.tags) best = Math.max(best, scoreField(tag, token, false) * 0.85);
-  if (best === 0) best = scoreField(e.full, token, false) * 0.6;
+  if (best === 0) best = Math.max(...e.full.map((form) => scoreField(form, token, false))) * 0.6;
   return best;
 }
 

@@ -10,6 +10,7 @@ vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, remo
 history.replaceState(null, "", "/?ai=chatgptelsewhere");
 
 const { t } = await import("@/i18n");
+const { api } = await import("@/ipc/api");
 const { ProviderDialog } = await import("./ProviderDialog");
 const { PROVIDER_TEMPLATES } = await import("./providerTemplates");
 // The dialog's first call loads the mock backend, which a busy test run can take seconds to transform.
@@ -219,9 +220,64 @@ describe("ProviderDialog", () => {
     expect(views.at(-1)?.models.map((m) => m.id)).toEqual(["gpt-6-astra", "gpt-6-sol", "gpt-6-luna"]);
     expect([...document.querySelectorAll("input")].some((i) => i.value === "gpt-6-astra")).toBe(true);
 
+    act(() => button(t("aiSettings.test"))?.click());
+    act(() => button(t("aiSettings.models.fetch"))?.click());
     act(() => button(t("aiSettings.chatgpt.signOut"))?.click());
     await until(() => shown(t("aiSettings.chatgpt.status.signed_out")));
     expect(shown(t("aiSettings.chatgpt.status.signed_out"))).toBe(true);
     expect(views.at(-1)?.chatgpt?.status).toBe("signed_out");
+    // The mock answers a later test after both requests made while signed in.
+    await act(() => api.ai_provider_test({ ...chatgpt, api_key: null }));
+    expect(document.querySelector("[role=status]")).toBeNull();
+    expect(shown(t("aiSettings.models.fetchFailed"))).toBe(false);
+    for (const label of [t("aiSettings.test"), t("aiSettings.models.fetch")])
+      expect(button(label)?.disabled).toBe(false);
+  }, 30_000);
+
+  const local: AiProviderView = {
+    id: "p-local",
+    name: "Ollama",
+    protocol: "chat_completions",
+    base_url: "http://127.0.0.1:11434/v1",
+    has_api_key: false,
+    auth_header: "x-api-key",
+    models: ["qwen", "llama"].map((id) => ({
+      id,
+      name: id,
+      context_window: null,
+      max_output_tokens: null,
+      efforts: null,
+      adaptive_thinking: null,
+    })),
+    chatgpt: null,
+    updated_at: 1,
+  };
+  const tested = (model: string) => shown(t("aiSettings.test.okModel", { model }));
+
+  it.each([
+    ["Test Connection", ["aiSettings.models.fetch", "aiSettings.test"] as const],
+    ["Fetch Models", ["aiSettings.test", "aiSettings.models.fetch"] as const],
+  ])(
+    "answers both requests when %s starts second",
+    async (_, order) => {
+      render(local);
+      for (const key of order) act(() => button(t(key))?.click());
+      for (const key of order) expect(button(t(key))?.disabled).toBe(true);
+      await until(() => tested("qwen") && !!button(t("aiSettings.models.picker.hide")));
+      expect(tested("qwen")).toBe(true);
+      expect(button(t("aiSettings.models.picker.hide"))).toBeDefined();
+      for (const key of order) expect(button(t(key))?.disabled).toBe(false);
+    },
+    30_000,
+  );
+
+  it("drops the answer to a test of a model that was removed meanwhile", async () => {
+    render(local);
+    act(() => button(t("aiSettings.test"))?.click());
+    act(() => (byLabel(t("aiSettings.models.remove", { id: "qwen" })) as HTMLButtonElement).click());
+    expect(button(t("aiSettings.test"))?.disabled).toBe(false);
+    // The mock answers a later test after the first one.
+    await act(() => api.ai_provider_test({ ...local, api_key: null }));
+    expect(tested("qwen")).toBe(false);
   }, 30_000);
 });

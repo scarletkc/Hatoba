@@ -123,7 +123,7 @@ const lists: Record<string, () => Promise<void>> = {
   "the host cards": () => mount(<HostsPage group={null} />, { hosts_view: "cards" }),
   "the resource table": () => mount(<HostsPage group={null} />, { hosts_view: "list", hosts_stats: true }),
   "the forwards list": () => mount(<ForwardsPage hostId={null} />),
-  "the SFTP file list": () => mount(<SftpPanel tabId="tab" sessionId="s1" hostName="web" active />),
+  "the SFTP file list": () => mount(<SftpPanel tabId="tab" sessionId="s1" hostId="h1" hostName="web" active />),
   "the keys list": () => mount(<KeysPage />),
   "the snippets list": () => mount(<SnippetsPage />),
 };

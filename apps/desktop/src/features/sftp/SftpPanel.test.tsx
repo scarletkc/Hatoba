@@ -143,7 +143,7 @@ async function render(sessionId = "s1") {
   await act(async () =>
     root.render(
       <>
-        <SftpPanel tabId="tab" sessionId={sessionId} hostName="web" active />
+        <SftpPanel tabId="tab" sessionId={sessionId} hostId="h1" hostName="web" active />
         <ConfirmHost />
         <ToastHost />
       </>,
@@ -1088,7 +1088,7 @@ async function renderPanel(initialActive = true) {
   document.body.appendChild(host);
   const root = createRoot(host);
   const draw = (active: boolean) =>
-    act(async () => root.render(<SftpPanel tabId="tab" sessionId="s1" hostName="web" active={active} />));
+    act(async () => root.render(<SftpPanel tabId="tab" sessionId="s1" hostId="h1" hostName="web" active={active} />));
   await draw(initialActive);
   unmount = () => {
     root.unmount();

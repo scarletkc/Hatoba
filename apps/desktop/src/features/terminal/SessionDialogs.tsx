@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Button, ErrorText, Icon, Modal, Spinner, TextField } from "@hatoba/ui";
 import { SerialPortField } from "@/features/hosts/SerialPortField";
 import { useT } from "@/i18n";
+import { bracketHost } from "@/lib/address";
 import { cx } from "@/lib/cx";
 import { openExternal } from "@/lib/external";
 import { SERIAL_ICON } from "@/lib/OsIcon";
@@ -61,7 +62,7 @@ function HostKeyNew({ item }: { item: HostKeyItem }) {
           <Icon name="shield-check" size={20} color="var(--accent)" />
           <div id="hk-title" className={s.title}>
             {t(other ? "terminal.hostkey.additionalTitle" : "terminal.hostkey.newTitle", {
-              host: p.host,
+              host: bracketHost(p.host),
               port: p.port,
             })}
           </div>
@@ -101,7 +102,7 @@ function HostKeyChanged({ item }: { item: HostKeyItem }) {
             {t("terminal.hostkey.changedTitle")}
           </div>
         </div>
-        <div className={s.body}>{t("terminal.hostkey.changedBody", { host: p.host, port: p.port })}</div>
+        <div className={s.body}>{t("terminal.hostkey.changedBody", { host: bracketHost(p.host), port: p.port })}</div>
         <Fingerprint
           label={t("terminal.hostkey.known")}
           keyType={p.known_key_type ?? p.key_type}

@@ -1,4 +1,5 @@
 import { act, Fragment, StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -205,6 +206,34 @@ describe("Modal", () => {
     act(() => setOverlaysLocked(false));
     set({ lower: true, upper: false });
     expect(focused()).not.toBe("Page");
+  });
+
+  it("closes only the top dialog on Escape after an unlock, where its listener comes first in the page's order", () => {
+    let show: (names: string[]) => void = () => {};
+    function App() {
+      const [open, setOpen] = useState<string[]>([]);
+      // For a real key press the browser lets React update before it calls the next listener.
+      show = (names) => flushSync(() => setOpen(names));
+      return ["Upper", "Lower"].map(
+        (name) =>
+          open.includes(name) && (
+            <Modal key={name} onClose={() => show(open.filter((x) => x !== name))}>
+              <button type="button">{name}</button>
+            </Modal>
+          ),
+      );
+    }
+    render(<App />);
+    act(() => show(["Lower"]));
+    act(() => show(["Lower", "Upper"]));
+    act(() => setOverlaysLocked(true));
+    act(() => setOverlaysLocked(false));
+    const escape = () => {
+      act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })));
+      return [...document.querySelectorAll("button")].map((b) => b.textContent);
+    };
+    expect(escape()).toEqual(["Lower"]);
+    expect(escape()).toEqual([]);
   });
 
   it("goes around at its ends when Tab leaves it, and to its start when the focus comes from behind it", () => {

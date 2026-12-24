@@ -1,7 +1,8 @@
 //! Plain text from HTML without a DOM: search snippets, and the fallback for pages whose nesting
 //! is too deep to convert to Markdown safely. Linear time, no recursion.
 
-const SKIPPED: &[&str] = &["script", "style", "noscript", "template", "svg", "head"];
+/// With all that a `<head>` shows, but not the `<head>` itself: a page may leave out its end tag.
+const SKIPPED: &[&str] = &["script", "style", "noscript", "template", "svg", "title"];
 const BLOCKS: &[&str] = &[
     "address",
     "article",
@@ -41,9 +42,11 @@ pub(crate) fn decode_entities(s: &str) -> String {
     while let Some(amp) = rest.find('&') {
         out.push_str(&rest[..amp]);
         rest = &rest[amp..];
+        // Looks no further than an entity is long, or a page full of `&` would take minutes.
         let decoded = rest[1..]
-            .find(';')
-            .filter(|&end| end <= 10)
+            .bytes()
+            .take(11)
+            .position(|b| b == b';')
             .and_then(|end| {
                 let name = &rest[1..=end];
                 let c = match name {
@@ -162,6 +165,14 @@ mod tests {
     }
 
     #[test]
+    fn text_full_of_ampersands_decodes_at_once() {
+        let text = "&a".repeat(500_000);
+        let started = std::time::Instant::now();
+        assert_eq!(decode_entities(&text), text);
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    }
+
+    #[test]
     fn documents_become_text() {
         let html = "<html><head><title>T</title><style>p{}</style></head><body>\
             <h1>Title</h1><p>One <b>bold</b>&amp;more</p><!-- hidden -->\
@@ -170,5 +181,9 @@ mod tests {
         assert_eq!(document_text(html), "Title\nOne bold &more\na\nb\n1 < 2");
         assert_eq!(plain_text("Use <strong>x</strong>\n now"), "Use x now");
         assert_eq!(document_text("<div><script>never closed"), "");
+        assert_eq!(
+            document_text("<head><title>T</title><body><header>Top</header>Text"),
+            "Top\nText"
+        );
     }
 }

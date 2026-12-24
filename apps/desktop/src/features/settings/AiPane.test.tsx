@@ -174,6 +174,22 @@ describe("AiPane", () => {
     expect(stored.find((p) => p.id === second.id)?.base_url).toBe("http://127.0.0.1:8002");
   });
 
+  it("shows no answer to a search test that was still running at Save", async () => {
+    render();
+    const search = await until(() => byLabel<HTMLButtonElement>(t("aiSettings.search.row")));
+    pick(search, t("aiSettings.search.brave"));
+    type(document.querySelector<HTMLInputElement>("#ai-search-key")!, "brave-test");
+    const row = document.querySelector("#ai-search-key")!.closest("section")!;
+    const button = (label: string) => [...row.querySelectorAll("button")].find((b) => b.textContent === label)!;
+    act(() => button(t("aiSettings.test")).click());
+    act(() => button(t("btn.save")).click());
+    await until(() => row.textContent?.includes(t("aiSettings.f.apiKeySaved")));
+    expect(button(t("aiSettings.test")).disabled).toBe(false);
+    // The mock answers a later test after the one started before Save.
+    await act(() => api.search_provider_test({ id: null, kind: "brave", base_url: null, api_key: "brave-test" }));
+    expect(row.textContent).not.toContain(t("aiSettings.search.test.ok"));
+  });
+
   it("offers Auto as the default mode once a judge is chosen", async () => {
     await act(() => api.ai_settings_save({ judge_model: null }));
     render();

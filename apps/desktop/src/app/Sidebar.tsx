@@ -261,6 +261,14 @@ export function syncFooterView(t: ReturnType<typeof useT>, s: SyncStatus | null)
         sub: t("sync.footer.auth_sub"),
         spin: false,
       };
+    case "token_failed":
+      return {
+        icon: "cloud-warning",
+        color: "var(--orange)",
+        title: t("sync.footer.token"),
+        sub: t("sync.footer.token_sub"),
+        spin: false,
+      };
     case "error":
       return {
         icon: "cloud-warning",

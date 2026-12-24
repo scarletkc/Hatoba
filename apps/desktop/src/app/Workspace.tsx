@@ -8,7 +8,6 @@ import { SerialEditPage } from "@/features/hosts/SerialEditPage";
 import { TelnetEditPage } from "@/features/hosts/TelnetEditPage";
 import { HostsPage } from "@/features/hosts/HostsPage";
 import { KeysPage } from "@/features/keys/KeysPage";
-import { EditDialogs } from "@/features/sftp/EditDialogs";
 import { SnippetsPage } from "@/features/snippets/SnippetsPage";
 import { SessionDialogs } from "@/features/terminal/SessionDialogs";
 import { TerminalView } from "@/features/terminal/TerminalView";
@@ -105,7 +104,6 @@ export function WorkspaceDialogs() {
         <SettingsWindow onClose={() => useApp.getState().openSettings(false)} />
       )}
       {!locked && <SessionDialogs />}
-      <EditDialogs locked={locked} />
       <UpdateDialog />
       <EditFilesHost />
     </>

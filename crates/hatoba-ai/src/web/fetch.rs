@@ -11,6 +11,8 @@
 //! which may well be local, and resolve unchecked.
 
 mod extract;
+mod parse;
+mod table;
 
 use std::collections::{HashSet, VecDeque};
 use std::net::{IpAddr, Ipv4Addr};
@@ -18,7 +20,7 @@ use std::rc::Rc;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use markup5ever_rcdom::{Node, NodeData};
+use markup5ever_rcdom::{Node, NodeData, RcDom};
 use reqwest::StatusCode;
 use reqwest::header::{ACCEPT, CONTENT_TYPE, LOCATION};
 use serde::{Deserialize, Serialize};
@@ -38,6 +40,12 @@ const FETCH_TIMEOUT: Duration = Duration::from_secs(90);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_REDIRECTS: usize = 5;
 const MAX_DOM_DEPTH: usize = 2_000;
+/// Characters of indentation a conversion may copy, which takes it 3 s at most. The highest of 275
+/// real HTML files had 1.5 million; 5 MB of comments nested 20 deep have 450 million.
+const MAX_INDENTATION: usize = 500_000_000;
+/// The absolute URLs of one page's links and images together. Each repeats the page's base URL,
+/// which can be megabytes long; 5 MB of nothing but short links stay below this at 100 bytes each.
+const MAX_LINK_BYTES: usize = 50_000_000;
 const MIN_MAIN_CHARS: usize = 500;
 const MAX_TITLE_CHARS: usize = 300;
 /// Stack of the thread that converts HTML (the converter recurses once per nesting level).
@@ -46,6 +54,9 @@ const MAX_CONVERSIONS: usize = 4;
 /// How long a page waits for a conversion slot before it converts on its own thread anyway, so
 /// conversions that never end slow the next pages down but never stop them.
 const CONVERT_SLOT_WAIT: Duration = Duration::from_secs(5);
+/// A page at the size limit converts within a few seconds. One built to be slow, such as a million
+/// lines inside hundreds of nested lists, can take an hour.
+const CONVERT_TIMEOUT: Duration = Duration::from_secs(20);
 const CACHE_CAPACITY: usize = 8;
 const CACHE_TTL: Duration = Duration::from_secs(300);
 const ACCEPT_VALUE: &str = "text/html, application/xhtml+xml, text/markdown, text/plain, \
@@ -640,10 +651,14 @@ async fn html_to_markdown(html: String, url: Url, full_page: bool) -> Converted 
             let _ = tx.send(convert_html(&input, &url, full_page));
         });
     let converted = match spawned {
-        Ok(_) => rx.await.ok(),
+        Ok(_) => tokio::time::timeout(CONVERT_TIMEOUT, rx)
+            .await
+            .ok()
+            .and_then(Result::ok),
         Err(_) => None,
     };
-    // The thread could not start, or the converter panicked: plain text still serves the model.
+    // The thread could not start, the converter panicked, or the page takes too long: plain text
+    // still serves the model.
     converted.unwrap_or_else(|| Converted {
         markdown: document_text(&html),
         title: None,
@@ -651,41 +666,32 @@ async fn html_to_markdown(html: String, url: Url, full_page: bool) -> Converted 
     })
 }
 
-fn parse_html(html: &str) -> Rc<Node> {
-    use html5ever::tendril::TendrilSink;
-    use html5ever::tree_builder::TreeBuilderOpts;
-    use html5ever::{ParseOpts, parse_document};
-
-    let opts = ParseOpts {
-        tree_builder: TreeBuilderOpts {
-            scripting_enabled: true,
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    parse_document(markup5ever_rcdom::RcDom::default(), opts)
-        .one(html)
-        .document
+fn parse_html(html: &str) -> Option<Rc<Node>> {
+    parse::parse::<RcDom>(html, true).map(|dom| dom.document)
 }
 
 fn convert_html(html: &str, url: &Url, full_page: bool) -> Converted {
+    let as_text = |title| Converted {
+        markdown: document_text(html),
+        title,
+        part: PagePart::Whole,
+    };
     let converter = markdown_converter();
-    let tree = parse_html(html);
+    let Some(tree) = parse_html(html) else {
+        return as_text(None);
+    };
     let title = page_title(&tree);
-    let (depth, elements) = dom_size(&tree);
-    if depth > MAX_DOM_DEPTH {
-        return Converted {
-            markdown: document_text(html),
-            title,
-            part: PagePart::Whole,
-        };
+    let size = dom_size(&tree);
+    if !size.is_convertible() {
+        return as_text(title);
     }
     let base = base_url(&tree, url);
-    let main = (!full_page && elements <= extract::MAX_ELEMENTS)
+    let main = (!full_page && size.elements <= extract::MAX_ELEMENTS)
         .then(|| extract::main_content(html, url.as_str()))
         .flatten()
+        .and_then(|main| parse_html(&main))
+        .filter(|main| dom_size(main).is_convertible())
         .and_then(|main| {
-            let main = parse_html(&main);
             absolute_links(&main, &base);
             converter.convert(&main).ok()
         })
@@ -726,6 +732,7 @@ fn markdown_converter() -> htmd::HtmlToMarkdown {
         .add_handler(vec!["pre"], |_: &dyn Handlers, element: &htmd::Element| {
             Some(code_block(element.node).into())
         })
+        .add_handler(vec!["table"], table::table)
         .build()
 }
 
@@ -855,19 +862,58 @@ fn class_language(class: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn dom_size(root: &Rc<Node>) -> (usize, usize) {
-    let (mut deepest, mut elements) = (0, 0);
-    let mut stack = vec![(Rc::clone(root), 1usize)];
-    while let Some((node, depth)) = stack.pop() {
-        deepest = deepest.max(depth);
-        if matches!(node.data, NodeData::Element { .. }) {
-            elements += 1;
-        }
+#[derive(Default)]
+struct DomSize {
+    depth: usize,
+    elements: usize,
+    /// Roughly the characters of indentation htmd copies: it indents every line in a quote or a
+    /// list item, and each element around that copies the result once more.
+    indentation: usize,
+}
+
+impl DomSize {
+    fn is_convertible(&self) -> bool {
+        self.depth <= MAX_DOM_DEPTH && self.indentation <= MAX_INDENTATION
+    }
+}
+
+fn dom_size(root: &Rc<Node>) -> DomSize {
+    let mut size = DomSize::default();
+    let mut stack = vec![(Rc::clone(root), 1usize, 0usize)];
+    while let Some((node, depth, mut per_line)) = stack.pop() {
+        size.depth = size.depth.max(depth);
+        let lines = match &node.data {
+            NodeData::Element { name, attrs, .. } => {
+                size.elements += 1;
+                let width = match &*name.local {
+                    "blockquote" => 2,
+                    "li" => 4,
+                    // The item's number is as long as the one its list starts at.
+                    "ol" => attribute(&node, "start").map_or(0, |start| start.len().min(10)),
+                    _ => 0,
+                };
+                per_line += width * depth;
+                // A block's text and the blank line after it; a URL can hold line breaks too.
+                2 + attrs
+                    .borrow()
+                    .iter()
+                    .map(|a| line_breaks(&a.value))
+                    .sum::<usize>()
+            }
+            // Only those in a `<pre>` stay, but other pages are far from the limit anyway.
+            NodeData::Text { contents } => line_breaks(&contents.borrow()),
+            _ => 0,
+        };
+        size.indentation += lines * per_line;
         for child in node.children.borrow().iter() {
-            stack.push((Rc::clone(child), depth + 1));
+            stack.push((Rc::clone(child), depth + 1, per_line));
         }
     }
-    (deepest, elements)
+    size
+}
+
+fn line_breaks(text: &str) -> usize {
+    text.bytes().filter(|b| *b == b'\n').count()
 }
 
 fn child_element(node: &Node, name: &str) -> Option<Rc<Node>> {
@@ -922,7 +968,9 @@ fn base_url(root: &Node, url: &Url) -> Url {
         .unwrap_or_else(|| url.clone())
 }
 
+/// Those past [`MAX_LINK_BYTES`] stay as the page has them.
 fn absolute_links(root: &Rc<Node>, base: &Url) {
+    let mut left = MAX_LINK_BYTES;
     let mut stack = vec![Rc::clone(root)];
     while let Some(node) = stack.pop() {
         if let NodeData::Element { name, attrs, .. } = &node.data {
@@ -937,11 +985,15 @@ fn absolute_links(root: &Rc<Node>, base: &Url) {
                 .filter(|a| !key.is_empty() && &*a.name.local == key)
             {
                 if let Ok(absolute) = base.join(attr.value.trim()) {
+                    let Some(rest) = left.checked_sub(absolute.as_str().len()) else {
+                        return;
+                    };
+                    left = rest;
                     attr.value = absolute.as_str().into();
                 }
             }
         }
-        stack.extend(node.children.borrow().iter().cloned());
+        stack.extend(node.children.borrow().iter().rev().cloned());
     }
 }
 

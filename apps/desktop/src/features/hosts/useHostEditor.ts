@@ -131,9 +131,26 @@ export interface HostEditor<Form, Field extends string> {
   /** Changing a field clears its problem. */
   patch: (p: Partial<Form>, field?: Field) => void;
   saving: boolean;
-  /** Saves the host, then selects it in the list and leaves the editor. A failed save keeps the editor open. */
+  /**
+   * Saves the host, then selects it in the list and leaves the editor. A failed save keeps the editor open.
+   * Whoever left the editor meanwhile stays where they are, and reads of a failure in a toast.
+   */
   persist: (saveHost: () => Promise<{ id: string }>, onError: (err: unknown) => void) => Promise<void>;
   goBack: () => void;
+}
+
+/**
+ * Tells whether the user is still on the page shown now. A terminal tab in front of it doesn't count as leaving:
+ * closing the tab would otherwise bring back the editor of a host that is saved already.
+ */
+function watchPage(): () => boolean {
+  const { page } = useApp.getState();
+  return () => useApp.getState().page === page;
+}
+
+function saveProblem(t: Tr, err: unknown): string {
+  const ae = toAppError(err);
+  return ae.code === "invalid_input" && ae.field === "host" ? t("hosts.err.tooLarge") : errorMessage(t, err);
 }
 
 /** The state the host editors share. `back` is the group the hosts page goes back to. */
@@ -141,24 +158,37 @@ export function useHostEditor<Form, Field extends string>(
   back: string | null,
   initial: () => Form,
 ): HostEditor<Form, Field> {
+  const t = useT();
   const navigate = useApp((st) => st.navigate);
   const [form, setForm] = useState<Form>(initial);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [saving, setSaving] = useState(false);
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
   const goBack = () => navigate({ kind: "hosts", group: back });
   const patch = (p: Partial<Form>, field?: Field) => {
     setForm((f) => ({ ...f, ...p }));
     if (field) setErrors((e) => (e[field] ? { ...e, [field]: undefined } : e));
   };
   const persist = async (saveHost: () => Promise<{ id: string }>, onError: (err: unknown) => void) => {
+    const stillHere = watchPage();
+    let saved: { id: string } | null = null;
     setSaving(true);
     try {
-      const saved = await saveHost();
+      saved = await saveHost();
       await useVaultData.getState().reload();
+      if (!stillHere()) return;
       useHostsUi.getState().select([saved.id]);
       goBack();
     } catch (err) {
-      onError(err);
+      const reason = saveProblem(t, err);
+      if (live.current) onError(err);
+      else toast(saved ? reason : t("hosts.err.notSaved", { reason }), "error", 6000);
       setSaving(false);
     }
   };
@@ -170,13 +200,11 @@ export function handleHostSaveError<Field extends string>(
   err: unknown,
   fields: Record<string, Field>,
   showErrors: (errors: Partial<Record<Field, string>>) => void,
-  errorParams?: Parameters<typeof errorMessage>[2],
 ) {
   const ae = toAppError(err);
   const field = ae.code === "invalid_input" && ae.field ? fields[ae.field] : undefined;
   if (field) showErrors({ [field]: errorMessage(t, err) } as Partial<Record<Field, string>>);
-  else if (ae.code === "invalid_input" && ae.field === "host") toast(t("hosts.err.tooLarge"), "error");
-  else toast(errorMessage(t, err, errorParams), "error");
+  else toast(saveProblem(t, err), "error");
 }
 
 /** Saves the form, or gives the focus to its first field with a problem, whoever found it. */
@@ -262,11 +290,12 @@ export function useDeleteHost(
       danger: true,
     });
     if (!ok) return;
+    const stillHere = watchPage();
     try {
       await deleteHost(host.id);
       await useVaultData.getState().reload();
       toast(t("hosts.deleted", { name: host.name }));
-      goBack();
+      if (stillHere()) goBack();
     } catch (err) {
       toast(errorMessage(t, err), "error");
     }

@@ -28,5 +28,5 @@ export function countsLine(t: T, counts: NonNullable<SyncStatus["counts"]>): str
     t("sync.count.hosts", { n: counts.hosts }),
     t("sync.count.keys", { n: counts.keys }),
     t("sync.count.groups", { n: counts.groups }),
-  ].join(t("sync.count.sep"));
+  ].join(t("list.sep"));
 }

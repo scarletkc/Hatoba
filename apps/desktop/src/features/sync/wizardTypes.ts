@@ -11,6 +11,8 @@ export type Probe =
 export interface WorkerForm {
   url: string;
   token: string;
+  /** The Worker or server refused the token when the setup finished. */
+  tokenRejected: boolean;
   test: Probe;
 }
 
@@ -24,7 +26,12 @@ export interface D1Form {
   checking: boolean;
 }
 
-export const EMPTY_WORKER: WorkerForm = { url: "", token: "", test: { status: "idle" } };
+export const EMPTY_WORKER: WorkerForm = {
+  url: "",
+  token: "",
+  tokenRejected: false,
+  test: { status: "idle" },
+};
 export const EMPTY_D1: D1Form = {
   accountId: "",
   apiToken: "",

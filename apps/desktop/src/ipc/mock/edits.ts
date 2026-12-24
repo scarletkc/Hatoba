@@ -68,7 +68,7 @@ export function createEditsMock(
   };
 
   return {
-    sftp_edit_open: async (tabId, sessionId, path) => {
+    sftp_edit_open: async (tabId, sessionId, hostId, host, path) => {
       sessions.set(tabId, sessionId);
       const open = [...edits.values()].find((e) => e.tab_id === tabId && e.remote_path === path);
       if (open) return open;
@@ -77,11 +77,15 @@ export function createEditsMock(
       const edit: RemoteEditView = {
         edit_id: id,
         tab_id: tabId,
+        host_id: hostId,
+        host,
+        session: "tab",
         name,
         remote_path: path,
         state: "saved",
         error: null,
         held: false,
+        partial: false,
       };
       startTransfer(sessionId, null, name, 2_400, false);
       await delay(300);

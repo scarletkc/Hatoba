@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use hatoba_core::model::ProxyKind;
+use hatoba_ssh::forward::host_port;
 use zeroize::Zeroizing;
 
 use crate::dto::ImportSource;
@@ -56,8 +57,8 @@ pub struct Gateway {
 impl Gateway {
     pub fn label(&self) -> String {
         match &self.username {
-            Some(user) => format!("{user}@{}:{}", self.address, self.port),
-            None => format!("{}:{}", self.address, self.port),
+            Some(user) => format!("{user}@{}", host_port(&self.address, self.port)),
+            None => host_port(&self.address, self.port),
         }
     }
 }
@@ -77,7 +78,7 @@ impl Proxy {
             ProxyKind::Socks5 => "SOCKS5",
             ProxyKind::Http => "HTTP",
         };
-        format!("{kind} {}:{}", self.address, self.port)
+        format!("{kind} {}", host_port(&self.address, self.port))
     }
 }
 

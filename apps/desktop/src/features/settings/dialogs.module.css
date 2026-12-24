@@ -22,12 +22,10 @@
   font-weight: 500;
 }
 
-/* Kept in a centered dialog, which an appearing line would shift up as it grows. It reaches into the
-   space above the buttons, which are on the right, so an empty slot adds little to the gap. */
+/* Kept in a centered dialog, which an appearing line would shift up as it grows. */
 .errorSlot {
   font-size: var(--text-sm);
   color: var(--red);
   min-height: 16px;
   line-height: 16px;
-  margin-bottom: -10px;
 }
