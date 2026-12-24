@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Chip, DisclosureCaret, Icon, Tooltip, controlStyles } from "@hatoba/ui";
+import { Button, Chip, DisclosureCaret, Icon, IconButton, controlStyles } from "@hatoba/ui";
 import { listHosts, useVaultData } from "@/app/data";
 import { useApp } from "@/app/store";
 import { tabHostId, useTabs } from "@/app/tabs";
@@ -218,6 +218,7 @@ function AttachmentChip({
   return (
     <div ref={ref} className={s.chipWrap} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
       <div className={s.chip}>
+        {/* eslint-disable-next-line no-restricted-syntax -- the attachment itself, on the chip's own fill */}
         <button
           type="button"
           className={s.chipLabel}
@@ -237,11 +238,7 @@ function AttachmentChip({
           {size && <span className={s.size}>{size}</span>}
           {badge && <Chip tone="warning">{badge}</Chip>}
         </button>
-        <Tooltip label={removeLabel}>
-          <button type="button" className={s.chipRemove} onClick={onRemove}>
-            <Icon name="x" size={12} />
-          </button>
-        </Tooltip>
+        <IconButton icon="x" size={12} label={removeLabel} className={s.chipRemove} onClick={onRemove} />
       </div>
       {(hover || pinned) && (
         <div className={s.preview} role={action ? "group" : "tooltip"} aria-label={action ? previewTitle : undefined}>
@@ -436,6 +433,7 @@ function AttachmentCard({
   const [open, setOpen] = useState(false);
   return (
     <div className={cx(s.card, open && s.cardOpen)}>
+      {/* eslint-disable-next-line no-restricted-syntax -- the attachment's own card, whose header fills it while closed */}
       <button type="button" className={s.cardHead} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         <Icon name={icon} size={14} className={s.chipIcon} />
         <span className={s.cardTitle}>{title}</span>

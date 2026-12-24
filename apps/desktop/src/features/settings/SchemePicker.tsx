@@ -54,6 +54,7 @@ function Card({ scheme, selected, onSelect }: { scheme: TermScheme; selected: bo
   // Hatoba Dark sits on the app's terminal background, which differs between light and dark.
   const background = scheme.id === DEFAULT_SCHEME.dark ? "var(--term)" : c.background;
   return (
+    // eslint-disable-next-line no-restricted-syntax -- a picture of the color scheme it chooses
     <button
       type="button"
       role="radio"

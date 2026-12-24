@@ -8,6 +8,7 @@ import {
   ConfirmHost,
   Dialog,
   focusOwner,
+  FormDialog,
   Menu,
   Modal,
   overlayStyles,
@@ -346,6 +347,50 @@ describe("Dialog", () => {
     expect(document.body.querySelector("wbr")).toBeNull();
     const text = [...document.body.querySelectorAll(`.${overlayStyles.dialogText}`)];
     expect(text.map((el) => el.textContent)).toEqual(["Delete 2 items?"]);
+  });
+});
+
+describe("FormDialog", () => {
+  const show = (props: { busy?: boolean; disabled?: boolean }) => {
+    const onSubmit = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <FormDialog title="Rename" submitLabel="Save" onSubmit={onSubmit} onClose={onClose} {...props}>
+        <input aria-label="Name" />
+      </FormDialog>,
+    );
+    const [cancel, save] = document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button');
+    const escape = () =>
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      });
+    return { onSubmit, onClose, cancel: cancel!, save: save!, escape };
+  };
+
+  it("submits its form from its action, which is outside the form", () => {
+    const { onSubmit, onClose, save } = show({});
+    act(() => save.click());
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("submits nothing until it is filled in, and can still be closed", () => {
+    const { onSubmit, onClose, cancel, save } = show({ disabled: true });
+    act(() => save.click());
+    expect(onSubmit).not.toHaveBeenCalled();
+    act(() => cancel.click());
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("stays open while it is busy", () => {
+    const { onSubmit, onClose, cancel, save, escape } = show({ busy: true });
+    act(() => {
+      cancel.click();
+      save.click();
+    });
+    escape();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });
 

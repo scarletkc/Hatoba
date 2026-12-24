@@ -11,10 +11,13 @@ import {
   ConfirmHost,
   Dialog,
   DialogList,
+  DisclosureButton,
   DisclosureCaret,
   EmptyState,
   ErrorText,
+  FilterButton,
   FormRow,
+  FormDialog,
   FormSheet,
   Group,
   HintText,
@@ -23,12 +26,16 @@ import {
   LinkButton,
   ListRow,
   Menu,
+  NameField,
   OptionCard,
   OptionCards,
   PageHeader,
+  PopoverItem,
   PopupButton,
   PopupSelect,
+  Radio,
   Row,
+  RowButton,
   RowValue,
   SearchField,
   Section,
@@ -192,12 +199,24 @@ function Buttons() {
         <LinkButton icon="arrow-square-out">With icon</LinkButton>
         <LinkButton tone="muted">Muted</LinkButton>
         <LinkButton tone="danger">Danger</LinkButton>
+        <LinkButton tone="plain">Plain</LinkButton>
         <LinkButton disabled>Disabled</LinkButton>
       </Line>
       <Line label="IconButton">
         <IconButton icon="pencil-simple" label="Edit" />
         <IconButton icon="sidebar" label="Active" active />
         <IconButton icon="trash" label="Disabled" disabled />
+      </Line>
+      <Line label="FilterButton">
+        <FilterButton icon="star" on={false}>
+          Favorites
+        </FilterButton>
+        <FilterButton icon="star" on>
+          Favorites
+        </FilterButton>
+        <FilterButton icon="tag" on={false} open={false}>
+          Tags
+        </FilterButton>
       </Line>
     </Block>
   );
@@ -207,6 +226,8 @@ function Fields() {
   const [text, setText] = useState("deploy@prod-api");
   const [tags, setTags] = useState(["production", "api"]);
   const [search, setSearch] = useState("");
+  const [name, setName] = useState("nginx.conf");
+  const [renaming, setRenaming] = useState(false);
   return (
     <Block title="Fields">
       <Line label="TextField">
@@ -221,6 +242,25 @@ function Fields() {
       </Line>
       <Line label="SearchField">
         <SearchField value={search} onChange={setSearch} placeholder="Search hosts" shortcut="Ctrl K" />
+      </Line>
+      <Line label="NameField">
+        {renaming ? (
+          <NameField
+            initial={name}
+            label="Name"
+            selectTo={name.lastIndexOf(".")}
+            onSave={(value) => {
+              setName(value);
+              setRenaming(false);
+            }}
+            onCancel={() => setRenaming(false)}
+            returnFocus={() => {}}
+          />
+        ) : (
+          <LinkButton tone="plain" onClick={() => setRenaming(true)}>
+            {name}
+          </LinkButton>
+        )}
       </Line>
       <Line label="TextArea" column>
         <TextArea defaultValue={"Multi-line text\nwraps and resizes"} />
@@ -245,6 +285,7 @@ function Choices() {
   const [rate, setRate] = useState("9600");
   const [size, setSize] = useState(13);
   const [option, setOption] = useState("deploy");
+  const [open, setOpen] = useState(false);
   return (
     <Block title="Choices">
       <Line label="Segmented">
@@ -275,6 +316,14 @@ function Choices() {
         <Checkbox checked={!checked} onChange={(v) => setChecked(!v)}>
           Unchecked
         </Checkbox>
+      </Line>
+      <Line label="Radio" column>
+        <Radio checked={checked} onSelect={() => setChecked(true)}>
+          Import under a new name
+        </Radio>
+        <Radio checked={!checked} onSelect={() => setChecked(false)}>
+          Replace the saved skill
+        </Radio>
       </Line>
       <Line label="PopupSelect">
         <PopupSelect
@@ -331,7 +380,16 @@ function Choices() {
           />
         </OptionCards>
       </Line>
-      <Line label="DisclosureCaret">
+      <Line label="DisclosureButton · DisclosureCaret">
+        <DisclosureButton open={open} onClick={() => setOpen(!open)}>
+          Reasoning
+        </DisclosureButton>
+        <DisclosureButton open={open} icon="brain" onClick={() => setOpen(!open)}>
+          With icon
+        </DisclosureButton>
+        <DisclosureButton open={open} caretFirst onClick={() => setOpen(!open)}>
+          Caret first
+        </DisclosureButton>
         <DisclosureCaret open={false} />
         <DisclosureCaret open />
       </Line>
@@ -519,7 +577,29 @@ function Patterns() {
           ))}
         </Group>
       </Line>
-      <Line label="ListRow sm" column>
+      <Line label="RowButton" column>
+        <Group>
+          <div className={g.opens}>
+            <RowButton>
+              <Icon name="globe" size={16} />
+              Office proxy
+            </RowButton>
+            {actions}
+          </div>
+          <div className={g.opens}>
+            <RowButton top>
+              <Icon name="book-open-text" size={16} />
+              <span>
+                deploy
+                <br />
+                Builds the image and restarts the service.
+              </span>
+            </RowButton>
+            {actions}
+          </div>
+        </Group>
+      </Line>
+      <Line label="ListRow sm · PopoverItem" column>
         <div className={g.popover}>
           <ListRow
             size="sm"
@@ -531,6 +611,7 @@ function Patterns() {
           <ListRow size="sm" leading={<Spinner size={14} />} trailing={<LinkButton disabled>Start</LinkButton>}>
             <span className={g.mono}>localhost:3000</span>
           </ListRow>
+          <PopoverItem icon="pencil-simple">Manage Forwards…</PopoverItem>
         </div>
       </Line>
     </Block>
@@ -540,7 +621,7 @@ function Patterns() {
 function Overlays() {
   const menu = useMenu();
   const rowMenu = useMenu();
-  const [open, setOpen] = useState<"sheet" | "form" | "dialog" | null>(null);
+  const [open, setOpen] = useState<"sheet" | "form" | "dialog" | "formDialog" | null>(null);
   return (
     <Block title="Overlays">
       <Line label="Menu">
@@ -586,10 +667,11 @@ function Overlays() {
           ]}
         />
       </Line>
-      <Line label="Sheet · FormSheet · Dialog · DialogList · confirm">
+      <Line label="Sheet · FormSheet · Dialog · FormDialog · DialogList · confirm">
         <Button onClick={() => setOpen("sheet")}>Open sheet</Button>
         <Button onClick={() => setOpen("form")}>Open form sheet</Button>
         <Button onClick={() => setOpen("dialog")}>Open dialog</Button>
+        <Button onClick={() => setOpen("formDialog")}>Open form dialog</Button>
         <Button
           variant="danger"
           onClick={() =>
@@ -638,6 +720,17 @@ function Overlays() {
             <TextField id="gallery-rename" defaultValue="prod-api-tokyo" />
           </FormRow>
         </FormSheet>
+      )}
+      {open === "formDialog" && (
+        <FormDialog
+          title="Rename Group"
+          icon="folder-simple"
+          submitLabel="Save"
+          onSubmit={() => setOpen(null)}
+          onClose={() => setOpen(null)}
+        >
+          <TextField large autoFocus defaultValue="Tokyo" aria-label="Group name" />
+        </FormDialog>
       )}
       {open === "dialog" && (
         <Dialog

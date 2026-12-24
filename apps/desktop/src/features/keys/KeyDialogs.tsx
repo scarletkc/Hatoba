@@ -3,6 +3,7 @@ import {
   Button,
   Dialog,
   ErrorText,
+  FormDialog,
   FormSheet,
   HintText,
   PopupSelect,
@@ -277,7 +278,6 @@ export function RenameKeyDialog({
 }) {
   const t = useT();
   const nameId = useId();
-  const formId = useId();
   const [name, setName] = useState(keyView.name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -297,34 +297,18 @@ export function RenameKeyDialog({
   };
 
   return (
-    <Dialog
+    <FormDialog
       title={t("keys.rename.title")}
       icon="pencil-simple"
-      onClose={busy ? undefined : onClose}
-      actions={
-        <>
-          <Button onClick={onClose} disabled={busy}>
-            {t("btn.cancel")}
-          </Button>
-          <Button variant="primary" type="submit" form={formId} busy={busy}>
-            {t("btn.save")}
-          </Button>
-        </>
-      }
+      busy={busy}
+      submitLabel={t("btn.save")}
+      onSubmit={() => void submit()}
+      onClose={onClose}
     >
-      <form
-        id={formId}
-        className={s.dialogForm}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <Field label={t("keys.field.name")} htmlFor={nameId} error={error}>
-          <TextField id={nameId} value={name} invalid={!!error} onChange={(e) => setName(e.target.value)} autoFocus />
-        </Field>
-      </form>
-    </Dialog>
+      <Field label={t("keys.field.name")} htmlFor={nameId} error={error}>
+        <TextField id={nameId} value={name} invalid={!!error} onChange={(e) => setName(e.target.value)} autoFocus />
+      </Field>
+    </FormDialog>
   );
 }
 

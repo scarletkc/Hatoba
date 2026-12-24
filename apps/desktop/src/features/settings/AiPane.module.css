@@ -117,22 +117,6 @@
   padding-right: 8px;
 }
 
-.providerMain {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  padding: 9px 6px 9px 14px;
-  border: 0;
-  background: transparent;
-  text-align: left;
-}
-
-.providerMain:hover {
-  background: var(--fill);
-}
-
 /* The provider's logo (ProviderIcon) on a tile like an app icon's. */
 .providerIcon {
   width: 30px;
@@ -201,11 +185,6 @@
   flex: none;
   font-size: var(--icon-12);
   color: var(--fg3);
-}
-
-.providerDelete {
-  flex: none;
-  color: var(--fg2);
 }
 
 /* A field with a hint under it */

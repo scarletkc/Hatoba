@@ -1,9 +1,10 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState } from "react";
 import {
   ErrorText,
   Group,
   HintText,
   Icon,
+  Radio,
   Section,
   Sheet,
   SheetActions,
@@ -246,14 +247,5 @@ export function SkillImportDialog({
         </form>
       )}
     </Sheet>
-  );
-}
-
-function Radio({ checked, onSelect, children }: { checked: boolean; onSelect: () => void; children: ReactNode }) {
-  return (
-    <button type="button" role="radio" aria-checked={checked} className={s.radio} onClick={onSelect}>
-      <span className={cx(s.radioDot, checked && s.radioDotOn)} aria-hidden />
-      {children}
-    </button>
   );
 }

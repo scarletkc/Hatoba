@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -14,6 +15,7 @@ import {
   ErrorText,
   HintText,
   Icon,
+  IconButton,
   ListRow,
   Spinner,
   StatusLine,
@@ -79,20 +81,20 @@ export function AddButton({
 
   return (
     <>
-      <Tooltip label={label}>
-        <button
-          ref={ref}
-          type="button"
-          className={cx(s.button, anchor && s.buttonOpen)}
-          aria-haspopup="dialog"
-          aria-expanded={!!anchor}
-          data-add-trigger
-          onClick={toggle}
-        >
-          <Icon name="plus" size={14} />
-          {failed && <span className={s.failedDot} />}
-        </button>
-      </Tooltip>
+      <IconButton
+        ref={ref}
+        icon="plus"
+        size={14}
+        label={label}
+        active={!!anchor}
+        className={s.button}
+        aria-haspopup="dialog"
+        aria-expanded={!!anchor}
+        data-add-trigger
+        onClick={toggle}
+      >
+        {failed && <span className={s.failedDot} />}
+      </IconButton>
       {anchor && (
         <Popover
           anchor={anchor}
@@ -202,17 +204,25 @@ function McpList({
 function ManageItem({ onManage }: { onManage: () => void }) {
   const t = useT();
   return (
-    <button
-      type="button"
-      className={s.item}
-      data-item
+    <Item
+      icon="gear-six"
       onClick={() => {
         onManage();
         useApp.getState().openSettings(true, "ai");
       }}
     >
-      <Icon name="gear-six" className={s.itemIcon} />
       <span className={s.itemLabel}>{t("ai.tools.manage")}</span>
+    </Item>
+  );
+}
+
+/** A row that does something. The menu around it highlights it from the pointer and the arrow keys. */
+function Item({ icon, children, ...rest }: ComponentProps<"button"> & { icon: string }) {
+  return (
+    // eslint-disable-next-line no-restricted-syntax -- a row of the list, beside rows that hold a switch, a server's state or its error, which `Menu` has no place for
+    <button type="button" className={s.item} data-item {...rest}>
+      <Icon name={icon} className={s.itemIcon} />
+      {children}
     </button>
   );
 }
@@ -352,18 +362,9 @@ function MainView({
 
   if (view !== "main") {
     const head = (
-      <button
-        ref={backRow}
-        type="button"
-        className={s.item}
-        title={t("btn.back")}
-        aria-label={t("btn.back")}
-        data-item
-        onClick={goBack}
-      >
-        <Icon name="caret-left" className={s.itemIcon} />
+      <Item ref={backRow} icon="caret-left" title={t("btn.back")} aria-label={t("btn.back")} onClick={goBack}>
         <span className={cx(s.itemLabel, s.itemTitle)}>{view === "skills" ? t("ai.add.skills") : t("ai.tools")}</span>
-      </button>
+      </Item>
     );
     return (
       <div
@@ -384,13 +385,11 @@ function MainView({
   }
 
   const listItem = (list: List, icon: string, label: string, extra: ReactNode, title?: string) => (
-    <button
+    <Item
       ref={(el) => {
         opener.current[list] = el;
       }}
-      type="button"
-      className={s.item}
-      data-item
+      icon={icon}
       title={title}
       onClick={() => setView(list)}
       onKeyDown={(e) => {
@@ -399,24 +398,21 @@ function MainView({
         setView(list);
       }}
     >
-      <Icon name={icon} className={s.itemIcon} />
       <span className={s.itemLabel}>{label}</span>
       {extra}
       <Icon name="caret-right" size={12} className={s.itemCaret} />
-    </button>
+    </Item>
   );
 
   return (
     <>
-      <button type="button" className={s.item} data-item onClick={onAddFiles}>
-        <Icon name="paperclip" className={s.itemIcon} />
+      <Item icon="paperclip" onClick={onAddFiles}>
         <span className={s.itemLabel}>{t("ai.attach")}</span>
-      </button>
-      <button type="button" className={s.item} data-item onClick={() => onCommand(null)}>
-        <Icon name="terminal" className={s.itemIcon} />
+      </Item>
+      <Item icon="terminal" onClick={() => onCommand(null)}>
         <span className={s.itemLabel}>{t("ai.add.slash")}</span>
         <span className={s.itemHint}>/</span>
-      </button>
+      </Item>
       {/* The row toggles too, a larger target than the switch. */}
       <div
         className={cx(s.item, !terminal && s.itemDisabled)}
@@ -482,20 +478,17 @@ function SkillList({
       )}
       {skills?.length === 0 && <HintText className={s.note}>{t("ai.add.skillsEmpty")}</HintText>}
       {skills?.map((skill) => (
-        <button
+        <Item
           key={skill.name}
-          type="button"
-          className={s.item}
-          data-item
+          icon="book-open-text"
           title={skill.description || undefined}
           onClick={() => onPick(skill.name)}
         >
-          <Icon name="book-open-text" className={s.itemIcon} />
           <span className={s.itemText}>
             <span className={s.itemLabel}>/{skill.name}</span>
             {skill.description && <span className={cx(s.itemNote, s.itemClamp)}>{skill.description}</span>}
           </span>
-        </button>
+        </Item>
       ))}
       <div className={s.separator} />
       <ManageItem onManage={onManage} />

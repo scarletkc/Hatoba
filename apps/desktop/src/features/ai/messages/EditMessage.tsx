@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, WarningText, isImeEvent, toast } from "@hatoba/ui";
+import { Button, TextArea, WarningText, isImeEvent, toast } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { tooMuchMessage } from "../actions/attach";
@@ -84,12 +84,11 @@ export function EditMessage({
           ))}
         </div>
       )}
-      <textarea
+      <TextArea
         ref={ref}
-        className={cx(s.input, s.textarea, s.editInput)}
+        className={cx(s.textarea, s.editInput)}
         value={value}
         aria-label={t("ai.edit.label")}
-        spellCheck={false}
         rows={1}
         onChange={(e) => setValue(e.target.value)}
         onPaste={(e) => {

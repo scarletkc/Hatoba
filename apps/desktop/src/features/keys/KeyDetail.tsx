@@ -24,16 +24,16 @@ export function UsedHosts({ hosts, empty }: { hosts: HostView[]; empty: string }
         <HintText>{empty}</HintText>
       ) : (
         hosts.map((h) => (
-          <button
+          <LinkButton
             key={h.id}
-            type="button"
+            tone="plain"
             className={s.hostRow}
             aria-label={t("keys.detail.editHost", { name: h.name })}
             onClick={() => editHost(h.id)}
           >
             <StatusDot size={6} color={probe[h.id] ? "var(--green)" : "var(--fg3)"} />
             <span className={s.hostName}>{h.name}</span>
-          </button>
+          </LinkButton>
         ))
       )}
     </div>

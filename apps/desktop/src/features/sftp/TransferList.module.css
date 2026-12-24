@@ -52,7 +52,6 @@
 /* Overhangs the name's line rather than making it taller. */
 .close {
   margin: -2px 0;
-  color: var(--fg2);
 }
 
 .track {
