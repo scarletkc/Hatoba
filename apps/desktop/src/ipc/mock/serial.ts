@@ -1,7 +1,7 @@
 import type { HatobaApi } from "../api";
 import { FRAME_CLOSED, FRAME_DATA, type SerialHostView, type SerialPortView } from "../types";
 import { FakeConsole } from "./fakeConsole";
-import { checkNotes, delay, fail, frame, sessionStates, type MockDeps } from "./shared";
+import { checkName, checkNotes, delay, fail, frame, liveGroup, sessionStates, type MockDeps } from "./shared";
 
 /** What plays each failure: a port another program has open, and one whose adapter is not plugged in. */
 const BUSY_PORT = "COM1";
@@ -43,6 +43,7 @@ export function createSerialMock(ctx: MockDeps): SerialApi {
     },
     serial_host_save: async (input) => {
       ctx.needUnlocked();
+      checkName(input.name);
       checkNotes(input.ai_notes);
       const { id: hid, ...fields } = input;
       const name = input.name.trim() || input.serial_port;
@@ -52,6 +53,7 @@ export function createSerialMock(ctx: MockDeps): SerialApi {
       const view: SerialHostView = {
         ...fields,
         name,
+        group_id: liveGroup(state, input.group_id),
         id: existing?.id ?? ctx.id("s"),
         sort: existing?.sort ?? ctx.placeNewHost(),
         updated_at: Date.now(),

@@ -6,7 +6,7 @@ export type Probe =
   | { status: "idle" }
   | { status: "testing" }
   | { status: "ok"; result: SyncTestResult }
-  | { status: "failed"; message: string; offline?: boolean };
+  | { status: "failed"; message: string; error?: AppError };
 
 export interface WorkerForm {
   url: string;
@@ -99,9 +99,3 @@ export const EMPTY_DEPLOY: DeployForm = {
   runError: null,
   url: null,
 };
-
-export function normalizeWorkerUrl(raw: string): string {
-  const trimmed = raw.trim().replace(/\/+$/, "");
-  if (!trimmed) return "";
-  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-}

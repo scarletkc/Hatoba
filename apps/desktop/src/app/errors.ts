@@ -19,6 +19,8 @@ export function errorMessage(t: T, e: unknown, ctx: Context = {}): string {
       return sshErrorMessage(t, err);
     case "key_parse":
       return err.key_kind ? t(`key.err.${err.key_kind}` as MessageKey) : t("err.key_parse");
+    case "key_exists":
+      return t("err.key_exists", { name: err.detail });
     case "cloudflare_permission":
       // The dashboard's names for the permissions, which are not translated.
       return t("err.cloudflare_permission", {

@@ -39,6 +39,7 @@ import {
 import {
   handleHostSaveError,
   hostDraft,
+  isDeleted,
   proxyDeleted,
   sharedHostForm,
   useDeleteHost,
@@ -157,7 +158,9 @@ export function HostEditPage({
   const validate = (): Errors => {
     const e: Errors = validateHostFields(t, form);
     if (form.authKind === "key" && !form.keyId) e.key = t("hosts.err.keyRequired");
-    if (form.jumpHostId) {
+    else if (form.authKind === "key" && isDeleted(keys, form.keyId)) e.key = t("hosts.err.keyDeleted");
+    if (isDeleted(hosts, form.jumpHostId)) e.jump = t("hosts.err.jumpDeleted");
+    else if (form.jumpHostId) {
       if (form.jumpHostId === hostId) e.jump = t("hosts.err.jumpSelf");
       else if (hostId && jumpChainReaches(hosts, form.jumpHostId, hostId)) e.jump = t("hosts.err.jumpLoop");
     }
@@ -248,15 +251,17 @@ export function HostEditPage({
 
   const onKeyDown = useHostEditorShortcuts(form, save, goBack);
 
-  const keyOptions: SelectOption<string | null>[] = keys.map((k) => ({
-    value: k.id,
-    label: k.name,
-    hint: keyTypeLabel(k),
-    monoHint: true,
-  }));
+  const keyOptions: SelectOption<string | null>[] = [
+    ...keys.map((k) => ({ value: k.id, label: k.name, hint: keyTypeLabel(k), monoHint: true })),
+    ...(isDeleted(keys, form.keyId) ? [{ value: form.keyId, label: t("hosts.f.keyDeleted") }] : []),
+  ];
   const jumpOptions: SelectOption<string | null>[] = useMemo(
-    () => [{ value: null, label: t("hosts.f.none") }, ...hosts.filter((h) => h.id !== hostId).map(hostOption)],
-    [hosts, hostId, t],
+    () => [
+      { value: null, label: t("hosts.f.none") },
+      ...hosts.filter((h) => h.id !== hostId).map(hostOption),
+      ...(isDeleted(hosts, form.jumpHostId) ? [{ value: form.jumpHostId, label: t("hosts.f.jumpDeleted") }] : []),
+    ],
+    [hosts, hostId, form.jumpHostId, t],
   );
 
   if (hostId && !host) return <HostNotFound onBack={goBack} />;

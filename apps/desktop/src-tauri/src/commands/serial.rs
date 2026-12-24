@@ -5,10 +5,10 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 
 use crate::commands::hosts::{
-    MAX_NAME_CHARS, all_names, change_vault, check_ai_notes, check_group, check_item_size,
-    copy_name, tags_from_input,
+    MAX_NAME_CHARS, all_names, change_vault, check_ai_notes, check_item_size, copy_name,
+    tags_from_input,
 };
-use crate::convert::{serial_host_view, serial_host_views};
+use crate::convert::{live_group, serial_host_view, serial_host_views};
 use crate::device::{self, DeviceEvent};
 use crate::dto::{
     SerialFlowControl, SerialHostInput, SerialHostView, SerialParity, SerialPortView,
@@ -65,7 +65,6 @@ pub fn serial_host_from_input(
         return Err(AppError::invalid("stop_bits", "stop bits must be 1 or 2"));
     }
     check_ai_notes(&input.ai_notes)?;
-    check_group(input.group_id.as_deref(), vault)?;
     Ok(SerialHost {
         name,
         baud_rate: input.baud_rate,
@@ -73,7 +72,7 @@ pub fn serial_host_from_input(
         parity: input.parity.into(),
         stop_bits: input.stop_bits,
         flow_control: input.flow_control.into(),
-        group_id: input.group_id.clone(),
+        group_id: live_group(input.group_id.as_deref(), vault),
         tags: tags_from_input(&input.tags),
         favorite: input.favorite,
         sort: existing.map_or(0, |h| h.sort),
@@ -337,10 +336,12 @@ mod tests {
         assert_eq!(bad(|i| i.baud_rate = 0).as_deref(), Some("baud_rate"));
         assert_eq!(bad(|i| i.data_bits = 9).as_deref(), Some("data_bits"));
         assert_eq!(bad(|i| i.stop_bits = 0).as_deref(), Some("stop_bits"));
-        assert_eq!(
-            bad(|i| i.group_id = Some("nope".into())).as_deref(),
-            Some("group_id")
-        );
+        let regrouped = SerialHostInput {
+            group_id: Some("deleted-elsewhere".into()),
+            ..input()
+        };
+        let host = serial_host_from_input(&regrouped, None, &v).unwrap();
+        assert_eq!(host.group_id, None);
         assert_eq!(checked_serial_port(Some(" COM3 ")).unwrap(), Some("COM3"));
         assert_eq!(checked_serial_port(Some(" ")).unwrap(), None);
         assert!(checked_serial_port(Some("COM3\0")).is_err());

@@ -176,6 +176,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | Device default | 裝置預設 |
 | No proxy | 不使用代理 |
 | Deleted proxy | 已刪除的代理 |
+| Deleted key | 已刪除的金鑰 |
+| Deleted jump host | 已刪除的跳板機 |
 | Manage Proxies | 管理代理 |
 
 ### Environment variables

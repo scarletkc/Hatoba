@@ -252,6 +252,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | Connection failed. Check the URL and your network. | 連線失敗，請檢查位址和網路。 |
 | Enter the full Worker address, e.g. https://hatoba-sync.example.workers.dev. | 請輸入完整的 Worker 位址，例如 https://hatoba-sync.example.workers.dev。 |
 | Enter the full server address, e.g. https://sync.example.com. | 請輸入完整的伺服器位址，例如 https://sync.example.com。 |
+| The address must start with https://. Only localhost and 127.0.0.1 can use http://. | 位址必須以 https:// 開頭。只有 localhost 和 127.0.0.1 可以用 http://。 |
+| The address can’t contain a username, a password, “?” or “#”. | 位址裡不能有使用者名稱、密碼，也不能有「?」或「#」。 |
 | Incorrect master password. | 主密碼不正確。 |
 | Cancelled. | 已取消。 |
 
@@ -284,7 +286,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | This account has no Hatoba Worker with this name, or it holds no vault. Check the account and the Worker name. | 這個帳戶中找不到這個名稱的 Hatoba Worker，或者它沒有儲存保險庫。請檢查帳戶和 Worker 名稱。 |
 | This Worker is newer than the one in this version of Hatoba, and Hatoba won’t replace it with an older one. | 這個 Worker 比這個版本的 Hatoba 內建的更新，Hatoba 不會用舊版本取代它。 |
 | This build of Hatoba doesn’t include the sync Worker, so it can’t deploy it. Use another way to deploy. | 這個版本的 Hatoba 沒有內建同步 Worker，無法一鍵部署。請改用其他部署方式。 |
-| This token can’t edit D1. Add “Account · D1 · Edit” to it in Cloudflare. | 這個權杖沒有 D1 編輯權限。請在 Cloudflare 中為它新增「Account · D1 · Edit」。 |
+| This token lacks the “{permission}” permission. Add it to the token in Cloudflare, then try again. | 這個權杖缺少「{permission}」權限。請在 Cloudflare 中編輯權杖加上它，然後重試。 |
 | Can’t reach Cloudflare. Check your network and try again. | 無法連線到 Cloudflare，請檢查網路後重試。 |
 | Cloud Sync | 雲端同步 |
 | Restore from Cloud | 從雲端還原 |

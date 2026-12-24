@@ -62,10 +62,10 @@ Other labels: **Select All**, **Select None**.
 Other labels: **Username**, **Organization & Network**.
 
 - **Test Connection** connects with the form's values without saving them: it signs in (asking for a password it lacks), checks the host key, shows the latency, and disconnects.
-- **Delete Host** is at the bottom of the editor for an existing host.
+- **Delete Host** is at the bottom of a saved host's editor.
 - **Notes** are for you only. **AI Notes** go to the AI assistant in every request of a conversation on the host; see `references/ai-instructions.md`.
-- A host's port forwards are on the **Port Forwarding** page, not in the editor; see `references/port-forwarding.md`.
-- **Environment Variables** are sent to the server when a terminal opens; see Environment variables below.
+- A host's port forwards are on the **Port Forwarding** page: `references/port-forwarding.md`.
+- **Environment Variables** are sent to the server when a terminal opens (see below).
 
 ## Authentication methods
 
@@ -75,7 +75,7 @@ Other labels: **Username**, **Organization & Network**.
 - **Key**: choose a key from the Keys page (**Choose a key…**; **Manage Keys** opens the Keys page). RSA, Ed25519, ECDSA and ML-DSA hybrid keys work. A passphrase saved with the key is used; otherwise Hatoba asks for it when connecting (**Enter the key passphrase**) and does not save it.
 - **Ask Each Time**, or **Password** with none saved: Hatoba asks at every connection and never saves the password.
 - **SSH Agent**: uses the keys in an SSH agent. On Windows: the OpenSSH Authentication Agent service (it must be running), or Bitwarden's or 1Password's agent in its place. On macOS and Linux: the agent `ssh` uses, named by `IdentityAgent` in `~/.ssh/config` or by `SSH_AUTH_SOCK`, also when only `~/.zshrc` or `~/.bashrc` exports it. Pageant is not supported.
-- Servers that ask for a second factor (keyboard-interactive, such as a one-time code) show a dialog titled **Additional verification required** with a **Verify** button. This needs no setting.
+- Servers that ask for a second factor (keyboard-interactive, such as a one-time code) show a dialog titled **Additional verification required** with a **Verify** button.
 - Deleting a key switches the hosts that used it to **Ask Each Time**.
 
 ## Jump host
@@ -90,7 +90,7 @@ Other labels: **Username**, **Organization & Network**.
 - **No proxy**: always connect directly.
 - A saved proxy, by name.
 
-With a jump host, the jump host's own choice applies and the picker is disabled. Quick connections use this device's default. The host list's reachability dots go through the same proxy. **Manage Proxies** opens Settings → Proxies (`references/settings.md`). Deleting a proxy switches the hosts that named it to **Device default**. When the proxy of a host, or this device's default, was deleted on another device, the picker shows **Deleted proxy** and connecting fails until another one is chosen.
+With a jump host, the jump host's own choice applies and the picker is disabled. Quick connections use this device's default. The host list's reachability dots go through the same proxy. **Manage Proxies** opens Settings → Proxies (`references/settings.md`). Deleting a proxy switches the hosts that named it to **Device default**. If another device deleted a host's proxy, key or jump host, or this device's default proxy, the picker shows **Deleted proxy**, **Deleted key** or **Deleted jump host**, and connecting fails until another one is chosen.
 
 ## Environment variables
 

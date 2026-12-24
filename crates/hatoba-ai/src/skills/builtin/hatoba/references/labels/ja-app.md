@@ -176,6 +176,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Device default | デバイスの既定 |
 | No proxy | プロキシなし |
 | Deleted proxy | 削除されたプロキシ |
+| Deleted key | 削除された鍵 |
+| Deleted jump host | 削除された踏み台 |
 | Manage Proxies | プロキシを管理 |
 
 ### Environment variables

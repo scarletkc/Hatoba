@@ -90,6 +90,9 @@ pub enum Error {
     Protocol(String),
     #[error("invalid URL or identifier: {0}")]
     InvalidUrl(String),
+    /// Names the setup form's field that holds the malformed ID.
+    #[error("malformed {0}")]
+    InvalidIdentifier(&'static str),
     #[error("the Cloudflare API token lacks D1 permissions")]
     D1Permission,
     #[error("not supported by this sync backend")]
@@ -166,6 +169,7 @@ impl Error {
             Self::Server(_) => "server",
             Self::Protocol(_) => "protocol",
             Self::InvalidUrl(_) => "invalid_url",
+            Self::InvalidIdentifier(_) => "invalid_identifier",
             Self::D1Permission => "d1_permission",
             Self::Unsupported => "unsupported",
             Self::Cancelled => "cancelled",

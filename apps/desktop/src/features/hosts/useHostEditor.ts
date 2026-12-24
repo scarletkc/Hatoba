@@ -9,6 +9,7 @@ import type { ProxyMode, ProxyView, TelnetHostView } from "@/ipc/types";
 import { HOST_NOTES_MAX_BYTES } from "@/lib/ai/instructions";
 import { byteCount } from "@/lib/bytes";
 import type { HostDraft } from "@/lib/hostDraft";
+import { NAME_MAX_CHARS, addressInvalid, nameTooLong } from "@/lib/hostInput";
 import { useHostsUi } from "./ui";
 
 type Tr = ReturnType<typeof useT>;
@@ -102,27 +103,67 @@ export function hostDraft(
   };
 }
 
-/** A saved proxy the host names that no longer exists, deleted here or on another device. */
+/** A saved key, jump host or proxy the host names that no longer exists, deleted here or on another device. */
+export const isDeleted = (saved: { id: string }[], id: string | null) => id !== null && !saved.some((x) => x.id === id);
+
 export const proxyDeleted = (proxies: ProxyView[], form: { proxyMode: ProxyMode; proxyId: string | null }) =>
-  form.proxyMode === "proxy" && !proxies.some((p) => p.id === form.proxyId);
+  form.proxyMode === "proxy" && isDeleted(proxies, form.proxyId);
 
 export function validateHostFields(
   t: Tr,
-  form: { address: string; port: string; aiNotes: string },
-): { address?: string; port?: string; aiNotes?: string } {
-  const e: { address?: string; port?: string; aiNotes?: string } = {};
-  if (!form.address.trim()) e.address = t("hosts.err.addressRequired");
+  form: { name: string; address: string; port: string; aiNotes: string },
+): { name?: string; address?: string; port?: string; aiNotes?: string } {
   const n = Number(form.port);
-  if (!/^\d+$/.test(form.port.trim()) || n < 1 || n > 65535) e.port = t("hosts.err.portInvalid");
-  e.aiNotes = aiNotesProblem(t, form.aiNotes);
-  return e;
+  return {
+    name: nameProblem(t, form.name),
+    address: form.address.trim() ? addressProblem(t, form.address) : t("hosts.err.addressRequired"),
+    port: !/^\d+$/.test(form.port.trim()) || n < 1 || n > 65535 ? refusal(t, "port") : undefined,
+    aiNotes: aiNotesProblem(t, form.aiNotes),
+  };
 }
 
+export const nameProblem = (t: Tr, name: string) => (nameTooLong(name) ? refusal(t, "name") : undefined);
+
+export const addressProblem = (t: Tr, address: string) => (addressInvalid(address) ? refusal(t, "address") : undefined);
+
 /** The field says so itself; this only keeps the form from saving. */
-export function aiNotesProblem(t: Tr, aiNotes: string): string | undefined {
-  return byteCount(aiNotes) > HOST_NOTES_MAX_BYTES
-    ? t("ai.instructions.tooLong", { max: HOST_NOTES_MAX_BYTES.toLocaleString(t.locale) })
-    : undefined;
+export const aiNotesProblem = (t: Tr, aiNotes: string) =>
+  byteCount(aiNotes) > HOST_NOTES_MAX_BYTES ? refusal(t, "ai_notes") : undefined;
+
+/**
+ * Why Rust refuses `field` of a host or a port forward. The forms check what they can before they save, and what they
+ * can't comes back from the save: a key that sync deleted a moment ago, or a Telnet password that is too long.
+ */
+function refusal(t: Tr, field: string | null): string | undefined {
+  switch (field) {
+    case "name":
+      return t("hosts.err.nameTooLong", { n: NAME_MAX_CHARS });
+    case "address":
+    case "bind_address":
+    case "dest_host":
+      return t("hosts.err.addressInvalid");
+    case "port":
+      return t("hosts.err.portInvalid");
+    case "dest_port":
+      return t("hosts.fwd.err.destPort");
+    case "username":
+    case "password":
+      return t("settings.proxy.err.tooLong");
+    case "key_id":
+      return t("hosts.err.keyDeleted");
+    case "jump_host_id":
+      return t("hosts.err.jumpDeleted");
+    case "proxy_id":
+      return t("hosts.err.proxyDeleted");
+    case "serial_port":
+      return t("err.serial_not_found");
+    case "baud_rate":
+      return t("hosts.err.baudRateInvalid");
+    case "ai_notes":
+      return t("ai.instructions.tooLong", { max: HOST_NOTES_MAX_BYTES.toLocaleString(t.locale) });
+    case "host":
+      return t("hosts.err.tooLarge");
+  }
 }
 
 export interface HostEditor<Form, Field extends string> {
@@ -149,9 +190,9 @@ function watchPage(): () => boolean {
   return () => useApp.getState().page === page;
 }
 
-function saveProblem(t: Tr, err: unknown): string {
+export function saveProblem(t: Tr, err: unknown): string {
   const ae = toAppError(err);
-  return ae.code === "invalid_input" && ae.field === "host" ? t("hosts.err.tooLarge") : errorMessage(t, err);
+  return (ae.code === "invalid_input" && refusal(t, ae.field)) || errorMessage(t, err);
 }
 
 /** The state the host editors share. `back` is the group the hosts page goes back to. */
@@ -204,7 +245,7 @@ export function handleHostSaveError<Field extends string>(
 ) {
   const ae = toAppError(err);
   const field = ae.code === "invalid_input" && ae.field ? fields[ae.field] : undefined;
-  if (field) showErrors({ [field]: errorMessage(t, err) } as Partial<Record<Field, string>>);
+  if (field) showErrors({ [field]: saveProblem(t, err) } as Partial<Record<Field, string>>);
   else toast(saveProblem(t, err), "error");
 }
 

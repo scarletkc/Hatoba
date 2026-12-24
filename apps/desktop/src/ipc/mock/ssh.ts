@@ -16,6 +16,8 @@ import * as D from "./data";
 import { mockStats } from "./data";
 import {
   atAddress,
+  checkAddress,
+  checkName,
   delay,
   fail,
   frame,
@@ -472,11 +474,18 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
 
     forwards_list_all: async () => [...forwards],
     forward_save: async (input) => {
+      const bind_address = input.bind_address || (input.kind === "remote" ? "localhost" : "127.0.0.1");
+      checkName(input.name);
+      checkAddress("bind_address", bind_address);
+      if (input.kind !== "dynamic") {
+        checkAddress("dest_host", input.dest_host);
+        if (!input.dest_port) fail("invalid_input", "destination port is required", { field: "dest_port" });
+      }
       const f: ForwardView = {
         ...input,
         id: input.id ?? id("f"),
         name: input.name.trim(),
-        bind_address: input.bind_address || (input.kind === "remote" ? "localhost" : "127.0.0.1"),
+        bind_address,
         ...(input.kind === "dynamic" && { dest_host: "", dest_port: 0 }),
       };
       forwards = input.id ? forwards.map((x) => (x.id === f.id ? f : x)) : [...forwards, f];
