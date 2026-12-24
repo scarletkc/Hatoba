@@ -141,6 +141,18 @@ describe("generated titles", () => {
     expect(ipc.title).toHaveBeenCalledTimes(2);
   });
 
+  it("that fail after the answer are asked for once more too", async () => {
+    let fail!: (e: unknown) => void;
+    ipc.title.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    await exchange(view.title, "completed");
+    expect(ipc.title).toHaveBeenCalledOnce();
+
+    fail({ kind: "ai", message: "overloaded" });
+    await flush();
+    expect(ipc.title).toHaveBeenCalledTimes(2);
+    expect(getSlot(HOME_SLOT).conversation?.title).toBe("Site outage");
+  });
+
   it("that failed again are left alone", async () => {
     ipc.title.mockRejectedValue({ kind: "ai", message: "no such model" });
     await exchange(view.title, "completed");

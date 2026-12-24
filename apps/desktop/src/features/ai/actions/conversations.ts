@@ -118,26 +118,32 @@ export async function renameConversation(id: string, title: string) {
  * first line, and Rust asks for none once the title is another.
  */
 export function generateTitle(id: string, context: AiTurnContext) {
-  askForTitle(id, context, () => failedTitles.add(id));
+  firstTitles.set(id, askForTitle(id, context));
 }
 
 /**
  * Once a turn got its answer. What failed the title, such as an overloaded provider, may have failed the message
- * too, which goes again by itself while a title does not.
+ * too, which goes again by itself while a title does not. The title can fail after the answer, since the quick
+ * model can be on another provider.
  */
-export function retryFailedTitle(id: string, context: AiTurnContext) {
-  if (failedTitles.has(id)) askForTitle(id, context, () => {});
+export async function retryFailedTitle(id: string, context: AiTurnContext) {
+  const first = firstTitles.get(id);
+  firstTitles.delete(id);
+  if ((await first) === "failed") void askForTitle(id, context);
 }
 
-const failedTitles = new Set<string>();
+const firstTitles = new Map<string, Promise<"done" | "failed">>();
 
-function askForTitle(id: string, context: AiTurnContext, onFailure: () => void) {
-  failedTitles.delete(id);
-  if (!useApp.getState().prefs.ai_generate_titles) return;
-  // Rust sends no notes with the request, so it needs no screen.
-  api
-    .ai_conversation_generate_title(id, { ...context, screen: null })
-    .then((view) => view && conversationEdited(view), onFailure);
+async function askForTitle(id: string, context: AiTurnContext) {
+  if (!useApp.getState().prefs.ai_generate_titles) return "done";
+  try {
+    // Rust sends no notes with the request, so it needs no screen.
+    const view = await api.ai_conversation_generate_title(id, { ...context, screen: null });
+    if (view) conversationEdited(view);
+    return "done";
+  } catch {
+    return "failed";
+  }
 }
 
 export async function pinConversation(id: string, pinned: boolean) {

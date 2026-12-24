@@ -71,7 +71,7 @@ async function afterTurn(slotId: string, reason: AiTurnEndReason, stoppedByUser:
   if (useAi.getState().history) void loadHistory();
   const convId = getSlot(slotId).conversationId;
   if (reason === "stopped") await reloadSlot(slotId);
-  else if (convId && reason !== "error") retryFailedTitle(convId, context);
+  else if (convId && reason !== "error") void retryFailedTitle(convId, context);
   // The conversation may have moved meanwhile (Connect to host); its queued message moved with it.
   const target = (convId && slotOf(convId)) || slotId;
   const continues = sendsQueued(reason, stoppedByUser) && !!getSlot(target).queued;
