@@ -52,6 +52,7 @@ const reply = (finish: AiFinish, reasoning: string | null = null): AiEntryView =
   tool_calls: [],
   finish,
   usage: null,
+  interrupted: false,
 });
 const slot = (entries: AiEntryView[], outcome: Slot["outcome"] = null): Slot => ({
   ...blankSlot(),
@@ -73,6 +74,31 @@ describe("a reply without an answer", () => {
     const text = render(slot([user, reply("tool_calls")], { reason: "empty" }));
     expect(text).toContain("The model ended its reply without an answer.");
     expect(text).not.toContain("The model gave no answer.");
+  });
+});
+
+describe("a stopped reply", () => {
+  const stopped = (text: string): AiEntryView => ({
+    ...(reply("stop") as Extract<AiEntryView, { role: "assistant" }>),
+    text,
+    interrupted: true,
+  });
+
+  it("still says so after the conversation is opened again, which has no outcome", () => {
+    expect(render(slot([user, stopped("The disk is 4")]))).toMatch(/The disk is 4.*Stopped$/);
+  });
+
+  it("shows only that when none of it had arrived", () => {
+    const text = render(slot([user, stopped("")]));
+    expect(text).toContain("Stopped");
+    expect(text).not.toContain("The model gave no answer.");
+  });
+
+  it("leaves it to the divider of the next message", () => {
+    const next: AiEntryView = { ...user, entry_id: "u2", text: `${noteBlock({ kind: "interrupted" })}\n\nnever mind` };
+    const text = render(slot([user, stopped(""), next]));
+    expect(text).toContain("Previous reply stopped");
+    expect(text).not.toMatch(/Stopped/);
   });
 });
 

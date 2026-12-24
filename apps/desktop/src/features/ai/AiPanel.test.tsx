@@ -160,6 +160,7 @@ function makeEntries(rounds: number): AiEntryView[] {
         cache_read_tokens: 0,
         cache_write_tokens: 0,
       },
+      interrupted: false,
     });
     list.push({
       role: "tool",
@@ -187,6 +188,7 @@ function makeEntries(rounds: number): AiEntryView[] {
         cache_read_tokens: 0,
         cache_write_tokens: 0,
       },
+      interrupted: false,
     });
   }
   return list;

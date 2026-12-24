@@ -69,6 +69,7 @@ pub fn entry_view(entry_id: &str, entry: &AiEntry) -> AiEntryView {
                 cache_read_tokens: u.cache_read_tokens,
                 cache_write_tokens: u.cache_write_tokens,
             }),
+            interrupted: a.interrupted,
         },
         EntryBody::Tool {
             tool_call_id,

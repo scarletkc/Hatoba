@@ -131,3 +131,27 @@ describe("the lists of MCP tools and skills", () => {
     }
   });
 });
+
+it("keeps that a reply was stopped before any of it arrived, as Rust does", async () => {
+  vi.useFakeTimers();
+  // Long enough for a call's delays, and too short for the first word of a reply.
+  const settle = async <T>(call: Promise<T>) => {
+    await vi.advanceTimersByTimeAsync(300);
+    return call;
+  };
+  try {
+    const mock = createAiMock({ providers: async () => [PROVIDER], settings: async () => ({}) as AiSettingsView });
+    const send = (id: string | null, text: string) =>
+      settle(mock.ai_send({ conversation_id: id, text, context: CONTEXT }, () => {}));
+    const { id } = (await send(null, "hello")).conversation;
+    await settle(mock.ai_stop(id));
+    const { entries } = await settle(mock.ai_conversation_get(id));
+    expect(entries.at(-1)).toMatchObject({ role: "assistant", text: "", tool_calls: [], interrupted: true });
+    const { user_entry } = await send(id, "again");
+    expect(parseMessage(user_entry.role === "user" ? user_entry.text : "").notes).toContainEqual({
+      kind: "interrupted",
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});

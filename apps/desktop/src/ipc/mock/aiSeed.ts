@@ -60,6 +60,7 @@ export function createAiSeed(ctx: AiMockCtx) {
           cache_read_tokens: 0,
           cache_write_tokens: 3100,
         },
+        interrupted: false,
         ...opts,
       };
       replyTerminal.set(entry.entry_id, true);
@@ -428,6 +429,7 @@ export function createAiSeed(ctx: AiMockCtx) {
         cache_read_tokens: 3600,
         cache_write_tokens: 400,
       },
+      interrupted: false,
     };
     replyTerminal.set(entry.entry_id, true);
     c.entries.push(entry);

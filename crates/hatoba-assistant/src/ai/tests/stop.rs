@@ -75,9 +75,7 @@ fn a_stop_keeps_the_text_and_the_complete_calls_that_streamed() {
         name: "run_command".into(),
         arguments: r#"{"command":"df -h"}"#.into(),
     };
-    let entry = streamed("Checking.", vec![call.clone()])
-        .into_entry(false)
-        .unwrap();
+    let entry = streamed("Checking.", vec![call.clone()]).into_entry(false);
     assert_eq!(
         entry,
         AssistantEntry {
@@ -92,13 +90,9 @@ fn a_stop_keeps_the_text_and_the_complete_calls_that_streamed() {
             ..AssistantEntry::default()
         }
     );
-    let entry = streamed("", vec![call]).into_entry(true).unwrap();
+    let entry = streamed("", vec![call]).into_entry(true);
     assert!(entry.text.is_empty() && entry.finish == Finish::ToolCalls);
-    assert_eq!(
-        streamed("Hi", vec![]).into_entry(true).unwrap().finish,
-        Finish::Stop
-    );
-    assert_eq!(streamed(" \n", vec![]).into_entry(true), None);
+    assert_eq!(streamed("Hi", vec![]).into_entry(true).finish, Finish::Stop);
 }
 
 /// The turn's task runs on another thread and acts the moment a stop cancels it: its request ends,
@@ -176,8 +170,10 @@ async fn a_stop_keeps_the_text_when_the_task_acts_first() {
 }
 
 #[tokio::test]
-async fn stopping_before_any_text_stores_nothing() {
-    let (base_url, _) = stalling_server(&[json!(
+async fn stopping_before_any_text_keeps_that_it_was_stopped() {
+    use hatoba_ai::tools::interrupted_block;
+
+    let (base_url, bodies) = stalling_server(&[json!(
         {"choices": [{"index": 0, "delta": {"reasoning_content": "Thinking"}}]}
     )])
     .await;
@@ -193,9 +189,32 @@ async fn stopping_before_any_text_stores_nothing() {
     assert_eq!(sink.ended().await, AiTurnEndReason::Stopped);
     f.idle(&conv).await;
     let entries = f.entries(&conv);
-    assert_eq!(entries.len(), 1);
-    assert!(matches!(&entries[0].body, EntryBody::User { .. }));
-    assert!(sink.entries().is_empty());
+    assert_eq!(entries.len(), 2);
+    assert_eq!(
+        entries[1].body,
+        EntryBody::Assistant(AssistantEntry {
+            provider_id: f.provider_id.clone(),
+            model_id: "m1".into(),
+            terminal: Some(true),
+            interrupted: true,
+            ..AssistantEntry::default()
+        })
+    );
+    assert!(matches!(
+        sink.entries().as_slice(),
+        [AiEntryView::Assistant { text, interrupted: true, .. }] if text.is_empty()
+    ));
+
+    // The next message says so, and its request carries no empty reply.
+    let (_, ended) = f.exchange(Some(&conv), "never mind", f.context()).await;
+    assert_eq!(ended, AiTurnEndReason::Completed);
+    let noted = format!("{}never mind", interrupted_block());
+    assert_eq!(f.user_texts(&conv), [manual("hello"), noted.clone()]);
+    let bodies = bodies.lock().unwrap().clone();
+    let sent = messages(&bodies[1]);
+    assert_eq!(sent.len(), 3);
+    assert_eq!(sent[1], json!({"role": "user", "content": manual("hello")}));
+    assert_eq!(sent[2], json!({"role": "user", "content": noted}));
 }
 
 #[tokio::test]
@@ -570,16 +589,14 @@ async fn sending_while_a_turn_runs_stops_it_first() {
     f.idle(&conv).await;
 
     let entries = f.entries(&conv);
-    assert_eq!(entries.len(), 3);
+    assert_eq!(entries.len(), 4);
     assert!(matches!(&entries[0].body, EntryBody::User { text, .. } if *text == manual("one")));
-    assert!(matches!(&entries[1].body, EntryBody::User { text, .. } if text == "two"));
-    assert!(matches!(&entries[2].body, EntryBody::Assistant(a) if a.text == "fast"));
     assert!(
-        !first
-            .events()
-            .iter()
-            .any(|e| matches!(e, AiTurnEvent::Entry { .. }))
+        matches!(&entries[1].body, EntryBody::Assistant(a) if a.text.is_empty() && a.interrupted)
     );
+    let noted = format!("{}two", hatoba_ai::tools::interrupted_block());
+    assert!(matches!(&entries[2].body, EntryBody::User { text, .. } if *text == noted));
+    assert!(matches!(&entries[3].body, EntryBody::Assistant(a) if a.text == "fast"));
 }
 
 #[tokio::test]

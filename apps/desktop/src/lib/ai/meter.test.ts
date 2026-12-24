@@ -28,6 +28,7 @@ const assistant = (
   tool_calls: [],
   finish: "stop",
   usage: usage && { cache_read_tokens: 0, cache_write_tokens: 0, ...usage },
+  interrupted: false,
 });
 const M1 = { provider_id: "p", model_id: "m1" };
 

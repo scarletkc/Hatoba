@@ -5,6 +5,7 @@ import {
   editedFiles,
   entriesBefore,
   laterContextStart,
+  endsStopped,
   laterMessages,
   LOCAL_ENTRY,
   newTurn,
@@ -33,6 +34,18 @@ const assistant: AiEntryView = {
   ],
   finish: "tool_calls",
   usage: { input_tokens: 10, output_tokens: 5, estimated: false, cache_read_tokens: 8, cache_write_tokens: 1 },
+  interrupted: false,
+};
+
+const blank: AiEntryView = {
+  ...assistant,
+  entry_id: "e9",
+  text: "",
+  reasoning: null,
+  tool_calls: [],
+  finish: "stop",
+  usage: null,
+  interrupted: true,
 };
 
 describe("reduceTurnEvent", () => {
@@ -103,6 +116,7 @@ describe("reduceTurnEvent", () => {
       tool_calls: [],
       finish: "stop",
       usage: null,
+      interrupted: true,
     };
     const s = run(
       [
@@ -220,6 +234,36 @@ describe("edit and resend", () => {
     expect(laterMessages(entries, "u1")).toBe(2);
     expect(laterMessages(entries, "u2")).toBe(0);
     expect(laterMessages(entries, "missing")).toBe(0);
+  });
+
+  it("doesn't count a reply that was stopped before any of it arrived, which nothing shows", () => {
+    expect(laterMessages([...entries, blank], "u2")).toBe(0);
+  });
+});
+
+describe("a stopped turn", () => {
+  const user: AiEntryView = { role: "user", entry_id: "u1", created_at: 0, text: "df?" };
+  const result = (call: string, status: "ok" | "cancelled"): AiEntryView => ({
+    role: "tool",
+    entry_id: `t-${call}`,
+    created_at: 0,
+    tool_call_id: call,
+    status,
+    content: "",
+    auto: null,
+  });
+
+  it("is told from its entries, also when only the stop was stored", () => {
+    expect(endsStopped([user, { ...assistant, tool_calls: [], interrupted: true }])).toBe(true);
+    expect(endsStopped([user, blank])).toBe(true);
+    expect(endsStopped([user, assistant, result("c1", "cancelled"), result("c2", "ok")])).toBe(true);
+  });
+
+  it("is over once the conversation went on, and isn't one that ended by itself", () => {
+    expect(endsStopped([])).toBe(false);
+    expect(endsStopped([user, blank, { ...user, entry_id: "u2" }])).toBe(false);
+    expect(endsStopped([user, assistant, result("c1", "ok"), result("c2", "ok")])).toBe(false);
+    expect(endsStopped([user, assistant, result("c1", "cancelled"), { ...assistant, entry_id: "e3" }])).toBe(false);
   });
 });
 

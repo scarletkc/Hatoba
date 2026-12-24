@@ -39,6 +39,7 @@ const entries: AiEntryView[] = [
     ],
     finish: "tool_calls",
     usage: null,
+    interrupted: false,
   },
   {
     role: "tool",
@@ -170,11 +171,33 @@ describe("Markdown export", () => {
       tool_calls: [],
       finish: "stop",
       usage: null,
+      interrupted: false,
     };
     const out = conversationMarkdown({ conversation, entries: [empty], host: null }, { t, time });
     expect(out).toContain(
       "## Assistant · m\n\n> **Reasoning**\n>\n> Thinking it over.\n\n*The model gave no answer.*\n",
     );
+  });
+
+  it("says that the last reply was stopped, with what had arrived of it", () => {
+    const stopped = (text: string): AiEntryView => ({
+      role: "assistant",
+      entry_id: "a9",
+      created_at: 2,
+      provider_id: "p",
+      model_id: "m",
+      text,
+      reasoning: null,
+      tool_calls: [],
+      finish: "stop",
+      usage: null,
+      interrupted: true,
+    });
+    const asked: AiEntryView = { role: "user", entry_id: "u9", created_at: 1, text: "df?" };
+    const out = (text: string) =>
+      conversationMarkdown({ conversation, entries: [asked, stopped(text)], host: null }, { t, time });
+    expect(out("The disk is 4")).toMatch(/## Assistant · m\n\nThe disk is 4\n\n\*Stopped\*\n$/);
+    expect(out("")).toMatch(/## You\n\ndf\?\n\n\*Stopped\*\n$/);
   });
 
   it("names a deleted host and an untitled conversation", () => {

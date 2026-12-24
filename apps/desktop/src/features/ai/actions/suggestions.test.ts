@@ -52,6 +52,7 @@ const reply = (entry_id: string, model_id = "m1"): AiEntryView => ({
   tool_calls: [],
   finish: "stop",
   usage: null,
+  interrupted: false,
 });
 const entries: AiEntryView[] = [{ role: "user", entry_id: "e1", created_at: 0, text: "uptime?" }, reply("e2")];
 const provider: AiProviderView = {
