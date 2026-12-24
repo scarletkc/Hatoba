@@ -221,6 +221,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | The response hit the model’s output limit and was cut off. | 応答がモデルの出力上限に達したため、途中で切れました。 |
 | The model declined to respond. | モデルが応答を断りました。 |
 | The model ended its reply without an answer. | モデルが回答を出さずに応答を終えました。 |
+| The last request still has no answer. | 前回のリクエストにはまだ回答がありません。 |
 | The request failed | リクエストに失敗しました |
 | The provider refused the API key or sign-in | プロバイダーが API キーまたはサインインを拒否しました |
 | The provider doesn’t offer this model | プロバイダーにこのモデルがありません |

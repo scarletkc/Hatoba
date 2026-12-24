@@ -1575,6 +1575,7 @@ export const AREAS: Area[] = [
           "ai.outcome.length",
           "ai.outcome.refused",
           "ai.outcome.empty",
+          "ai.outcome.unanswered",
           "ai.outcome.error",
           "ai.outcome.cause.access",
           "ai.outcome.cause.unknownModel",

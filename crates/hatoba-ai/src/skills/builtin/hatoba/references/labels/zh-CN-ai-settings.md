@@ -221,6 +221,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | The response hit the model’s output limit and was cut off. | 回复达到了模型的输出上限，后面的内容被截断了。 |
 | The model declined to respond. | 模型拒绝了这次请求。 |
 | The model ended its reply without an answer. | 模型结束了回复，但没有给出回答。 |
+| The last request still has no answer. | 上一次请求还没有得到回答。 |
 | The request failed | 请求失败 |
 | The provider refused the API key or sign-in | 服务商拒绝了 API 密钥或登录 |
 | The provider doesn’t offer this model | 服务商没有这个模型 |

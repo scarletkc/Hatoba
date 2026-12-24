@@ -245,16 +245,21 @@ describe("a request that failed", () => {
     expect(button(host, "Compact and Retry")).toBeDefined();
   });
 
-  it("no longer says that the conversation is too long once it was compacted from elsewhere", async () => {
-    for (const [cause, stays] of [
-      ["context_too_long", false],
-      ["quota", true],
+  it("only offers to ask again once the conversation was compacted from elsewhere", async () => {
+    for (const [cause, says] of [
+      ["context_too_long", "The last request still has no answer."],
+      ["quota", "The account’s quota is used upTheir words."],
     ] as const) {
       ipc.compact.mockResolvedValueOnce(summary);
       const host = failed(cause);
       await act(async () => void (await compactConversation("home")));
-      expect(host.textContent!.includes("Their words.")).toBe(stays);
+      expect(host.textContent).toContain(says);
+      expect(host.textContent).not.toContain("no longer fits");
+      expect(button(host, "Compact and Retry")).toBeUndefined();
       expect(ipc.retry).not.toHaveBeenCalled();
+      act(() => button(host, "Retry")!.click());
+      expect(ipc.retry).toHaveBeenCalledOnce();
+      ipc.retry.mockClear();
       act(() => unmount?.());
       unmount = null;
     }

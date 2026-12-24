@@ -57,6 +57,15 @@ export const TurnStatus = memo(function TurnStatus({
           onRetry={retry && (() => retry(slotId))}
         />
       );
+    case "unanswered":
+      return (
+        <Banner
+          icon="chat-circle-slash"
+          tone="warn"
+          text={t("ai.outcome.unanswered")}
+          onRetry={retry && (() => retry(slotId))}
+        />
+      );
     case "error":
       return <ErrorBanner slotId={slotId} error={outcome} retry={retry} />;
   }

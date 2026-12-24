@@ -380,8 +380,8 @@ export async function compactConversation(slotId: string, instructions: string |
       compacting: false,
       entries: upsertEntry(s.entries, entry),
       conversation: s.conversation ? { ...s.conversation, context_start: entry.entry_id } : s.conversation,
-      // The conversation fits again.
-      outcome: s.outcome?.reason === "error" && s.outcome.cause === "context_too_long" ? null : s.outcome,
+      outcome:
+        s.outcome?.reason === "error" && s.outcome.cause === "context_too_long" ? { reason: "unanswered" } : s.outcome,
     }));
     void reloadSlot(target);
     return true;

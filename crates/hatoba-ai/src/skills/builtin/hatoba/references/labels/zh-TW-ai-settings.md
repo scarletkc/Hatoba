@@ -221,6 +221,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | The response hit the model’s output limit and was cut off. | 回覆達到了模型的輸出上限，後面的內容被截斷了。 |
 | The model declined to respond. | 模型拒絕了這次請求。 |
 | The model ended its reply without an answer. | 模型結束了回覆，但沒有給出回答。 |
+| The last request still has no answer. | 上一次請求還沒有得到回答。 |
 | The request failed | 請求失敗 |
 | The provider refused the API key or sign-in | 供應商拒絕了 API 金鑰或登入 |
 | The provider doesn’t offer this model | 供應商沒有這個模型 |

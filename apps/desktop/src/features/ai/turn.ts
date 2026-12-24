@@ -56,7 +56,9 @@ export interface TurnState {
   error: RequestError | null;
 }
 
-export type TurnOutcome = { reason: "stopped" | "length" | "refused" | "empty" } | ({ reason: "error" } & RequestError);
+/** `unanswered`: the request failed because the conversation was too long, and it was compacted since. */
+export type TurnOutcome =
+  { reason: "stopped" | "length" | "refused" | "empty" | "unanswered" } | ({ reason: "error" } & RequestError);
 
 export interface TurnSnapshot {
   entries: AiEntryView[];
