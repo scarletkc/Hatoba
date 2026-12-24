@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -263,10 +264,23 @@ function Popover({
     (items(el)[0] ?? el).focus({ preventScroll: true });
   }, []);
 
+  // One highlight, from the pointer or the arrow keys alike, as in Menu: the focus follows the pointer, so the keys go
+  // on from its row and Enter runs that row.
+  const [byKeys, setByKeys] = useState(false);
+  const onMouseMove = (e: ReactMouseEvent<HTMLDivElement>) => {
+    const el = ref.current;
+    // A pressed button is selecting text, such as a server's error.
+    if (!el || e.buttons) return;
+    setByKeys(false);
+    const at = items(el).find((x) => x.closest(`.${s.item}, .${s.row}`)?.contains(e.target as Node));
+    if (at !== document.activeElement) at?.focus({ preventScroll: true });
+  };
+
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const el = ref.current;
     if (!el || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
     e.preventDefault();
+    setByKeys(true);
     const list = items(el);
     const at = list.indexOf(document.activeElement as HTMLElement);
     const next = e.key === "ArrowDown" ? at + 1 : at <= 0 ? list.length - 1 : at - 1;
@@ -280,9 +294,10 @@ function Popover({
       role="dialog"
       aria-label={label}
       tabIndex={-1}
-      className={cx(s.popover, overlayStyles.popIn)}
+      className={cx(s.popover, byKeys && s.byKeys, overlayStyles.popIn)}
       style={pos}
       onKeyDown={onKeyDown}
+      onMouseMove={onMouseMove}
     >
       {children(onClose)}
     </div>,

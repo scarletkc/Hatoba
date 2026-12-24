@@ -6,15 +6,16 @@ import { act, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { controlStyles, overlayStyles, patternStyles } from "@hatoba/ui";
+import addMenu from "@/features/ai/composer/AddMenu.module.css";
 import commandMenu from "@/features/ai/composer/CommandMenu.module.css";
 import hosts from "@/features/hosts/HostsPage.module.css";
 import suggestions from "@/features/terminal/Suggestions.module.css";
 import type { LiveSession } from "@/session/session";
 
 /**
- * The lists that complete what is typed highlight as Menu does (docs/design.md): on macOS in the accent
- * color with everything on the row in white, elsewhere in the neutral fill. The lists are rendered with
- * their real stylesheets, so a part of a row that keeps a color of its own fails here.
+ * The lists that complete what is typed, and the AI input's + menu, highlight as Menu does (docs/design.md):
+ * on macOS in the accent color with everything on the row in white, elsewhere in the neutral fill. They are
+ * rendered with their real stylesheets, so a part of a row that keeps a color of its own fails here.
  */
 
 vi.mock("@/ipc/api", async (importActual) => ({
@@ -31,6 +32,8 @@ vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, remo
 Element.prototype.scrollIntoView = vi.fn();
 
 const { useVaultData } = await import("@/app/data");
+const { useTabs } = await import("@/app/tabs");
+const { AddButton } = await import("@/features/ai/composer/AddMenu");
 const { useCommandMenu } = await import("@/features/ai/composer/CommandMenu");
 const { RecentSuggestions } = await import("@/features/hosts/HostsRows");
 const { SuggestionList } = await import("@/features/terminal/Suggestions");
@@ -40,9 +43,14 @@ const { SuggestionList } = await import("@/features/terminal/Suggestions");
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const UI_SRC = resolve(dirname(createRequire(import.meta.url).resolve("@hatoba/ui/tokens.css")), "..");
 
-/** A module's stylesheet under the class names the components get. */
+/**
+ * A module's stylesheet under the class names the components get. jsdom matches :focus-visible only for some of
+ * the focus changes here, so the focus counts as visible.
+ */
 function moduleCss(path: string, names: CSSModuleClasses): string {
-  const css = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = readFileSync(path, "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/:focus-visible/g, ":focus");
   return css.replace(/\.([a-zA-Z][\w-]*)/g, (all, name: string) => (names[name] ? `.${names[name]}` : all));
 }
 
@@ -53,6 +61,7 @@ beforeAll(() => {
     moduleCss(resolve(UI_SRC, "controls.module.css"), controlStyles),
     moduleCss(resolve(UI_SRC, "overlay.module.css"), overlayStyles),
     moduleCss(resolve(UI_SRC, "patterns.module.css"), patternStyles),
+    moduleCss(resolve(SRC, "features/ai/composer/AddMenu.module.css"), addMenu),
     moduleCss(resolve(SRC, "features/ai/composer/CommandMenu.module.css"), commandMenu),
     moduleCss(resolve(SRC, "features/hosts/HostsPage.module.css"), hosts),
     moduleCss(resolve(SRC, "features/terminal/Suggestions.module.css"), suggestions),
@@ -66,6 +75,7 @@ afterEach(() => {
   unmount = null;
   delete document.documentElement.dataset.platform;
   useVaultData.setState({ snippets: [] });
+  useTabs.setState({ tabs: [] });
 });
 
 async function render(ui: ReactNode) {
@@ -180,5 +190,62 @@ describe.each([
     expect(computed(row, "background")).toBe(token("--fill"));
     expect(computed(row, "color")).toBe(token("--fg"));
     expect(Object.values(colors(row))).not.toContain(token("--fg-on-accent"));
+  });
+});
+
+async function openAddMenu(platform: string) {
+  document.documentElement.dataset.platform = platform;
+  useTabs.setState({ tabs: [{ id: "t1", status: "connected" }] as ReturnType<typeof useTabs.getState>["tabs"] });
+  await render(
+    <AddButton slotId="t1" slot={{ mcpOff: [], screen: true }} onAddFiles={() => {}} onCommand={() => {}} />,
+  );
+  await act(async () => document.querySelector<HTMLElement>("[data-add-trigger]")!.click());
+}
+
+const press = (key: string) =>
+  act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+const addMenuRow = (label: string) =>
+  [...document.querySelectorAll(`[role="dialog"] .${addMenu.item}`)].find((row) => row.textContent!.includes(label))!;
+
+describe("the highlighted row of the + menu", () => {
+  it("is the accent color with all it holds in white on macOS", async () => {
+    await openAddMenu("macos");
+    await press("ArrowDown");
+    const row = addMenuRow("Slash Commands");
+    expect(row).toBe(document.activeElement);
+    expect(computed(row, "background")).toBe(token("--accent"));
+    const drawn = colors(row);
+    expect(Object.keys(drawn)).toHaveLength(3);
+    expect([...new Set(Object.values(drawn))], JSON.stringify(drawn)).toEqual([token("--fg-on-accent")]);
+    expect(computed(addMenuRow("Skills"), "background")).toBe("transparent");
+  });
+
+  it("keeps a switch that is on apart from the accent color on macOS", async () => {
+    await openAddMenu("macos");
+    await press("ArrowDown");
+    await press("ArrowDown");
+    const toggle = document.activeElement!;
+    expect(toggle.getAttribute("role")).toBe("switch");
+    expect(computed(addMenuRow("Send Terminal Screen"), "background")).toBe(token("--accent"));
+    expect(computed(toggle, "background")).toBe(token("--fg-on-accent"));
+    expect(computed(toggle.firstElementChild!, "background")).toBe(token("--accent"));
+  });
+
+  it.each(["windows", "linux"])("is the neutral fill with the usual text colors on %s", async (platform) => {
+    await openAddMenu(platform);
+    await press("ArrowDown");
+    const row = addMenuRow("Slash Commands");
+    expect(computed(row, "background")).toBe(token("--fill"));
+    expect(computed(row, "color")).toBe(token("--fg"));
+    expect(Object.values(colors(row))).not.toContain(token("--fg-on-accent"));
+  });
+
+  it("goes along with the pointer, so there is only one", async () => {
+    await openAddMenu("macos");
+    await press("ArrowDown");
+    const skills = addMenuRow("Skills");
+    await act(async () => void skills.dispatchEvent(new MouseEvent("mousemove", { bubbles: true })));
+    expect(document.activeElement).toBe(skills);
+    expect(computed(addMenuRow("Slash Commands"), "background")).toBe("transparent");
   });
 });
