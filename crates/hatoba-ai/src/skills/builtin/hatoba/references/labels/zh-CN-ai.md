@@ -193,6 +193,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | en | zh-CN |
 |---|---|
 | Context usage | 上下文用量 |
+| Cache hit rate: {share} | 缓存命中率：{share} |
+| No cached input reported | 未报告缓存命中 |
 | Compact Conversation | 压缩对话 |
 | Everything above is outside the context | 以上内容不在上下文中 |
 | Context | 上下文窗口 |

@@ -131,6 +131,9 @@ export default defineMessages({
     "ai.meter.detail": "已用 {used} / {total} tokens",
     "ai.meter.detailUnknown": "已用 {used} tokens，上下文窗口未知",
     "ai.meter.estimated": "≈ 表示估算值",
+    "ai.meter.cache": "缓存命中率：{share}",
+    "ai.meter.cache.both": "缓存命中率：上一条回复 {last}，整个对话 {conversation}",
+    "ai.meter.cache.none": "未报告缓存命中",
     "ai.compact.menu": "压缩对话",
 
     "ai.reasoning": "思考过程",
@@ -634,6 +637,9 @@ export default defineMessages({
     "ai.meter.detail": "{used} of {total} tokens used",
     "ai.meter.detailUnknown": "{used} tokens used (context window unknown)",
     "ai.meter.estimated": "≈ marks an estimate",
+    "ai.meter.cache": "Cache hit rate: {share}",
+    "ai.meter.cache.both": "Cache hit rate: last response {last}, conversation {conversation}",
+    "ai.meter.cache.none": "No cached input reported",
     "ai.compact.menu": "Compact Conversation",
 
     "ai.reasoning": "Reasoning",
@@ -1159,6 +1165,9 @@ export default defineMessages({
     "ai.meter.detail": "{total} トークン中 {used} を使用",
     "ai.meter.detailUnknown": "{used} トークンを使用（コンテキストウィンドウ不明）",
     "ai.meter.estimated": "≈ は推定値です",
+    "ai.meter.cache": "キャッシュヒット率：{share}",
+    "ai.meter.cache.both": "キャッシュヒット率：直近の応答 {last}、会話全体 {conversation}",
+    "ai.meter.cache.none": "キャッシュヒットの報告なし",
     "ai.compact.menu": "会話を圧縮",
 
     "ai.reasoning": "思考過程",
@@ -1678,6 +1687,9 @@ export default defineMessages({
     "ai.meter.detail": "已用 {used} / {total} tokens",
     "ai.meter.detailUnknown": "已用 {used} tokens，上下文視窗未知",
     "ai.meter.estimated": "≈ 表示估算值",
+    "ai.meter.cache": "快取命中率：{share}",
+    "ai.meter.cache.both": "快取命中率：上一則回覆 {last}，整個對話 {conversation}",
+    "ai.meter.cache.none": "未回報快取命中",
     "ai.compact.menu": "壓縮對話",
 
     "ai.reasoning": "思考過程",

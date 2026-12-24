@@ -59,9 +59,13 @@ pub struct AiToolCall {
 
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 pub struct AiUsage {
+    /// Cached ones included.
     pub input_tokens: u64,
     pub output_tokens: u64,
     pub estimated: bool,
+    /// Input tokens the provider's prompt cache served.
+    pub cache_read_tokens: u64,
+    pub cache_write_tokens: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq)]
@@ -380,6 +384,8 @@ pub enum AiTurnEvent {
         input_tokens: u64,
         output_tokens: u64,
         estimated: bool,
+        cache_read_tokens: u64,
+        cache_write_tokens: u64,
     },
     /// An entry was stored: the assistant response, a tool result, or a cancelled result.
     Entry {

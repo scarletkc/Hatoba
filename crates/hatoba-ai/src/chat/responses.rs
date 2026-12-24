@@ -99,15 +99,19 @@ fn usage_of(usage: &Value) -> Option<Usage> {
     if input.is_none() && output.is_none() {
         return None;
     }
+    let input_detail = |key: &str| {
+        usage
+            .get("input_tokens_details")
+            .and_then(|details| details.get(key))
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
+    };
     Some(Usage {
         input_tokens: input.unwrap_or(0),
         output_tokens: output.unwrap_or(0),
         estimated: false,
-        cache_read_tokens: usage
-            .pointer("/input_tokens_details/cached_tokens")
-            .and_then(Value::as_u64)
-            .unwrap_or(0),
-        cache_write_tokens: 0,
+        cache_read_tokens: input_detail("cached_tokens"),
+        cache_write_tokens: input_detail("cache_write_tokens"),
     })
 }
 

@@ -536,6 +536,24 @@ async fn responses_cut_off_by_the_output_limit_over_http() {
 }
 
 #[test]
+fn responses_reads_cache_writes() {
+    let stream = event(
+        "response.completed",
+        &json!({"type": "response.completed", "response": {
+            "status": "completed",
+            "output": [{"type": "message", "role": "assistant",
+                        "content": [{"type": "output_text", "text": "Hi"}]}],
+            "usage": {"input_tokens": 5647, "output_tokens": 89, "input_tokens_details":
+                      {"cached_tokens": 4096, "cache_write_tokens": 1530}}}}),
+    );
+    let (result, _) = assemble(ResponsesStream::new(), &stream, 4096);
+    assert_eq!(
+        result.unwrap().usage,
+        Some(cached_usage(5647, 89, 4096, 1530))
+    );
+}
+
+#[test]
 fn responses_filtered_failed_errored_and_interrupted_streams() {
     let (result, _) = assemble(ResponsesStream::new(), INCOMPLETE, 64);
     assert_eq!(result.unwrap().finish, Finish::Length);
