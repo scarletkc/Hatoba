@@ -88,9 +88,9 @@ pub fn model_label(id: &str, name: &str) -> String {
 #[must_use]
 pub fn interrupted_block() -> String {
     format!(
-        "<{INTERRUPTED_TAG}>\nThe user stopped your reply to the message before this one. What \
-         you had written of it, if anything, ends where it was cut off; anything you were still \
-         writing, tool calls included, was not kept.\n</{INTERRUPTED_TAG}>\n\n"
+        "<{INTERRUPTED_TAG}>\nThe user stopped your reply to their previous message. What you had \
+         written of it, if anything, ends where it was cut off; anything you were still writing, \
+         tool calls included, was not kept.\n</{INTERRUPTED_TAG}>\n\n"
     )
 }
 
@@ -588,8 +588,8 @@ mod tests {
         );
         assert_eq!(
             interrupted_block(),
-            "<interrupted>\nThe user stopped your reply to the message before this one. What you \
-             had written of it, if anything, ends where it was cut off; anything you were still \
+            "<interrupted>\nThe user stopped your reply to their previous message. What you had \
+             written of it, if anything, ends where it was cut off; anything you were still \
              writing, tool calls included, was not kept.\n</interrupted>\n\n"
         );
         assert_eq!(

@@ -390,7 +390,7 @@ const PERMISSION_BODY = {
 } as const satisfies Record<AiPermissionMode, string>;
 
 const INTERRUPTED_BODY =
-  "The user stopped your reply to the message before this one. What you had written of it, if anything, ends where it was cut off; anything you were still writing, tool calls included, was not kept.";
+  "The user stopped your reply to their previous message. What you had written of it, if anything, ends where it was cut off; anything you were still writing, tool calls included, was not kept.";
 
 /**
  * As Rust writes it (`interrupted_block`, `host_change_block`, `terminal_change_block`,

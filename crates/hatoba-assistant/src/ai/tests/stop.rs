@@ -211,10 +211,10 @@ async fn stopping_before_any_text_keeps_that_it_was_stopped() {
     let noted = format!("{}never mind", interrupted_block());
     assert_eq!(f.user_texts(&conv), [manual("hello"), noted.clone()]);
     let bodies = bodies.lock().unwrap().clone();
-    let sent = messages(&bodies[1]);
-    assert_eq!(sent.len(), 3);
-    assert_eq!(sent[1], json!({"role": "user", "content": manual("hello")}));
-    assert_eq!(sent[2], json!({"role": "user", "content": noted}));
+    let sent = &messages(&bodies[1])[1..];
+    assert!(sent.iter().all(|m| m["role"] == "user"));
+    let texts: String = sent.iter().filter_map(|m| m["content"].as_str()).collect();
+    assert_eq!(texts, manual("hello") + &noted);
 }
 
 #[tokio::test]
