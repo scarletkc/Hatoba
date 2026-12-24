@@ -21,6 +21,15 @@ const SSH_CODES: Record<SshErrorKind, string> = {
   proxy_auth: "EPROXYAUTH",
   proxy: "EPROXY",
   proxy_missing: "EPROXY",
+  jump_tunnel: "EJUMP",
+  password_missing: "EPASSWORD",
+  jump_password_missing: "EJUMP",
+  jump_missing: "EJUMP",
+  jump_loop: "EJUMP",
+  key_missing: "EKEY",
+  port_in_use: "EADDRINUSE",
+  listen: "ELISTEN",
+  remote_listen: "ELISTEN",
   other: "EFAILED",
 };
 

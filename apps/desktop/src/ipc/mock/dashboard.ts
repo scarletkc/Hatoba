@@ -1,6 +1,7 @@
 import { appError, type HatobaApi } from "../api";
 import type { DashboardEvent, HostView } from "../types";
 import { mockStats, PROBE, type StatsProfile } from "./data";
+import { signInRefusal } from "./shared";
 
 type DashboardApi = Pick<HatobaApi, "dashboard_watch" | "dashboard_unwatch" | "dashboard_retry">;
 
@@ -39,7 +40,7 @@ const SCENARIOS: Record<string, Scenario> = {
 const NO_PROC: Record<string, string> = { windows: "Windows", freebsd: "FreeBSD", netbsd: "NetBSD" };
 
 export function createDashboardMock(ctx: {
-  host(id: string): HostView | undefined;
+  hosts(): HostView[];
   unlocked(): boolean;
 }): DashboardApi & { stopAll(): void } {
   let watchId = 0;
@@ -66,7 +67,7 @@ export function createDashboardMock(ctx: {
   };
 
   const start = (hostId: string, order: number) => {
-    const host = ctx.host(hostId);
+    const host = ctx.hosts().find((h) => h.id === hostId);
     const watch = current;
     if (!host || !watch) return;
     // Like the backend, a later watch of the same host takes over its events.
@@ -82,8 +83,15 @@ export function createDashboardMock(ctx: {
       later(hostId, at, () => emit({ kind: "unsupported", host_id: hostId, system }));
       return;
     }
-    if (host.auth_kind === "ask") {
-      later(hostId, at, () => emit({ kind: "held", host_id: hostId, hold: "password", error: null }));
+    const refusal = signInRefusal(ctx.hosts(), host, null);
+    if (refusal) {
+      later(hostId, at, () =>
+        emit(
+          refusal.ssh_kind === "password_missing"
+            ? { kind: "held", host_id: hostId, hold: "password", error: null }
+            : { kind: "failed", host_id: hostId, error: refusal },
+        ),
+      );
       return;
     }
     later(hostId, at + 10, () => emit({ kind: "connecting", host_id: hostId }));

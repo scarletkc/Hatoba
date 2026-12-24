@@ -58,8 +58,8 @@ export function isTelnetHost(host: AnyHostView): host is ListedTelnetHost {
 
 /**
  * Terminal output arrives on a per-session Tauri Channel as raw bytes (ArrayBuffer). Byte 0 is
- * the frame tag: 0 = data, 1 = closed (UTF-8 reason follows), 2 = error (UTF-8 message
- * follows).
+ * the frame tag: 0 = data, 1 = closed (the `ssh://state` event says why), 2 = error (UTF-8
+ * message follows).
  */
 export const FRAME_DATA = 0;
 export const FRAME_CLOSED = 1;

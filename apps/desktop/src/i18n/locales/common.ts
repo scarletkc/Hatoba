@@ -222,6 +222,18 @@ export default defineMessages({
     "ssh.err.proxy_auth": "代理要求用户名和密码，或者不接受已保存的用户名和密码。",
     "ssh.err.proxy": "代理无法连接到 {host}:{port}。请检查代理的类型和规则。",
     "ssh.err.proxy_missing": "这个连接使用的代理已被删除。请在主机设置或“设置 → 代理”中另选一个。",
+    "ssh.err.jump_tunnel": "跳板机无法连接到 {host}:{port}。请确认跳板机能访问这个地址，并且允许转发。",
+    "ssh.err.password_missing": "登录 {host} 需要密码，但没有输入。",
+    "ssh.err.jump_password_missing":
+      "跳板机 {host} 设为每次询问密码，经由它连接其他主机时无法询问。请编辑 {host}，保存密码，或改用密钥或 SSH Agent。",
+    "ssh.err.jump_missing": "{host} 使用的跳板机已被删除。请在 {host} 的设置中另选一个。",
+    "ssh.err.jump_loop": "{host} 的跳板机链路首尾相接或过长。请在 {host} 的设置中另选跳板机。",
+    "ssh.err.key_missing": "{host} 使用的密钥已被删除。请在 {host} 的设置中另选一个。",
+    "ssh.err.port_in_use": "本机端口 {port} 已被占用。请给转发换一个端口，或停止占用它的程序。",
+    "ssh.err.listen":
+      "无法在本机的 {host}:{port} 上监听：系统不允许使用这个端口，或者这个地址不属于本机。请在转发中修改。",
+    "ssh.err.remote_listen":
+      "服务器拒绝监听这个转发的端口。端口可能已被占用或需要 root 权限，也可能服务器不允许远程转发。",
     "ssh.err.other": "连接失败。",
 
     "key.err.unsupported_format": "不支持的私钥格式。请使用 OpenSSH、PEM 或 PuTTY (.ppk) 格式。",
@@ -473,6 +485,21 @@ export default defineMessages({
     "ssh.err.proxy": "The proxy couldn’t connect to {host}:{port}. Check the proxy’s type and rules.",
     "ssh.err.proxy_missing":
       "The proxy this connection uses was deleted. Choose another one in the host’s settings or in Settings → Proxies.",
+    "ssh.err.jump_tunnel":
+      "The jump host couldn’t connect to {host}:{port}. Check that it can reach that address and allows forwarding.",
+    "ssh.err.password_missing": "Signing in to {host} needs a password, and none was entered.",
+    "ssh.err.jump_password_missing":
+      "The jump host {host} asks for its password each time, which isn’t possible on the way to another host. Edit {host} to save a password, or to use a key or SSH Agent.",
+    "ssh.err.jump_missing": "The jump host that {host} uses was deleted. Choose another one in the settings of {host}.",
+    "ssh.err.jump_loop":
+      "The jump host chain of {host} loops back on itself or is too long. Choose another jump host in the settings of {host}.",
+    "ssh.err.key_missing": "The key that {host} uses was deleted. Choose another one in the settings of {host}.",
+    "ssh.err.port_in_use":
+      "Port {port} on this computer is already in use. Give the forward another port, or stop what uses this one.",
+    "ssh.err.listen":
+      "Hatoba can’t listen on {host}:{port} on this computer. The system doesn’t allow the port, or the address isn’t one of this computer’s. Change it in the forward.",
+    "ssh.err.remote_listen":
+      "The server refused to listen for this forward. The port may be in use there or need root, or the server doesn’t allow remote forwarding.",
     "ssh.err.other": "The connection failed.",
 
     "key.err.unsupported_format": "Unsupported private key format. Use OpenSSH, PEM or PuTTY (.ppk).",
@@ -727,6 +754,21 @@ export default defineMessages({
     "ssh.err.proxy": "プロキシから {host}:{port} に接続できませんでした。プロキシの種類とルールを確認してください。",
     "ssh.err.proxy_missing":
       "この接続で使うプロキシは削除されています。ホストの設定か「設定 → プロキシ」で別のものを選んでください。",
+    "ssh.err.jump_tunnel":
+      "踏み台から {host}:{port} に接続できませんでした。踏み台からこのアドレスに到達でき、転送が許可されているか確認してください。",
+    "ssh.err.password_missing": "{host} へのログインにはパスワードが必要ですが、入力されませんでした。",
+    "ssh.err.jump_password_missing":
+      "踏み台 {host} は毎回パスワードを入力する設定ですが、別のホストへ経由するときは入力できません。{host} を編集してパスワードを保存するか、鍵または SSH Agent を使ってください。",
+    "ssh.err.jump_missing": "{host} が使う踏み台は削除されています。{host} の設定で別のものを選んでください。",
+    "ssh.err.jump_loop":
+      "{host} の踏み台の連鎖が循環しているか、長すぎます。{host} の設定で別の踏み台を選んでください。",
+    "ssh.err.key_missing": "{host} が使う鍵は削除されています。{host} の設定で別のものを選んでください。",
+    "ssh.err.port_in_use":
+      "このコンピューターのポート {port} はすでに使われています。転送のポートを変えるか、使っているプログラムを停止してください。",
+    "ssh.err.listen":
+      "このコンピューターの {host}:{port} で待ち受けできません。このポートをシステムが許可していないか、アドレスがこのコンピューターのものではありません。転送の設定で変更してください。",
+    "ssh.err.remote_listen":
+      "サーバーがこの転送の待ち受けを拒否しました。ポートが使用中か root 権限が必要、またはサーバーがリモート転送を許可していない可能性があります。",
     "ssh.err.cancelled": "接続をキャンセルしました。",
     "ssh.err.other": "接続に失敗しました。",
 
@@ -964,6 +1006,18 @@ export default defineMessages({
     "ssh.err.proxy_auth": "代理要求使用者名稱和密碼，或者不接受已儲存的使用者名稱和密碼。",
     "ssh.err.proxy": "代理無法連線到 {host}:{port}。請檢查代理的類型和規則。",
     "ssh.err.proxy_missing": "這個連線使用的代理已被刪除。請在主機設定或「設定 → 代理」中另選一個。",
+    "ssh.err.jump_tunnel": "跳板機無法連線到 {host}:{port}。請確認跳板機能連到這個位址，並且允許轉送。",
+    "ssh.err.password_missing": "登入 {host} 需要密碼，但沒有輸入。",
+    "ssh.err.jump_password_missing":
+      "跳板機 {host} 設為每次詢問密碼，經由它連線到其他主機時無法詢問。請編輯 {host}，儲存密碼，或改用金鑰或 SSH Agent。",
+    "ssh.err.jump_missing": "{host} 使用的跳板機已被刪除。請在 {host} 的設定中另選一個。",
+    "ssh.err.jump_loop": "{host} 的跳板機鏈首尾相接或過長。請在 {host} 的設定中另選跳板機。",
+    "ssh.err.key_missing": "{host} 使用的金鑰已被刪除。請在 {host} 的設定中另選一個。",
+    "ssh.err.port_in_use": "這台電腦的連接埠 {port} 已被使用。請為轉送換一個連接埠，或停止使用它的程式。",
+    "ssh.err.listen":
+      "無法在這台電腦的 {host}:{port} 上接聽：系統不允許使用這個連接埠，或者這個位址不屬於這台電腦。請在轉送中修改。",
+    "ssh.err.remote_listen":
+      "伺服器拒絕接聽這個轉送的連接埠。連接埠可能已被使用或需要 root 權限，也可能伺服器不允許遠端轉送。",
     "ssh.err.other": "連線失敗。",
 
     "key.err.unsupported_format": "不支援的私鑰格式。請使用 OpenSSH、PEM 或 PuTTY (.ppk) 格式。",

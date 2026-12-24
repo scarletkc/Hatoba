@@ -22,7 +22,7 @@ use crate::proxy::{self, ProxyConfig};
 use crate::server_os::{ServerOs, server_os};
 use crate::sftp::SftpClient;
 use crate::shell;
-pub use crate::shell::{ShellEvent, ShellHandle, ShellOptions};
+pub use crate::shell::{ShellEnd, ShellEvent, ShellHandle, ShellOptions};
 use crate::stats;
 pub use crate::stats::{MountStats, ServerStats, StatsEvent, StatsHandle};
 use crate::suggest::{self, ServerSuggestions};
@@ -267,7 +267,11 @@ async fn connect_hop(
                     .channel_open_direct_tcpip(spec.host, u32::from(spec.port), "127.0.0.1", 0)
                     .await
                     .map_err(|e| {
-                        SshError::from(e).with_context(&format!(
+                        let mut e = SshError::from(e);
+                        if e.kind == SshErrorKind::Channel {
+                            e.kind = SshErrorKind::JumpTunnel;
+                        }
+                        e.with_context(&format!(
                             "jump host could not open a tunnel to {}",
                             host_port(spec.host, spec.port)
                         ))
@@ -368,6 +372,7 @@ pub async fn connect(
             .await;
         }
         let hop = hop.map_err(|e| {
+            let e = e.at(spec.host, spec.port);
             if total > 1 {
                 e.with_context(&format!(
                     "hop {}/{} ({})",
@@ -530,7 +535,7 @@ async fn watch_jumps(
     };
     let cause = match jump_shared.reason() {
         Some(CloseReason::Error(e)) => e.message,
-        Some(CloseReason::Remote(m)) => m,
+        Some(CloseReason::Remote { detail, .. }) => detail,
         _ => "connection closed".to_owned(),
     };
     let err = SshError::disconnected(format!(
@@ -774,7 +779,7 @@ impl SshSession {
     pub(crate) fn close_error(&self) -> SshError {
         match self.inner.shared.reason() {
             Some(CloseReason::Error(e)) => e,
-            Some(CloseReason::Remote(msg)) => SshError::disconnected(msg),
+            Some(CloseReason::Remote { detail, .. }) => SshError::disconnected(detail),
             Some(CloseReason::Local) => SshError::disconnected("disconnected by the client"),
             None => SshError::disconnected("connection closed"),
         }
@@ -1249,7 +1254,10 @@ mod tests {
         let c = cancel.clone();
         let task = tokio::spawn(async move { watch_jumps(jumps, &s, &c).await });
 
-        jump_b.mark_closed(CloseReason::Remote("jump rebooting".to_owned()));
+        jump_b.mark_closed(CloseReason::Remote {
+            message: String::new(),
+            detail: "jump rebooting".to_owned(),
+        });
 
         let jump_triggered = tokio::time::timeout(Duration::from_secs(2), task)
             .await

@@ -29,7 +29,11 @@ export function createTelnetMock(ctx: MockDeps): TelnetApi {
     // The vault may have locked while connecting.
     ctx.needUnlocked();
     if (hostId && D.PROBE[hostId] === false)
-      fail("ssh", `connect to ${host.address}:${host.port}: connection refused`, { ssh_kind: "refused" });
+      fail("ssh", `connect to ${host.address}:${host.port}: connection refused`, {
+        ssh_kind: "refused",
+        host: host.address,
+        port: host.port,
+      });
     const sid = ctx.id("t");
     const fake = new FakeConsole(host, (bytes) => onFrame(frame(FRAME_DATA, bytes)));
     telnets.set(sid, fake);
@@ -43,7 +47,7 @@ export function createTelnetMock(ctx: MockDeps): TelnetApi {
     }, 0);
     fake.onExit = () => {
       onFrame(frame(FRAME_CLOSED, new Uint8Array()));
-      stateEvt("disconnected");
+      stateEvt("disconnected", { end: { kind: "server", message: "" } });
       telnets.delete(sid);
     };
     return sid;

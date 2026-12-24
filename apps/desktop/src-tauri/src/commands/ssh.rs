@@ -3,21 +3,22 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use hatoba_core::model::{Host, HostProxy, Item};
-use hatoba_ssh::{AuthMethod, ConnectConfig, ShellEvent, ShellOptions, SshError};
+use hatoba_ssh::{
+    AuthMethod, ConnectConfig, ShellEnd, ShellEvent, ShellOptions, SshError, SshErrorKind,
+};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 use tokio::sync::mpsc;
-use zeroize::Zeroizing;
 
 use crate::commands::hosts::host_from_input;
 use crate::commands::quick;
 use crate::connection;
 use crate::convert::stats_view;
 use crate::dto::{
-    ConnectOptions, HostInput, QuickTarget, ServerSuggestionsView, SessionState, StatsEvent,
-    TestResult,
+    ConnectOptions, HostInput, QuickTarget, ServerSuggestionsView, SessionEnd, SessionState,
+    SignInOptions, StatsEvent, TestResult,
 };
-use crate::error::{AppError, AppResult, SshErrorKind};
+use crate::error::{AppError, AppResult};
 use crate::ssh::{LiveSession, Overrides, build_config, connect_with, resolve_proxy};
 use crate::state::AppState;
 use crate::terminal::{
@@ -27,22 +28,6 @@ use crate::terminal::{
 
 const STATS_INTERVAL: Duration = Duration::from_secs(2);
 static NEXT_STATS_ID: AtomicU64 = AtomicU64::new(1);
-
-fn overrides(options: &ConnectOptions) -> Overrides {
-    Overrides {
-        password: options
-            .password
-            .clone()
-            .filter(|p| !p.is_empty())
-            .map(Zeroizing::new),
-        passphrase: options
-            .passphrase
-            .clone()
-            .filter(|p| !p.is_empty())
-            .map(Zeroizing::new),
-        ask_password: false,
-    }
-}
 
 #[tauri::command]
 #[specta::specta]
@@ -66,7 +51,10 @@ pub async fn ssh_connect(
         &app,
         &state,
         epoch,
-        Target::Host(&host_id, overrides(&options)),
+        Target::Host(
+            &host_id,
+            Overrides::entered(options.password.clone(), options.passphrase.clone()),
+        ),
         env,
         &session_id,
         &options,
@@ -202,15 +190,15 @@ async fn open_terminal(
                     Ok(Ok((shell, events))) => break (LiveSession::shared(tab, shell), events),
                     Err(_) if !retried => conn.mark_stale(),
                     Err(_) => {
-                        return Err(fail(AppError::ssh(
+                        let e = SshError::new(
                             SshErrorKind::Timeout,
                             "the server did not open the shell in time",
-                        )));
+                        );
+                        let e = e.at(conn.session.host(), conn.session.port());
+                        return Err(fail(e.into()));
                     }
                     Ok(Err(_)) if joined && !retried && conn.session.is_closed() => {}
-                    Ok(Err(e))
-                        if joined && !retried && e.kind == hatoba_ssh::SshErrorKind::Channel =>
-                    {
+                    Ok(Err(e)) if joined && !retried && e.kind == SshErrorKind::Channel => {
                         tab.refused();
                     }
                     Ok(Err(e)) => return Err(fail(e.into())),
@@ -291,35 +279,18 @@ fn pump(
         let host_id = host_id.as_deref();
         let state = crate::state::state(&app);
         let report = |end| {
+            let disconnected = |error: Option<AppError>, end: Option<SessionEnd>| {
+                emit_state(
+                    &app,
+                    &session_id,
+                    host_id,
+                    SessionState::Disconnected,
+                    |e| (e.error, e.end) = (error, end),
+                );
+            };
             match end {
-                End::Closed { exit_status } => {
-                    emit_state(
-                        &app,
-                        &session_id,
-                        host_id,
-                        SessionState::Disconnected,
-                        |e| e.exit_status = exit_status,
-                    );
-                }
-                End::Error(err) => {
-                    let err: AppError = err.into();
-                    emit_state(
-                        &app,
-                        &session_id,
-                        host_id,
-                        SessionState::Disconnected,
-                        |e| e.error = Some(err),
-                    );
-                }
-                End::ClosedLocally => {
-                    emit_state(
-                        &app,
-                        &session_id,
-                        host_id,
-                        SessionState::Disconnected,
-                        |_| {},
-                    );
-                }
+                End::Closed(end) => disconnected(None, session_end(end)),
+                End::Error(err) => disconnected(Some(err.into()), None),
                 End::Stopped => {}
             }
             if state.ssh.remove_if_same(&session_id, &live) {
@@ -356,16 +327,20 @@ async fn run(
     close.await;
 }
 
+fn session_end(end: ShellEnd) -> Option<SessionEnd> {
+    match end {
+        ShellEnd::Local => None,
+        ShellEnd::Exited(status) => Some(SessionEnd::Exited { status }),
+        ShellEnd::Signal(name) => Some(SessionEnd::Signal { name }),
+        ShellEnd::Server(message) => Some(SessionEnd::Server { message }),
+    }
+}
+
 /// How a tab's output ended.
 #[derive(Debug)]
 enum End {
-    Closed {
-        exit_status: Option<u32>,
-    },
+    Closed(ShellEnd),
     Error(SshError),
-    /// A tab close, a vault lock or a reload took the session out of the registry, which closes its
-    /// credits.
-    ClosedLocally,
     /// The WebView dropped the channel (window closed).
     Stopped,
 }
@@ -380,9 +355,11 @@ async fn deliver(
     while let Some(event) = events.recv().await {
         match event {
             ShellEvent::Data(bytes) => {
+                // A tab close, a vault lock or a reload took the session out of the registry, which
+                // closes its credits.
                 if !credits.acquire(bytes.len()).await {
-                    send(FRAME_CLOSED, b"closed by the client");
-                    return End::ClosedLocally;
+                    send(FRAME_CLOSED, b"");
+                    return End::Closed(ShellEnd::Local);
                 }
                 if !send(FRAME_DATA, &bytes) {
                     return End::Stopped;
@@ -393,12 +370,9 @@ async fn deliver(
                     return End::Stopped;
                 }
             }
-            ShellEvent::Closed {
-                reason,
-                exit_status,
-            } => {
-                send(FRAME_CLOSED, reason.as_bytes());
-                return End::Closed { exit_status };
+            ShellEvent::Closed(end) => {
+                send(FRAME_CLOSED, b"");
+                return End::Closed(end);
             }
             ShellEvent::Error(err) => {
                 send(FRAME_ERROR, err.message.as_bytes());
@@ -529,14 +503,16 @@ pub async fn ssh_test(
     app: AppHandle,
     state: State<'_, AppState>,
     input: HostInput,
+    options: SignInOptions,
 ) -> AppResult<TestResult> {
+    let overrides = Overrides::entered(options.password, options.passphrase);
     let cfg = state.with_unlocked(|v| {
         let existing = match &input.id {
             Some(id) => v.get(id).and_then(Item::as_host).cloned(),
             None => None,
         };
         let host = host_from_input(&input, existing.as_ref(), v)?;
-        build_config(v, &host, input.id.as_deref(), None)
+        build_config(v, &host, input.id.as_deref(), Some(&overrides))
     })?;
     Ok(match connect_with(&app, cfg, None).await {
         Ok(session) => {
@@ -618,10 +594,7 @@ mod tests {
             data("aaaa"),
             data("bbbb"),
             data("cccc"),
-            ShellEvent::Error(SshError::new(
-                hatoba_ssh::SshErrorKind::Disconnected,
-                "connection lost",
-            )),
+            ShellEvent::Error(SshError::new(SshErrorKind::Disconnected, "connection lost")),
         ] {
             tx.send(event).await.unwrap();
         }
@@ -667,13 +640,10 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert!(matches!(end, End::ClosedLocally), "{end:?}");
+        assert!(matches!(end, End::Closed(ShellEnd::Local)), "{end:?}");
         assert_eq!(
             *frames.lock().unwrap(),
-            [
-                frame(FRAME_DATA, "aaaa"),
-                frame(FRAME_CLOSED, "closed by the client"),
-            ]
+            [frame(FRAME_DATA, "aaaa"), frame(FRAME_CLOSED, "")]
         );
     }
 
@@ -714,7 +684,7 @@ mod tests {
         // upload of the assistant is still running on the session.
         credits.close();
         tokio::time::sleep(Duration::from_millis(50)).await;
-        assert_eq!(reported.lock().unwrap().as_deref(), Some("ClosedLocally"));
+        assert_eq!(reported.lock().unwrap().as_deref(), Some("Closed(Local)"));
         assert!(!closed.load(Ordering::SeqCst), "closed during a file write");
 
         write_done.send(()).unwrap();

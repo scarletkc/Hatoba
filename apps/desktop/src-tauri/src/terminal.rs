@@ -156,7 +156,7 @@ pub(crate) fn emit_state(
         state,
         latency_ms: None,
         error: None,
-        exit_status: None,
+        end: None,
     };
     extra(&mut event);
     let _ = event.emit(app);

@@ -364,7 +364,6 @@ The labels that these files name in English, as the interface shows them in Simp
 | Can’t reach the proxy. Check that it’s running and that its address and port are right. | 无法连接到代理。请确认代理正在运行，并且地址和端口正确。 |
 | The proxy asks for a username and password, or didn’t accept the saved ones. | 代理要求用户名和密码，或者不接受已保存的用户名和密码。 |
 | The proxy this connection uses was deleted. Choose another one in the host’s settings or in Settings → Proxies. | 这个连接使用的代理已被删除。请在主机设置或“设置 → 代理”中另选一个。 |
-| The input isn’t valid. Check it and try again. | 输入的内容无效。请检查后重试。 |
 | The vault is locked. | 保险库已锁定。 |
 | Address | 地址 |
 | Port | 端口 |

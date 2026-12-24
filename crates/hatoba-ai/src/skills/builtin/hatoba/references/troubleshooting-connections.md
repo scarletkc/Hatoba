@@ -29,7 +29,7 @@ Messages that contain the host, port or seconds are paraphrased. "Edit" means **
 
 | Kind (code) | Meaning and typical detail | What to check, and where |
 |---|---|---|
-| `dns` (ENOTFOUND) | "Can’t find the host …". Detail: `cannot resolve <host>: …` | A typo in **Address**; a name that only resolves on a VPN or company DNS; DNS down. Edit the address, try the IP, connect the VPN. For a host behind a jump host the jump host resolves the name, so DNS problems there show as `channel`; through a proxy the proxy resolves it |
+| `dns` (ENOTFOUND) | "Can’t find the host …". Detail: `cannot resolve <host>: …` | A typo in **Address**; a name that only resolves on a VPN or company DNS; DNS down. Edit the address, try the IP, connect the VPN. For a host behind a jump host the jump host resolves the name, so DNS problems there show as `jump_tunnel`; through a proxy the proxy resolves it |
 | `refused` (ECONNREFUSED) | "<host>:<port> refused the connection". Detail: `connect to <ip:port>: …refused` | sshd is not running, or **Port** is wrong (default 22; a server may listen on another port), or a firewall rejects it. Edit the port; start sshd |
 | `timeout` (ETIMEDOUT) | "<host>:<port> didn’t respond within 15 seconds". Detail: `timed out after 15 s while <phase>` where the phase is resolving the host name, establishing the TCP connection, the SSH handshake, authentication, or opening the tunnel channel | TCP phase: host down, wrong IP, or a firewall or cloud security group drops the port; try another network. Handshake: something other than sshd answers, or the server is overloaded. Authentication: very slow login (PAM, reverse DNS on the server). The limit applies to each hop; time spent in host key or verification-code dialogs does not count, nor does waiting for the SSH agent to confirm a key (a touch or an approval), for up to 2 minutes |
 | `unreachable` (ENETUNREACH) | "The network can’t reach <host>". Detail ends with `Network is unreachable` or `No route to host` | This computer has no route: network off, VPN down, an IPv6-only address without IPv6, or a private address from outside its network |
@@ -39,7 +39,11 @@ Messages that contain the host, port or seconds are paraphrased. "Edit" means **
 | `disconnected` (ECONNRESET) | See the messages below. Detail: `connection closed by the remote side`, `server closed the connection: <message>`, `… (during authentication)`, `keepalive timeout: the server stopped responding`, `inactivity timeout`, `the connection through jump host … was lost` | The server or network ended it. During authentication: fail2ban or rate limits, `MaxAuthTries`, `MaxStartups`. Later: idle timeouts, a reboot, Wi-Fi or VPN change. Use **Reconnect** |
 | `protocol` (EPROTO) | See the messages below. Detail mentions key exchange, a version, or no common algorithms | The port is not an SSH server (HTTP or a proxy answers), or the server is too old or too strict for Hatoba's algorithms. Check **Port** and the server's `sshd_config` |
 | `io` (EIO) | See the messages below | A local or network read/write failure: network change, a local firewall or antivirus. Retry |
-| `channel` (ECHANNEL) | See the messages below. Detail: `server refused to open the channel: …`, or `jump host could not open a tunnel to <host>:<port>` | Session limit (`MaxSessions`) or a user whose session is refused. With a jump host: the jump host forbids forwarding (`AllowTcpForwarding no`), or cannot reach the target |
+| `channel` (ECHANNEL) | See the messages below. Detail: `server refused to open the channel: …` | Session limit (`MaxSessions`) or a user whose session is refused |
+| `jump_tunnel` (EJUMP) | "The jump host couldn’t connect to <host>:<port>…". Detail: `jump host could not open a tunnel to <host>:<port>` | The jump host forbids forwarding (`AllowTcpForwarding no`), or cannot resolve or reach the target |
+| `password_missing` (EPASSWORD) | "Signing in to <host> needs a password, and none was entered." | The password prompt was cancelled. **Retry** asks again; to stop being asked, save a password in the host editor |
+| `jump_password_missing`, `jump_missing`, `jump_loop` (EJUMP) | The message names the saved host whose settings stop the connection: a jump host on **Ask Each Time**, one whose own **Jump Host** was deleted, or a chain that loops or is longer than 8 | Change that host in its own editor |
+| `key_missing` (EKEY) | "The key that <host> uses was deleted…" | Choose another **Key**, or another **Method**, in that host's editor |
 | `sftp` (ESFTP) | See the messages below | The SFTP subsystem is disabled on the server, or a file operation failed; see `references/sftp.md` |
 | `cancelled` (ECANCELED) | See the messages below | The connection was cancelled (a session closed or a prompt cancelled). Nothing to fix |
 | `proxy_unreachable` (EPROXY) | See the messages below. Detail: `cannot reach the proxy <address:port>: …`, or `timed out … while connecting to the proxy` | The proxy is not running, or its **Address** or **Port** (Settings → Proxies) is wrong. Start or fix it, or choose **No proxy** |
@@ -64,7 +68,7 @@ The messages for these kinds:
 - "The proxy asks for a username and password, or didn’t accept the saved ones."
 - "The proxy this connection uses was deleted. Choose another one in the host’s settings or in Settings → Proxies."
 
-Non-SSH reasons on the card: **The input isn’t valid. Check it and try again.** with code INVALID_INPUT means the host settings are unusable (the Detail says which, for example a deleted key or a missing password); "The vault is locked." means unlock first.
+A port forward can also fail with `port_in_use`, `listen` or `remote_listen`: see `references/port-forwarding.md`. "The vault is locked." is not an SSH failure: unlock first.
 
 ## Jump hosts (ProxyJump)
 
@@ -73,8 +77,8 @@ Set it in the host editor: **Organization & Network** → **Jump Host**, then pi
 - "A host can’t be its own jump host."
 - "The jump host chain can’t loop back on itself."
 
-- Each hop connects and authenticates with its own saved settings (address, port, user, method). A jump host must use a saved password, a key with its passphrase saved, or **SSH Agent**. **Ask Each Time** and an unsaved key passphrase cannot be answered for a hop, so the connection fails with code INVALID_INPUT and the Detail "jump host <name> needs a saved password or key". Fix it in the jump host's own editor.
-- Hatoba opens the next hop through a tunnel of the previous one. The destination's name is resolved and reached from the jump host, not from this computer. If the jump host cannot reach it, you get a `channel` failure: `jump host could not open a tunnel to <host>:<port>`.
+- Each hop connects and authenticates with its own saved settings (address, port, user, method). A jump host must use a saved password, a key with its passphrase saved, or **SSH Agent**. **Ask Each Time** cannot be answered for a hop, so the connection fails with `jump_password_missing`, and the message names the jump host to edit.
+- Hatoba opens the next hop through a tunnel of the previous one. The destination's name is resolved and reached from the jump host, not from this computer. If the jump host cannot reach it, you get a `jump_tunnel` failure.
 - A chain's Detail starts with `hop i/N (host:port)`, counting from the first jump host; hop N is the final host. Hop 1 refused, timed out or failed authentication means the jump host itself. The 15-second limit is per hop.
 - Each hop has its own host key prompts (below) and may ask for a verification code.
 - If a jump host's connection dies later, the disconnect reason reads "the connection through jump host … was lost". The status bar shows "via" and the jump host's name.
@@ -97,7 +101,7 @@ A message the server sends while signing in (an SSH banner) prints in the termin
 
 ## Dropped connections and keepalive
 
-When a connection ends after it was up, the session turns grey with the banner **Connection closed** and a reason in brackets, then **Reconnect**. Hatoba never reconnects by itself, and a reconnect starts a new shell (use tmux or screen on the server to keep work).
+When a connection ends after it was up, the session turns grey with the banner **Connection closed**, a reason in brackets when the shell or the server gave one (an exit code, a signal, "the server ended the session" with the server's own text), then **Reconnect**. The terminal's last line has the technical reason for a lost connection. Hatoba never reconnects by itself, and a reconnect starts a new shell (use tmux or screen on the server to keep work).
 
 Other labels: **Disconnected**.
 

@@ -7,22 +7,26 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::Verifier;
-use hatoba_ssh::{AuthMethod, ConnectConfig, ShellEvent, ShellOptions, SshErrorKind, connect};
+use hatoba_ssh::{
+    AuthMethod, ConnectConfig, LocalForward, RemoteForward, ShellEnd, ShellEvent, ShellOptions,
+    SshErrorKind, connect,
+};
 use russh::keys::{Algorithm, PrivateKey};
 use russh::server::{Auth, ChannelOpenHandle, Config, Handler, Msg, Session};
-use russh::{Channel, ChannelId, MethodKind, MethodSet, Pty};
+use russh::{Channel, ChannelId, Disconnect, MethodKind, MethodSet, Pty, Sig};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Notify, watch};
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum ShellReply {
     Accept,
     Refuse,
     Close,
+    AcceptThenEnd(ShellEnd),
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Script {
     pty_accepts: bool,
     shell_reply: ShellReply,
@@ -108,7 +112,7 @@ impl Handler for ShellTestHandler {
         if self.script.hold_pty_reply_until_shell {
             let _ = self.hold_s2c.send(false);
         }
-        match self.script.shell_reply {
+        match &self.script.shell_reply {
             ShellReply::Accept => {
                 session.channel_success(channel)?;
                 session.data(channel, b"shell-ready\n".as_slice())?;
@@ -117,6 +121,21 @@ impl Handler for ShellTestHandler {
                 session.channel_failure(channel)?;
             }
             ShellReply::Close => {
+                session.close(channel)?;
+            }
+            ShellReply::AcceptThenEnd(end) => {
+                session.channel_success(channel)?;
+                match end {
+                    ShellEnd::Exited(status) => session.exit_status_request(channel, *status)?,
+                    ShellEnd::Signal(name) => {
+                        let signal = Sig::Custom(name.clone());
+                        session.exit_signal_request(channel, signal, false, "", "")?;
+                    }
+                    ShellEnd::Server(message) if !message.is_empty() => {
+                        return session.disconnect(Disconnect::ByApplication, message, "en");
+                    }
+                    _ => {}
+                }
                 session.close(channel)?;
             }
         }
@@ -179,7 +198,7 @@ async fn start_server(script: Script) -> (u16, Arc<ServerState>) {
         while let Ok((stream, _)) = ssh_listener.accept().await {
             let config = Arc::clone(&config);
             let handler = ShellTestHandler {
-                script,
+                script: script.clone(),
                 state: Arc::clone(&state_clone),
                 hold_s2c: hold_tx_clone.clone(),
             };
@@ -378,6 +397,76 @@ async fn channel_close_before_shell_reply_returns_channel_error() {
     assert_eq!(err.kind, SshErrorKind::Channel, "{err}");
     assert!(err.message.contains("shell"), "{err}");
 
+    session.disconnect().await;
+}
+
+#[tokio::test]
+async fn a_shell_says_how_it_ended() {
+    for end in [
+        ShellEnd::Exited(3),
+        ShellEnd::Signal("TERM".to_owned()),
+        ShellEnd::Server(String::new()),
+        ShellEnd::Server("maintenance".to_owned()),
+    ] {
+        let (port, _state) = start_server(Script {
+            pty_accepts: true,
+            shell_reply: ShellReply::AcceptThenEnd(end.clone()),
+            hold_pty_reply_until_shell: false,
+        })
+        .await;
+        let config = ConnectConfig::new("127.0.0.1", port, "alice", AuthMethod::None);
+        let session = connect(config, Verifier::accepting()).await.unwrap();
+        let (_shell, mut events) = session.open_shell(ShellOptions::default()).await.unwrap();
+        let event = tokio::time::timeout(Duration::from_secs(5), events.recv())
+            .await
+            .expect("the shell ends");
+        let Some(ShellEvent::Closed(got)) = event else {
+            panic!("expected {end:?}, got {event:?}");
+        };
+        assert_eq!(got, end);
+        session.disconnect().await;
+    }
+}
+
+#[tokio::test]
+async fn a_forward_that_cannot_listen_says_where() {
+    let (port, _state) = start_server(Script {
+        pty_accepts: true,
+        shell_reply: ShellReply::Accept,
+        hold_pty_reply_until_shell: false,
+    })
+    .await;
+    let config = ConnectConfig::new("127.0.0.1", port, "alice", AuthMethod::None);
+    let session = connect(config, Verifier::accepting()).await.unwrap();
+
+    let forward = |bind_address: &str, bind_port| LocalForward {
+        bind_address: bind_address.to_owned(),
+        bind_port,
+        dest_host: "localhost".to_owned(),
+        dest_port: 80,
+    };
+    let taken = session.local_forward(forward("", port)).await;
+    let taken = taken.err().expect("the server listens there");
+    assert_eq!(taken.kind, SshErrorKind::PortInUse, "{taken}");
+    assert_eq!(taken.at, Some(("127.0.0.1".to_owned(), port)));
+
+    // An address reserved for documentation, which this computer does not have.
+    let elsewhere = session.local_forward(forward("192.0.2.1", 8080)).await;
+    let elsewhere = elsewhere.err().expect("not an address of this computer");
+    assert_eq!(elsewhere.kind, SshErrorKind::Listen, "{elsewhere}");
+    assert_eq!(elsewhere.at, Some(("192.0.2.1".to_owned(), 8080)));
+
+    // The server's handler denies every `tcpip-forward`.
+    let refused = session
+        .remote_forward(RemoteForward {
+            bind_address: String::new(),
+            bind_port: 8080,
+            dest_host: "localhost".to_owned(),
+            dest_port: 80,
+        })
+        .await;
+    let refused = refused.err().expect("the server refuses");
+    assert_eq!(refused.kind, SshErrorKind::RemoteListen, "{refused}");
     session.disconnect().await;
 }
 

@@ -63,9 +63,7 @@ export function ErrorCard({
 
   return (
     <FailureCard icon="plugs" title={t("terminal.err.title", { name })}>
-      <div className={s.cardBody}>
-        {errorMessage(t, err, { host: (host ?? target)?.address, port: (host ?? target)?.port, timeoutSec: 15 })}
-      </div>
+      <div className={s.cardBody}>{errorMessage(t, err)}</div>
       <div className={s.meta}>{meta}</div>
       <div className={s.cardActions}>
         <LinkButton tone="muted" icon="copy" onClick={() => void copyDiagnostics()}>
@@ -90,26 +88,23 @@ export function ErrorCard({
 /** The device behind a Telnet or serial tab could not be reached. */
 export function DeviceErrorCard({
   name,
-  telnetTarget,
   error,
   onRetry,
   onEdit,
   onChoosePort,
 }: {
   name: string;
-  telnetTarget: { address: string; port: number } | null;
   error: AppError | null;
   onRetry(): void;
   onEdit: (() => void) | null;
   onChoosePort: (() => void) | null;
 }) {
   const t = useT();
-  const where = { host: telnetTarget?.address, port: telnetTarget?.port, timeoutSec: 15 };
   const body = !error
     ? ""
     : error.ssh_kind === "refused"
-      ? t("terminal.telnet.refused", { host: bracketHost(where.host ?? ""), port: where.port ?? 23 })
-      : errorMessage(t, error, where);
+      ? t("terminal.telnet.refused", { host: bracketHost(error.host ?? ""), port: error.port ?? "" })
+      : errorMessage(t, error);
   return (
     <FailureCard icon="plugs" title={t("terminal.err.title", { name })}>
       <div className={s.cardBody}>{body}</div>

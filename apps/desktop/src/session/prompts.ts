@@ -134,7 +134,10 @@ export function askSecret(request: SecretRequest, tabId?: string): Promise<strin
   return new Promise((resolve) => push({ kind: "secret", request, resolve, ...(tabId ? { tabId } : {}) }));
 }
 
-export function askPassword(host: HostView, tabId?: string): Promise<string | null> {
+/** A saved host, or the host editor's form before it is saved. */
+export type SignInHost = Pick<HostView, "name" | "address" | "port" | "username">;
+
+export function askPassword(host: SignInHost, tabId?: string): Promise<string | null> {
   return askSecret(
     {
       kind: "password",

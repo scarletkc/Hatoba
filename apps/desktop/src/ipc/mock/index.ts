@@ -164,7 +164,7 @@ export function createMockApi(): HatobaApi {
     onLock: () => dashboardStopAll(),
   });
   const dashboard = createDashboardMock({
-    host: (hid) => state.hosts.find((h) => h.id === hid),
+    hosts: () => state.hosts,
     unlocked,
   });
   dashboardStopAll = dashboard.stopAll;

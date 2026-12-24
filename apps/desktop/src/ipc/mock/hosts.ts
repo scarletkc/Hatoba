@@ -3,7 +3,7 @@ import type { Platform } from "@/lib/platform";
 import { appError, type HatobaApi } from "../api";
 import type { AppError, GroupView, HostView, ImportProblem } from "../types";
 import * as D from "./data";
-import { allHosts, checkHostInput, delay, editHosts, fail, type MockDeps } from "./shared";
+import { allHosts, checkHostInput, delay, editHosts, fail, signInMethod, type MockDeps } from "./shared";
 
 /** As `PLACE_STEP` in Rust. */
 const PLACE_STEP = 1 << 16;
@@ -103,10 +103,7 @@ export function createHostsMock(ctx: HostsMockDeps): HostsApi & { placeNewHost(a
         address: input.address.trim(),
         port: input.port || 22,
         username: input.username.trim(),
-        auth_kind: input.auth_kind,
-        has_password:
-          input.auth_kind === "password" &&
-          (input.password !== null ? input.password.length > 0 : !!existing?.has_password),
+        ...signInMethod(input, existing),
         key_id: input.auth_kind === "key" ? input.key_id : null,
         group_id: input.group_id,
         tags: input.tags,

@@ -204,6 +204,18 @@ pub struct Overrides {
     pub ask_password: bool,
 }
 
+impl Overrides {
+    /// What the user entered for this connection; an empty answer is none.
+    pub fn entered(password: Option<String>, passphrase: Option<String>) -> Self {
+        let given = |s: Option<String>| s.filter(|s| !s.is_empty()).map(Zeroizing::new);
+        Self {
+            password: given(password),
+            passphrase: given(passphrase),
+            ask_password: false,
+        }
+    }
+}
+
 /// What a connection asks the user in the window: to check a host key, or to answer the server's
 /// prompts. `target` is `host:port`, or `user@host:port` when it is known.
 pub enum Asking {
@@ -219,38 +231,45 @@ pub type OnAsk = Arc<dyn Fn(Asking) + Send + Sync>;
 /// goes: the `hatoba` command prints it as `ssh` does.
 pub type OnBanner = Arc<dyn Fn(&str) + Send + Sync>;
 
+/// The settings of the saved host `host` keep Hatoba from connecting.
+fn unusable(host: &Host, kind: SshErrorKind, detail: impl Into<String>) -> AppError {
+    AppError {
+        host: Some(host.name.clone()),
+        ..AppError::ssh(kind, detail)
+    }
+}
+
 fn auth_method(
     vault: &Vault,
     host: &Host,
     overrides: Option<&Overrides>,
     hop: bool,
 ) -> AppResult<AuthMethod> {
-    Ok(match &host.auth {
-        HostAuth::Password { password } if !password.is_empty() => {
-            AuthMethod::Password(password.clone())
-        }
-        HostAuth::Password { .. } | HostAuth::Ask => {
-            match overrides.and_then(|o| o.password.clone()) {
-                Some(pw) if !hop => AuthMethod::Password(pw),
-                _ if hop => {
-                    return Err(AppError::invalid(
-                        "jump_host_id",
-                        format!("jump host {} needs a saved password or key", host.name),
-                    ));
-                }
-                _ if overrides.is_some_and(|o| o.ask_password) => AuthMethod::Ask,
-                _ => {
-                    return Err(AppError::invalid(
-                        "password",
-                        "a password is required for this host",
-                    ));
-                }
+    Ok(match host.auth.effective() {
+        HostAuth::Password { password } => AuthMethod::Password(password.clone()),
+        HostAuth::Ask => match overrides.and_then(|o| o.password.clone()) {
+            Some(pw) if !hop => AuthMethod::Password(pw),
+            _ if hop => {
+                return Err(unusable(
+                    host,
+                    SshErrorKind::JumpPasswordMissing,
+                    format!("jump host {} needs a saved password or key", host.name),
+                ));
             }
-        }
+            _ if overrides.is_some_and(|o| o.ask_password) => AuthMethod::Ask,
+            _ => {
+                return Err(unusable(
+                    host,
+                    SshErrorKind::PasswordMissing,
+                    "a password is required for this host",
+                ));
+            }
+        },
         HostAuth::Key { key_id } => {
             let key = vault.get(key_id).and_then(Item::as_key).ok_or_else(|| {
-                AppError::invalid(
-                    "key_id",
+                unusable(
+                    host,
+                    SshErrorKind::KeyMissing,
                     format!("the key used by {} no longer exists", host.name),
                 )
             })?;
@@ -316,25 +335,30 @@ pub fn build_config(
             agent_sockets: Vec::new(),
         });
     }
+    // The first hop is the last jump host reached, or the host itself.
+    let first = walked.jumps.last().map_or(host, |(_, j)| *j);
     match walked.stopped {
         Some(ChainStop::LoopOrDepth) => {
-            return Err(AppError::invalid(
-                "jump_host_id",
-                "the jump host chain loops",
+            return Err(unusable(
+                host,
+                SshErrorKind::JumpLoop,
+                "the jump host chain loops or is too long",
             ));
         }
         Some(ChainStop::MissingJump) => {
-            return Err(AppError::invalid("jump_host_id", "jump host not found"));
+            return Err(unusable(
+                first,
+                SshErrorKind::JumpMissing,
+                format!("the jump host of {} no longer exists", first.name),
+            ));
         }
         None => {}
     }
-    // The first hop is the last jump host reached, or the host itself.
-    let first_proxy = walked.jumps.last().map_or(&host.proxy, |(_, j)| &j.proxy);
     chain.reverse(); // outermost hop first
     let (h, p, u) = hop_target(host);
     let mut cfg = ConnectConfig::new(h, p, u, auth_method(vault, host, overrides, false)?);
     cfg.jump = chain;
-    cfg.proxy = resolve_proxy(vault, first_proxy)?;
+    cfg.proxy = resolve_proxy(vault, &first.proxy)?;
     Ok(cfg)
 }
 
@@ -1188,6 +1212,12 @@ mod tests {
         assert_eq!(first_hop(&v, &host_by_id(&v, &deep)).address, "d8");
     }
 
+    /// The kind of refusal and the host whose settings it is about.
+    fn refusal(v: &Vault, id: &str) -> (Option<SshErrorKind>, String) {
+        let err = build_config(v, &host_by_id(v, id), Some(id), None).unwrap_err();
+        (err.ssh_kind, err.host.unwrap())
+    }
+
     #[test]
     fn build_config_rejects_loop_missing_jump_or_depth_limit() {
         let mut v = Vault::open_in_memory().unwrap();
@@ -1199,17 +1229,19 @@ mod tests {
         let mut ha = host_by_id(&v, &a);
         ha.jump_host_id = Some(b.clone());
         v.put(Some(&a), Item::Host(ha)).unwrap();
-        let err = build_config(&v, &host_by_id(&v, &b), Some(&b), None).unwrap_err();
-        assert_eq!(err.field.as_deref(), Some("jump_host_id"));
-        assert!(err.detail.contains("loops"), "{}", err.detail);
+        assert_eq!(
+            refusal(&v, &b),
+            (Some(SshErrorKind::JumpLoop), "b".to_owned())
+        );
 
         let j_ok = v
             .put(None, jump_host("j-ok", Some("missing-jump")))
             .unwrap();
         let h_miss = v.put(None, jump_host("h-miss", Some(&j_ok))).unwrap();
-        let err = build_config(&v, &host_by_id(&v, &h_miss), Some(&h_miss), None).unwrap_err();
-        assert_eq!(err.field.as_deref(), Some("jump_host_id"));
-        assert!(err.detail.contains("not found"), "{}", err.detail);
+        assert_eq!(
+            refusal(&v, &h_miss),
+            (Some(SshErrorKind::JumpMissing), "j-ok".to_owned())
+        );
 
         let mut prev: Option<String> = None;
         for i in (1..=9).rev() {
@@ -1226,9 +1258,56 @@ mod tests {
             }
         }
         let nine = v.put(None, jump_host("nine", prev.as_deref())).unwrap();
-        let err = build_config(&v, &host_by_id(&v, &nine), Some(&nine), None).unwrap_err();
-        assert_eq!(err.field.as_deref(), Some("jump_host_id"));
-        assert!(err.detail.contains("loops"), "{}", err.detail);
+        assert_eq!(
+            refusal(&v, &nine),
+            (Some(SshErrorKind::JumpLoop), "nine".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_blank_password_is_asked_for_and_a_jump_host_cannot_ask() {
+        let mut v = Vault::open_in_memory().unwrap();
+        v.create_with_params(&hatoba_core::new_id(), KdfParams::for_tests())
+            .unwrap();
+        let with = |name: &str, auth, jump: Option<&str>| {
+            let Item::Host(host) = jump_host(name, jump) else {
+                unreachable!()
+            };
+            Item::Host(Host { auth, ..host })
+        };
+        let blank = v
+            .put(None, with("blank", HostAuth::password(""), None))
+            .unwrap();
+        let view = crate::convert::host_view(&blank, &host_by_id(&v, &blank), &v);
+        assert_eq!(view.auth_kind, crate::dto::AuthKind::Ask);
+        assert!(!view.has_password);
+
+        let config = |entered: &str| {
+            let entered = Overrides::entered(Some(entered.to_owned()), None);
+            build_config(&v, &host_by_id(&v, &blank), Some(&blank), Some(&entered))
+        };
+        assert_eq!(
+            config("").unwrap_err().ssh_kind,
+            Some(SshErrorKind::PasswordMissing)
+        );
+        assert!(matches!(
+            config("pw").unwrap().auth,
+            AuthMethod::Password(_)
+        ));
+
+        let behind = v.put(None, jump_host("behind", Some(&blank))).unwrap();
+        assert_eq!(
+            refusal(&v, &behind),
+            (Some(SshErrorKind::JumpPasswordMissing), "blank".to_owned())
+        );
+        let gone = HostAuth::Key {
+            key_id: "gone".to_owned(),
+        };
+        let keyless = v.put(None, with("keyless", gone, None)).unwrap();
+        assert_eq!(
+            refusal(&v, &keyless),
+            (Some(SshErrorKind::KeyMissing), "keyless".to_owned())
+        );
     }
 
     #[test]

@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use common::*;
 use hatoba_ssh::{
-    AuthMethod, ConnectConfig, GenerateKind, ShellEvent, ShellOptions, SshErrorKind, connect,
-    generate_key, tcp_probe,
+    AuthMethod, ConnectConfig, GenerateKind, ShellEnd, ShellEvent, ShellOptions, SshErrorKind,
+    connect, generate_key, tcp_probe,
 };
 use zeroize::Zeroizing;
 
@@ -280,12 +280,9 @@ async fn shell_round_trip_resize_and_exit() {
             .expect("event")
         {
             Some(ShellEvent::Data(_) | ShellEvent::Skipped(_)) => {}
-            Some(ShellEvent::Closed {
-                exit_status,
-                reason,
-            }) => {
+            Some(ShellEvent::Closed(end)) => {
                 closed += 1;
-                assert_eq!(exit_status, Some(3), "{reason}");
+                assert_eq!(end, ShellEnd::Exited(3));
             }
             Some(ShellEvent::Error(e)) => panic!("unexpected error {e}"),
             None => break,
@@ -402,7 +399,7 @@ async fn closing_the_shell_yields_a_single_closed_event() {
         .unwrap()
     {
         match ev {
-            ShellEvent::Closed { .. } => closed += 1,
+            ShellEvent::Closed(_) => closed += 1,
             ShellEvent::Data(_) | ShellEvent::Skipped(_) => {}
             ShellEvent::Error(e) => panic!("{e}"),
         }
@@ -459,7 +456,7 @@ async fn disconnect_closes_shells_and_rejects_new_channels() {
         .unwrap()
     {
         match ev {
-            ShellEvent::Closed { .. } => terminal += 1,
+            ShellEvent::Closed(_) => terminal += 1,
             ShellEvent::Error(e) => panic!("a local disconnect is not an error: {e}"),
             ShellEvent::Data(_) | ShellEvent::Skipped(_) => {}
         }
@@ -497,7 +494,7 @@ async fn connection_loss_yields_a_single_error_event() {
         match ev {
             ShellEvent::Error(e) => errors.push(e),
             ShellEvent::Data(_) | ShellEvent::Skipped(_) => {}
-            ShellEvent::Closed { reason, .. } => panic!("expected an error, got Closed({reason})"),
+            ShellEvent::Closed(end) => panic!("expected an error, got {end:?}"),
         }
     }
     assert_eq!(errors.len(), 1, "{errors:?}");

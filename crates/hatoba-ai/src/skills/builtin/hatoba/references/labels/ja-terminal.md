@@ -364,7 +364,6 @@ The labels that these files name in English, as the interface shows them in Japa
 | Can’t reach the proxy. Check that it’s running and that its address and port are right. | プロキシに接続できません。プロキシが動いているか、アドレスとポートが正しいか確認してください。 |
 | The proxy asks for a username and password, or didn’t accept the saved ones. | プロキシがユーザー名とパスワードを求めているか、保存されたものを受け入れませんでした。 |
 | The proxy this connection uses was deleted. Choose another one in the host’s settings or in Settings → Proxies. | この接続で使うプロキシは削除されています。ホストの設定か「設定 → プロキシ」で別のものを選んでください。 |
-| The input isn’t valid. Check it and try again. | 入力内容が正しくありません。確認してもう一度お試しください。 |
 | The vault is locked. | 保管庫はロックされています。 |
 | Address | アドレス |
 | Port | ポート |

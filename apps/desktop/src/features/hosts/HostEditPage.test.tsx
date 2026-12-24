@@ -34,6 +34,7 @@ const { useApp } = await import("@/app/store");
 const { useHostsUi } = await import("./ui");
 const { ConfirmHost, ToastHost } = await import("@hatoba/ui");
 const { HostEditPage } = await import("./HostEditPage");
+const { answerSecret, usePrompts } = await import("@/session/prompts");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -290,7 +291,10 @@ describe("HostEditPage", () => {
       expect(status()).toBeNull();
 
       const answerSecond = startTest();
-      expect(mockApi.ssh_test).toHaveBeenLastCalledWith(expect.objectContaining({ address: "10.0.0.2" }));
+      expect(mockApi.ssh_test).toHaveBeenLastCalledWith(
+        expect.objectContaining({ address: "10.0.0.2" }),
+        expect.anything(),
+      );
       await answerSecond(22);
       expect(status()).toContain("22 ms");
     });
@@ -304,6 +308,40 @@ describe("HostEditPage", () => {
       expect(status()).toBe(t("hosts.test.running"));
       await answerSecond(22);
       expect(status()).toContain("22 ms");
+    });
+
+    it("asks for a password the host lacks and tests with it, or stops when the question is cancelled", async () => {
+      mount();
+      const lacksPassword = appError("ssh", "", { ssh_kind: "password_missing", host: HOST.name });
+      const answer = async (value: string | null) => {
+        const asked = usePrompts.getState().items.find((i) => i.kind === "secret")!;
+        expect(asked.request).toMatchObject({ kind: "password", hostName: "prod-api", target: "deploy@10.0.0.1:22" });
+        await act(async () => answerSecret(asked, value));
+      };
+
+      mockApi.ssh_test.mockRejectedValueOnce(lacksPassword);
+      const answerTest = startTest();
+      await flush();
+      await answer("pw");
+      expect(mockApi.ssh_test).toHaveBeenLastCalledWith(expect.anything(), { password: "pw", passphrase: null });
+      await answerTest(11);
+      expect(status()).toContain("11 ms");
+
+      mockApi.ssh_test.mockRejectedValueOnce(lacksPassword);
+      act(() => button(t("hosts.test"))!.click());
+      await flush();
+      await answer(null);
+      expect(status()).toBeNull();
+      expect(mockApi.host_save).not.toHaveBeenCalled();
+    });
+
+    it("tests nothing while the jump host is a problem", () => {
+      const back = { ...HOST, id: "h-2", name: "bastion", jump_host_id: HOST.id };
+      useVaultData.setState({ hosts: [{ ...HOST, jump_host_id: back.id }, back] });
+      mount();
+      act(() => button(t("hosts.test"))!.click());
+      expect(mockApi.ssh_test).not.toHaveBeenCalled();
+      expect(document.body.textContent).toContain(t("hosts.err.jumpLoop"));
     });
 
     it("keeps the answer when a field the test doesn't use changed", async () => {

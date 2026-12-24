@@ -1,7 +1,7 @@
 import { toAppError } from "@/ipc/api";
 import type { AppError, HostView } from "@/ipc/types";
 import { hostConnected } from "./connections";
-import { askPassword, askSecret } from "./prompts";
+import { askPassword, askSecret, type SignInHost } from "./prompts";
 import { formatTarget } from "./quickConnect";
 
 /** They are passed to `ssh_connect` / `forward_start` and dropped. */
@@ -28,19 +28,19 @@ export function needsPassphrase(err: AppError): boolean {
 }
 
 export function needsPassword(err: AppError): boolean {
-  return err.code === "invalid_input" && err.field === "password";
+  return err.code === "ssh" && err.ssh_kind === "password_missing";
 }
 
 export type CredentialAttempt<T> = { ok: true; value: T } | { ok: false; cancelled: boolean; error: AppError };
 
 /**
  * Runs an SSH connection attempt, retrying up to three times when the backend asks for a password
- * (an `ask` host whose shared connection closed) or a key passphrase. Kept outside `session.ts` so
- * callers such as port forwards do not pull `@xterm/xterm` into their bundle.
+ * or a key passphrase. Kept outside `session.ts` so callers such as port forwards do not pull
+ * `@xterm/xterm` into their bundle.
  */
 export async function withHostCredentials<T>(
   options: {
-    host: () => HostView | undefined;
+    host: () => SignInHost | undefined;
     initial: Credentials | null;
     tabId?: string;
     stale?: () => boolean;
@@ -56,8 +56,8 @@ export async function withHostCredentials<T>(
       const err = toAppError(e);
       if (options.stale?.()) return { ok: false, cancelled: true, error: err };
       const host = options.host();
-      if (needsPassword(err) && password === null && host?.auth_kind === "ask" && round < 3) {
-        // The host's connection closed after its password was skipped.
+      // Whatever the host's view says: its connection may have closed after the password was skipped.
+      if (needsPassword(err) && password === null && host && round < 3) {
         const answer = options.tabId !== undefined ? await askPassword(host, options.tabId) : await askPassword(host);
         if (options.stale?.()) return { ok: false, cancelled: true, error: err };
         if (answer === null) return { ok: false, cancelled: true, error: err };
