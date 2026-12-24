@@ -1830,6 +1830,49 @@ async fn what_changed_after_a_lost_push_response_replaces_it_without_a_conflict(
 }
 
 #[tokio::test]
+async fn a_push_that_reaches_the_server_after_the_next_pull_does_not_undo_a_deletion() {
+    let (server, clock, a, b) = two_devices().await;
+    let seed = a.find("seed-host").unwrap();
+    clock.advance(1000);
+    a.rename(&seed, "arrives-late");
+    let offline = server.clone();
+    a.backend.on_next_pull(move || offline.set_offline(true));
+    assert!(matches!(a.try_sync().await, Err(Error::Offline)));
+    server.set_offline(false);
+
+    let late = a.v().item_row(&seed).unwrap().unwrap();
+    clock.advance(1000);
+    a.v().delete(&seed).unwrap();
+    let (srv, id) = (server.clone(), seed.clone());
+    a.backend.on_next_pull(move || {
+        srv.inject_item(&id, late.envelope.as_deref(), false, late.updated_at);
+    });
+    converge(&a, &b).await;
+    assert!(b.names().is_empty(), "{:?}", b.names());
+    assert!(a.v().conflicts(false).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn the_same_version_uploaded_again_later_is_not_the_lost_answer() {
+    let (server, clock, a, b) = two_devices().await;
+    let seed = a.find("seed-host").unwrap();
+    clock.advance(1000);
+    a.rename(&seed, "sent");
+    server.lose_next_push_response();
+    assert!(matches!(a.try_sync().await, Err(Error::Offline)));
+    let sent = a.v().item_row(&seed).unwrap().unwrap();
+    clock.advance(1000);
+    a.v().delete(&seed).unwrap();
+
+    // Deleted elsewhere, then brought back by a device restored from a backup.
+    server.inject_item(&seed, None, true, sent.updated_at);
+    server.inject_item(&seed, sent.envelope.as_deref(), false, sent.updated_at);
+    converge(&a, &b).await;
+    assert_eq!(a.names(), ["sent"]);
+    assert_eq!(a.v().conflicts(false).unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn cursor_advances_only_from_pulled_sequence_numbers() {
     let (server, clock, a, b) = two_devices().await;
     let cursor_b = b.v().sync_cursor().unwrap();

@@ -193,7 +193,8 @@ const MIGRATIONS: &[&str] = &["CREATE TABLE items (
 /// again or pushing it clears it.
 ///
 /// `items.sent_hash`: SHA-256 of the envelope this device last sent for the row, kept while the
-/// server's answer is outstanding ([`StoreOps::mark_sent`]).
+/// server's answer is outstanding ([`StoreOps::mark_sent`]). Like the revision, it means something
+/// only to the remote it was sent to.
 const LOCAL_COLUMNS: &[(&str, &str, &str)] = &[
     ("local_state", "os", "TEXT"),
     ("local_state", "show_stats", "INTEGER"),
@@ -591,14 +592,16 @@ pub trait StoreOps {
     }
 
     /// Records what is about to be sent for each row, before the request leaves: its answer may
-    /// never arrive.
+    /// never arrive. A deletion keeps the record of the version it was made on, whose own push may
+    /// still reach the server.
     fn mark_sent(&self, rows: &[ItemRow]) -> Result<()> {
         let mut stmt = self
             .conn()
             .prepare("UPDATE items SET sent_hash = ?2 WHERE id = ?1")?;
         for row in rows {
-            let hash = row.envelope.as_deref().map(|e| sha256_hex(e.as_bytes()));
-            stmt.execute(params![row.id, hash])?;
+            if let Some(envelope) = &row.envelope {
+                stmt.execute(params![row.id, sha256_hex(envelope.as_bytes())])?;
+            }
         }
         Ok(())
     }
@@ -629,7 +632,7 @@ pub trait StoreOps {
     fn mark_all_dirty_for_upload(&self) -> Result<u64> {
         let n = self.conn().execute(
             "UPDATE items SET requeued = CASE WHEN dirty = 0 THEN 1 ELSE requeued END, \
-               revision = 0, dirty = 1",
+               revision = 0, dirty = 1, sent_hash = NULL",
             [],
         )?;
         Ok(n as u64)
@@ -1346,6 +1349,7 @@ mod tests {
             .upsert_item_row(&row("a", Some("v2"), 1, true))
             .unwrap();
         store.upsert_item_row(&row("a", None, 1, true)).unwrap();
+        store.mark_sent(&[row("a", None, 1, true)]).unwrap();
         assert!(known("v1"), "an edit and a deletion build on what was sent");
         store.mark_pushed("a", 2, Some("v1")).unwrap();
         assert!(!known("v1"), "answered");
@@ -1355,6 +1359,10 @@ mod tests {
             .upsert_item_row(&row("a", Some("remote"), 3, false))
             .unwrap();
         assert!(!known("v3"), "replaced by the server's version");
+
+        sent("v4");
+        store.mark_all_dirty_for_upload().unwrap();
+        assert!(!known("v4"), "sent to another remote");
     }
 
     #[test]

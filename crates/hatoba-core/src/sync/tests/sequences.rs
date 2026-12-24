@@ -9,7 +9,7 @@
 //! The seed is fixed, so that a pull request fails only for what it changed. The development guide
 //! says how to try other sequences.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -88,29 +88,11 @@ struct Version {
 struct History {
     ids: [Option<String>; SLOTS],
     versions: Vec<Version>,
-    /// Versions each device pushed without getting the answer.
+    /// Versions each device pushed without getting the answer, until its next round.
     unanswered: [BTreeSet<usize>; 2],
-}
-
-impl History {
-    /// The one way back that §6.4 leaves open: a device that got no answer to the push of an edit
-    /// still holds it as unpushed, so the edit beats a deletion that the other device made after
-    /// it had pulled that edit.
-    fn is_known_to_come_back(
-        &self,
-        id: &str,
-        version: usize,
-        logs: &[Vec<ConflictEntry>; 2],
-    ) -> bool {
-        self.unanswered.iter().zip(logs).any(|(unanswered, log)| {
-            unanswered.contains(&version)
-                && log.iter().any(|e| {
-                    e.item_id == id
-                        && e.remote_deleted
-                        && e.local.as_ref().and_then(version_of) == Some(version)
-                })
-        })
-    }
+    /// Versions that came back in the one way §6.4 leaves open ([`Run::note_returns`]), each with
+    /// how many versions had been made before that round: only those may be undone by it.
+    returned: BTreeMap<usize, usize>,
 }
 
 struct Run {
@@ -266,14 +248,36 @@ impl Run {
 
     fn sync(&self, dev: usize) {
         if self.connected(dev) {
-            now(self.devs[dev].sync());
+            self.round(dev).unwrap();
+        }
+    }
+
+    fn round(&self, dev: usize) -> Result<SyncReport> {
+        let made = self.history.lock().unwrap().versions.len();
+        let result = now(self.devs[dev].try_sync());
+        self.note_returns(dev, made);
+        result
+    }
+
+    /// A device that got no answer to the push of an edit still holds it as unpushed, so the edit
+    /// beats a deletion that the other device made after it had pulled that edit.
+    fn note_returns(&self, dev: usize, made: usize) {
+        let log = self.devs[dev].v().conflicts(false).unwrap();
+        let mut history = self.history.lock().unwrap();
+        for version in std::mem::take(&mut history.unanswered[dev]) {
+            if log
+                .iter()
+                .any(|e| e.remote_deleted && e.local.as_ref().and_then(version_of) == Some(version))
+            {
+                history.returned.insert(version, made);
+            }
         }
     }
 
     fn sync_losing_the_answer(&self, dev: usize) {
         let device = &self.devs[dev];
         self.server.lose_next_push_response();
-        let result = now(device.try_sync());
+        let result = self.round(dev);
         self.server.answer_pushes();
         match result {
             Ok(_) => return,
@@ -349,7 +353,10 @@ impl Run {
                     && made.replaced.contains(&end)
                 {
                     prop_assert!(
-                        history.is_known_to_come_back(id, end, &logs),
+                        history
+                            .returned
+                            .get(&end)
+                            .is_some_and(|&made| version < made),
                         "{} v{} was undone: the item is back at v{}",
                         what,
                         version,

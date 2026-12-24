@@ -422,8 +422,10 @@ fn apply_remote(
         return Ok(Disposition::UpToDate);
     }
     // This device's own push, whose answer never arrived. What was edited or deleted here since
-    // then builds on that version, so it is no conflict.
+    // then builds on that version, so it is no conflict. At a later revision it is not that push:
+    // a device restored from a backup uploaded the same envelope again.
     if let Some(envelope) = remote.envelope.as_deref().filter(|_| !remote.deleted)
+        && remote.revision == local.revision + 1
         && tx.was_sent(&remote.id, envelope)?
     {
         tx.mark_pushed(&remote.id, remote.revision, Some(envelope))?;
