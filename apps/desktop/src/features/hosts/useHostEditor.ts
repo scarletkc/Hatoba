@@ -148,7 +148,7 @@ function refusal(t: Tr, field: string | null): string | undefined {
       return t("hosts.fwd.err.destPort");
     case "username":
     case "password":
-      return t("settings.proxy.err.tooLong");
+      return t("hosts.err.credentialInvalid");
     case "key_id":
       return t("hosts.err.keyDeleted");
     case "jump_host_id":
@@ -156,7 +156,7 @@ function refusal(t: Tr, field: string | null): string | undefined {
     case "proxy_id":
       return t("hosts.err.proxyDeleted");
     case "serial_port":
-      return t("err.serial_not_found");
+      return t("hosts.err.serialPortInvalid");
     case "baud_rate":
       return t("hosts.err.baudRateInvalid");
     case "ai_notes":

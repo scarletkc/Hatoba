@@ -18,7 +18,7 @@ export function errorMessage(t: T, e: unknown, ctx: Context = {}): string {
     case "ssh":
       return sshErrorMessage(t, err);
     case "key_parse":
-      return err.key_kind ? t(`key.err.${err.key_kind}` as MessageKey) : t("err.key_parse");
+      return err.key_kind ? t(`key.err.${err.key_kind}`) : t("err.key_parse");
     case "key_exists":
       return t("err.key_exists", { name: err.detail });
     case "cloudflare_permission":
@@ -39,7 +39,7 @@ export function errorMessage(t: T, e: unknown, ctx: Context = {}): string {
         ? t("err.ai_status", { status: err.http_status, detail: err.detail })
         : t("err.ai", { detail: err.detail });
     default:
-      return t(`err.${err.code}` as MessageKey);
+      return t(`err.${err.code}`);
   }
 }
 
@@ -48,5 +48,5 @@ function sshErrorMessage(t: T, err: AppError): string {
   const host = err.host ?? "";
   // A saved host's name comes without a port, and these two messages have none after the address.
   const alone = err.port === null || kind === "dns" || kind === "unreachable";
-  return t(`ssh.err.${kind}` as MessageKey, { host: alone ? host : bracketHost(host), port: err.port ?? "", s: 15 });
+  return t(`ssh.err.${kind}`, { host: alone ? host : bracketHost(host), port: err.port ?? "", s: 15 });
 }
