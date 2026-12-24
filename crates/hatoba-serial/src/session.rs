@@ -11,7 +11,7 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use bytes::{Buf, Bytes, BytesMut};
-use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 use tokio_serial::{ClearBuffer, SerialPort as _, SerialStream};
@@ -27,6 +27,9 @@ const EVENT_CAPACITY: usize = 128;
 /// As long as PuTTY's, and longer than a character at the slowest common speed, which a device
 /// could otherwise read as one.
 const BREAK: Duration = Duration::from_millis(400);
+/// What a close leaves the input typed right before it, such as an `exit`, to reach the device:
+/// about 240 characters at 9600 baud, and less than the second that opening the port again waits.
+const CLOSE_DRAIN: Duration = Duration::from_millis(250);
 
 #[derive(Debug)]
 pub enum SerialEvent {
@@ -145,6 +148,7 @@ async fn run(
     let mut batch = Batch::new();
     let mut outgoing = BytesMut::new();
     let mut break_ends: Option<Instant> = None;
+    let mut last_write: Option<Instant> = None;
     let error = loop {
         let is_due = batch.is_due();
         let into = (!batch.is_full()).then_some(&mut read_buf);
@@ -164,7 +168,10 @@ async fn run(
                 Ok(Moved { read: Some(0), .. }) => break Some(SerialError::Gone),
                 Ok(Moved { read, written }) => {
                     batch.bytes.extend_from_slice(&read_buf[..read.unwrap_or(0)]);
-                    outgoing.advance(written.unwrap_or(0));
+                    if let Some(written) = written {
+                        outgoing.advance(written);
+                        last_write = Some(Instant::now());
+                    }
                 }
                 Err(e) => {
                     tracing::info!("serial port failed: {e}");
@@ -192,6 +199,20 @@ async fn run(
     };
     if break_ends.is_some() {
         let _ = port.set_break(false);
+    }
+    if error.is_none() {
+        let give_up = Instant::now() + CLOSE_DRAIN;
+        if !outgoing.is_empty()
+            && let Ok(Ok(())) =
+                tokio::time::timeout_at(give_up, port.write_all_buf(&mut outgoing)).await
+        {
+            last_write = Some(Instant::now());
+        }
+        // A write ends once the system has the bytes, and nothing tells when a driver or an adapter
+        // has sent them on, so the discard waits for them.
+        if let Some(at) = last_write {
+            tokio::time::sleep_until(give_up.min(at + CLOSE_DRAIN)).await;
+        }
     }
     port.discard_output();
     // Before the last events, which a terminal that falls behind can hold up, so the port is free
@@ -391,11 +412,15 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_port_that_is_pulled_out_ends_the_session_after_its_last_output() {
         let mut rig = rig(4096, true);
+        rig.session.write(b"reboot\r".to_vec()).unwrap();
+        rig.device.read_exact(&mut [0u8; 7]).await.unwrap();
         rig.device.write_all(b"bye").await.unwrap();
         let (_, unplugged) = duplex(1);
         rig.device = unplugged;
+        let gone = Instant::now();
         assert!(matches!(rig.next().await, SerialEvent::Data(d) if &d[..] == b"bye"));
         assert_eq!(rig.closed().await, Some(SerialError::Gone));
+        assert!(gone.elapsed() < CLOSE_DRAIN);
         assert_eq!(
             rig.session.write(b"x".to_vec()).err(),
             Some(SerialError::Closed)
@@ -410,8 +435,38 @@ mod tests {
         rig.device.write_all(b"still here").await.unwrap();
         assert!(matches!(rig.next().await, SerialEvent::Data(d) if &d[..] == b"still here"));
         rig.session.close();
+        let closing = Instant::now();
         assert_eq!(rig.closed().await, None);
         assert_eq!(rig.calls(), ["discard", "close"]);
+        assert!(closing.elapsed() <= CLOSE_DRAIN);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn input_typed_right_before_a_close_reaches_the_device() {
+        // The device takes two bytes at a time, so the close comes before all of them are out.
+        let mut rig = rig(2, true);
+        rig.session.write(b"exit\r".to_vec()).unwrap();
+        rig.session.close();
+        let closing = Instant::now();
+        let mut typed = Vec::new();
+        rig.device.read_to_end(&mut typed).await.unwrap();
+        assert_eq!(typed, b"exit\r");
+        assert_eq!(rig.closed().await, None);
+        assert_eq!(rig.calls(), ["discard", "close"]);
+        assert_eq!(closing.elapsed(), CLOSE_DRAIN);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_close_discards_nothing_the_system_took_just_before() {
+        let mut rig = rig(4096, true);
+        rig.session.write(b"exit\r".to_vec()).unwrap();
+        rig.device.read_exact(&mut [0u8; 5]).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        rig.session.close();
+        let closing = Instant::now();
+        assert_eq!(rig.closed().await, None);
+        assert_eq!(rig.calls(), ["discard", "close"]);
+        assert_eq!(closing.elapsed(), CLOSE_DRAIN - Duration::from_millis(100));
     }
 
     #[tokio::test(start_paused = true)]
@@ -442,12 +497,15 @@ mod tests {
         assert_eq!(rig.calls(), ["break on", "break off"]);
 
         rig.session.send_break().await.unwrap();
+        rig.session.write(b"y".to_vec()).unwrap();
         rig.session.close();
         assert_eq!(rig.closed().await, None);
         assert_eq!(
             rig.calls()[2..],
             ["break on", "break off", "discard", "close"]
         );
+        rig.device.read_exact(&mut typed).await.unwrap();
+        assert_eq!(&typed, b"y");
     }
 
     #[tokio::test]

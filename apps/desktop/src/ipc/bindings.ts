@@ -84,7 +84,7 @@ export const commands = {
 	vaultVerifyPassword: (password: string) => __TAURI_INVOKE<boolean>("vault_verify_password", { password }),
 	/**
 	 *  Re-wraps only the vault key (no item is re-encrypted); with sync, the server copy is updated
-	 *  atomically and other devices' sessions are revoked.
+	 *  atomically and other devices are signed out.
 	 */
 	vaultChangePassword: (current: string, next: string) => __TAURI_INVOKE<null>("vault_change_password", { current, next }),
 	/**  Works offline when sync is off. */
@@ -272,7 +272,7 @@ export const commands = {
 	sftpRemove: (sessionId: string, path: string, isDir: boolean) => __TAURI_INVOKE<null>("sftp_remove", { sessionId, path, isDir }),
 	sftpMkdir: (sessionId: string, path: string) => __TAURI_INVOKE<null>("sftp_mkdir", { sessionId, path }),
 	transferCancel: (transferId: string) => __TAURI_INVOKE<void>("transfer_cancel", { transferId }),
-	sftpEditOpen: (tabId: string, sessionId: string, path: string) => __TAURI_INVOKE<RemoteEditView>("sftp_edit_open", { tabId, sessionId, path }),
+	sftpEditOpen: (tabId: string, sessionId: string, hostId: string, host: string, path: string) => __TAURI_INVOKE<RemoteEditView>("sftp_edit_open", { tabId, sessionId, hostId, host, path }),
 	sftpEditReopen: (editId: string) => __TAURI_INVOKE<null>("sftp_edit_reopen", { editId }),
 	/**  The session the tab is connected with, or `None`; saves that waited for it upload. */
 	sftpEditSession: (tabId: string, sessionId: string | null) => __TAURI_INVOKE<void>("sftp_edit_session", { tabId, sessionId }),
@@ -1623,12 +1623,21 @@ export type ErrorCode = "locked" | "not_initialized" | "already_initialized" | "
 /**  The serial port went away during a session. */
 "serial_gone" | 
 /**  Any other serial port failure, such as a setting the adapter does not take. */
-"serial" | "sync" | "sync_auth" | "sync_offline" | "remote_initialized" | "remote_not_initialized" | 
+"serial" | "sync" | 
+/**  This device is no longer signed in to sync; the master password signs it in again. */
+"sync_auth" | 
+/**  The sync server did not accept the Setup Token. */
+"setup_token" | 
+/**
+ *  This device does not hold the recovery secret that sync setup uploads; a new recovery code
+ *  makes one.
+ */
+"recovery_material_missing" | "sync_offline" | "remote_initialized" | "remote_not_initialized" | 
 /**  Another sync setup (flow A or C, §6.6) is still running. */
 "sync_setup_busy" | 
 /**  Sync is already set up on this device, so it cannot join a cloud vault (flow C). */
 "sync_already_configured" | 
-/**  In-app deployment (§6.7): Cloudflare rejected the API token. */
+/**  Cloudflare rejected the API token. */
 "cloudflare_token" | 
 /**  The API token lacks the permission in `permission`. */
 "cloudflare_permission" | 
@@ -2397,6 +2406,18 @@ export type RemoteEditEvent = {
 	edit: RemoteEditView | null,
 };
 
+/**  What an edit uploads through. */
+export type RemoteEditSession = 
+/**  The session of its tab, which can connect again. */
+"tab" | 
+/**
+ *  A reload of the window closed its tab. The tab's session stays open for the answer about
+ *  the save, which also ends the edit.
+ */
+"kept" | 
+/**  As `Kept`, but the session has closed since, and nothing opens it again. */
+"lost";
+
 export type RemoteEditState = 
 /**  The server has the copy's content. */
 "saved" | 
@@ -2411,6 +2432,14 @@ export type RemoteEditView = {
 	edit_id: string,
 	/**  The terminal tab it was opened from, whose connection it uploads over. */
 	tab_id: string,
+	/**
+	 *  The saved host's id, or `user@address:port` for a quick connection. A new tab of that host,
+	 *  also one saved at that address since, lists the files that a reload left.
+	 */
+	host_id: string,
+	/**  The host as the tab named it, which outlives the tab. */
+	host: string,
+	session: RemoteEditSession,
 	/**  The name it was opened as, which the copy keeps. */
 	name: string,
 	/**  The file written back: the path opened, or a symlink's target. */
@@ -2422,6 +2451,8 @@ export type RemoteEditView = {
 	 *  the user uploads or discards it.
 	 */
 	held: boolean,
+	/**  An upload that failed left the server's file incomplete, so the copy is the only whole one. */
+	partial: boolean,
 };
 
 export type RightClick = "copy_paste" | "menu";
@@ -2731,7 +2762,12 @@ export type SyncCounts = {
 
 export type SyncKind = "none" | "worker" | "d1";
 
-export type SyncState = "off" | "idle" | "syncing" | "offline" | "auth_failed" | "error" | 
+export type SyncState = "off" | "idle" | "syncing" | "offline" | "auth_failed" | 
+/**
+ *  Direct D1 mode: Cloudflare refuses the API token, it lacks the D1 permission, or this device
+ *  no longer has it. The master password cannot help.
+ */
+"token_failed" | "error" | 
 /**  The Worker's version stops sync until it or the app is updated; `worker.update` says which. */
 "paused";
 

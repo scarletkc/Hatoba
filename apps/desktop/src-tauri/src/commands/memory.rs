@@ -75,7 +75,7 @@ pub async fn ai_memory_save(
                 .map_err(|refusal| AppError::invalid("memory", refusal.message()))
         })
         .await?;
-    sync::local_change(&app);
+    sync::local_ai_change(&app);
     Ok(saved)
 }
 
@@ -94,7 +94,7 @@ pub async fn ai_memory_delete(
             Ok(v.delete(&id)?)
         })
         .await?;
-    sync::local_change(&app);
+    sync::local_ai_change(&app);
     Ok(())
 }
 
@@ -105,6 +105,6 @@ pub async fn ai_memories_delete_all(app: AppHandle, state: State<'_, AppState>) 
         .with_unlocked_blocking(|v| Ok(v.ai_memories_delete_all()?))
         .await?;
     tracing::info!(deleted, "AI memories deleted");
-    sync::local_change(&app);
+    sync::local_ai_change(&app);
     Ok(())
 }

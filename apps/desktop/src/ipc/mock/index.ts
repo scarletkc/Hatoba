@@ -30,7 +30,7 @@ import { version as appVersion } from "../../../package.json";
  * In-browser stand-in for the Rust backend so the UI can be developed and reviewed with the
  * sample data (`pnpm dev`). URL parameters select demo states:
  *   ?state=onboarding | locked | empty      ?sync=none | syncing | offline | conflict | auth |
- *     too_large
+ *     token | too_large
  *   ?platform=windows | macos | linux       ?update=available | badsig | dropped | offline |
  *     error | upgraded (the first launch after an upgrade) | failed (the one after an install on
  *     quit that failed)

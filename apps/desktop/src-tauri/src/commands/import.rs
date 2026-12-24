@@ -7,6 +7,7 @@ use hatoba_core::model::{
 };
 use hatoba_core::vault::Vault;
 use hatoba_ssh::ParsedKey;
+use hatoba_ssh::forward::host_port;
 use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
@@ -33,6 +34,9 @@ fn read(source: ImportSource, path: Option<&str>) -> AppResult<import::Source> {
             for gateway in list {
                 gateway.address = unbracketed(&gateway.address).to_owned();
             }
+        }
+        if let Some(proxy) = &mut entry.proxy {
+            proxy.address = unbracketed(&proxy.address).to_owned();
         }
     }
     found
@@ -374,7 +378,7 @@ impl<'a> ImportStage<'a> {
     }
 
     fn stage_proxy(&mut self, proxy: &import::Proxy) -> Result<String, ImportProxyReason> {
-        let address = unbracketed(&proxy.address);
+        let address = proxy.address.as_str();
         if address.is_empty()
             || address.len() > 255
             || address.contains(|c: char| c.is_whitespace() || c.is_control())
@@ -424,7 +428,7 @@ impl<'a> ImportStage<'a> {
         self.staged_other.push((
             id.clone(),
             Item::Proxy(Proxy {
-                name: format!("{address}:{}", proxy.port),
+                name: host_port(address, proxy.port),
                 kind: proxy.kind,
                 address: address.to_owned(),
                 port: proxy.port,
@@ -1259,7 +1263,7 @@ mod tests {
                     ..entry("f", &[])
                 },
                 via("g", ProxyKind::Socks5, "proxy example", 1080, ""),
-                via("h", ProxyKind::Socks5, "[::1]", 1080, ""),
+                via("h", ProxyKind::Socks5, "::1", 1080, ""),
             ],
             &["a", "b", "c", "d", "e", "f", "g", "h"],
             &[],
@@ -1323,7 +1327,10 @@ mod tests {
             panic!("h has no proxy");
         };
         let ipv6 = &proxies.iter().find(|(id, _)| *id == proxy_id).unwrap().1;
-        assert_eq!(ipv6.address, "::1");
+        assert_eq!(
+            (ipv6.name.as_str(), ipv6.address.as_str()),
+            ("[::1]:1080", "::1")
+        );
     }
 
     #[test]
@@ -1512,11 +1519,15 @@ mod tests {
             "profiles:\n\
              - {type: ssh, id: a, name: v6, options: {host: '[2001:db8::1]'}}\n\
              - {type: ssh, id: b, name: spaced, options: {host: 'web example'}}\n\
-             - {type: ssh, id: c, name: web, options: {host: web.example.org}}\n",
+             - {type: ssh, id: c, name: web, options: {host: web.example.org, \
+             socksProxyHost: '[::1]', socksProxyPort: 1080}}\n",
         );
         let found = read(ImportSource::Tabby, Some(&config)).unwrap();
         let addresses: Vec<&str> = found.entries.iter().map(|e| e.address.as_str()).collect();
         assert_eq!(addresses, ["2001:db8::1", "web.example.org"]);
+        let proxy = found.entries[1].proxy.as_ref().unwrap();
+        assert_eq!(proxy.address, "::1");
+        assert_eq!(proxy.label(), "SOCKS5 [::1]:1080");
     }
 
     #[test]

@@ -30,8 +30,9 @@ mod tests;
 mod worker_tests;
 
 pub use backend::{
-    Change, DeviceLogin, KdfInfo, PullPage, PushResult, Recovered, RecoveryUpdate, RemoteDevice,
-    RemoteItem, ServerInfo, Session, SyncBackend, VaultInit, VaultMeta, VaultMetaUpdate,
+    Change, DeviceLogin, KdfInfo, MetaProof, PullPage, PushResult, Recovered, RecoveryUpdate,
+    RemoteDevice, RemoteItem, ServerInfo, Session, SyncBackend, VaultInit, VaultMeta,
+    VaultMetaUpdate,
 };
 pub use compat::{MIN_WORKER_VERSION, WORKER_API, WorkerCompat, worker_compat};
 pub use conflict::{ConflictEntry, Resolution};

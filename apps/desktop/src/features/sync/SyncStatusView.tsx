@@ -51,7 +51,14 @@ function present(t: T, st: SyncStatus) {
         .join(" · "),
     };
   if (st.state === "auth_failed")
-    return { icon: "lock-key", color: "var(--orange)", title: t("sync.footer.auth"), sub: t("sync.footer.auth_sub") };
+    return { icon: "lock-key", color: "var(--orange)", title: t("sync.footer.auth"), sub: t("sync.auth.sub") };
+  if (st.state === "token_failed")
+    return {
+      icon: "cloud-warning",
+      color: "var(--orange)",
+      title: t("sync.footer.token"),
+      sub: t("sync.token.sub"),
+    };
   if (st.state === "error")
     return {
       icon: "cloud-warning",
@@ -316,7 +323,7 @@ function TooLargeNotice({ item }: { item: TooLargeItem }) {
   );
 }
 
-/** auth_failed: the session expired or was revoked; the master password logs this device in again. */
+/** auth_failed: the master password, which may have changed on another device, logs this one in again. */
 function ReloginForm() {
   const t = useT();
   const {

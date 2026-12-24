@@ -5,6 +5,7 @@ import {
   formatTelnetTarget,
   parseQuickConnect,
   parseTelnet,
+  quickHostId,
   savedHostFor,
   savedTelnetHostFor,
 } from "./quickConnect";
@@ -200,6 +201,15 @@ describe("formatTarget", () => {
     expect(formatTarget(target("2001:db8::1", 2222, "root"))).toBe("root@[2001:db8::1]:2222");
     expect(formatTarget(target("[2001:db8::1]", 2222, "root"))).toBe("root@[2001:db8::1]:2222");
     expect(formatTarget(target("db", 22, null))).toBe("db:22");
+  });
+});
+
+describe("quickHostId", () => {
+  it("ignores the case and brackets of an address, but not the case of the user", () => {
+    const id = (address: string, username = "root") => quickHostId({ address, port: 22, username });
+    expect(id("WEB.example")).toBe(id("web.example"));
+    expect(id("[2001:DB8::1]")).toBe(id("2001:db8::1"));
+    expect(id("web.example", "Root")).not.toBe(id("web.example"));
   });
 });
 

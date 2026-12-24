@@ -1,15 +1,19 @@
 import { Icon, IconButton, Spinner } from "@hatoba/ui";
+import { useVaultData } from "@/app/data";
 import { useTabs } from "@/app/tabs";
 import { useT } from "@/i18n";
 import type { RemoteEditView } from "@/ipc/types";
 import { cx } from "@/lib/cx";
-import { reopenEdit, stopEditing, tabEdits, uploadEdit, useEdits } from "@/session/edits";
+import { canUpload, reopenEdit, stopEditing, tabEdits, uploadEdit, useEdits } from "@/session/edits";
+import { quickHostId } from "@/session/quickConnect";
 import s from "./EditList.module.css";
 
-export function EditList({ tabId }: { tabId: string }) {
+export function EditList({ tabId, hostId }: { tabId: string; hostId: string }) {
   const t = useT();
   const items = useEdits((st) => st.items);
-  const edits = tabEdits(items, tabId);
+  const saved = useVaultData((st) => st.hosts.find((h) => h.id === hostId));
+  // The host may have been a quick connection, which goes by its address, when they were opened.
+  const edits = tabEdits(items, tabId, saved ? [hostId, quickHostId(saved)] : [hostId]);
   if (edits.length === 0) return null;
   return (
     <div className={s.section}>
@@ -23,10 +27,13 @@ export function EditList({ tabId }: { tabId: string }) {
 
 function EditRow({ edit }: { edit: RemoteEditView }) {
   const t = useT();
-  const connected = useTabs((st) => st.tabs.find((x) => x.id === edit.tab_id)?.status === "connected");
-  const bad = edit.state === "failed";
-  const status =
-    edit.state === "saved"
+  const connected = useTabs((st) => canUpload(edit, st.tabs));
+  const lost = edit.session === "lost";
+  const bad = !lost && edit.state === "failed";
+  const conflict = !lost && edit.state === "conflict";
+  const status = lost
+    ? t("terminal.status.disconnected")
+    : edit.state === "saved"
       ? t("sftp.edit.state.saved")
       : edit.state === "pending"
         ? t("sftp.edit.state.pending")
@@ -47,7 +54,7 @@ function EditRow({ edit }: { edit: RemoteEditView }) {
         <span className={s.name}>{edit.name}</span>
       </button>
       <span
-        className={cx(s.status, bad && s.statusFailed, edit.state === "conflict" && s.statusConflict)}
+        className={cx(s.status, bad && s.statusFailed, conflict && s.statusConflict)}
         title={bad ? status : undefined}
       >
         {edit.state === "uploading" && <Spinner size={10} />}
@@ -62,7 +69,7 @@ function EditRow({ edit }: { edit: RemoteEditView }) {
           onClick={() => void uploadEdit(edit, false)}
         />
       )}
-      {edit.state === "conflict" && (
+      {conflict && (
         <IconButton
           small
           icon="warning"

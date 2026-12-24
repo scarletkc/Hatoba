@@ -18,7 +18,7 @@ import { useHostConnection } from "@/session/connections";
 import { openForwards, useHostForwardRules } from "@/session/forwards";
 import { patchInfo, useSessionInfo } from "@/session/info";
 import { shellName } from "@/session/localShells";
-import { formatTarget, formatTelnetTarget, savedHostFor } from "@/session/quickConnect";
+import { formatTarget, formatTelnetTarget, quickHostId, savedHostFor } from "@/session/quickConnect";
 import { formatSerialTarget } from "@/session/serial";
 import { ensureSession, type LiveSession } from "@/session/session";
 import { useTermSettings, useTerminalChrome } from "@/session/theme";
@@ -166,6 +166,7 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
             ? formatTarget(tab.target)
             : null;
   const quickTarget = tab.target;
+  const sshHostId = tab.hostId ?? (tab.target && quickHostId(tab.target));
 
   const buildMenu = (context: boolean): MenuEntry[] => {
     const hasSelection = session.term.hasSelection();
@@ -404,11 +405,12 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
             />
           )}
         </div>
-        {info.sftpOpen && connected && tab.sessionId && isSshTab(tab) && (
+        {info.sftpOpen && connected && tab.sessionId && sshHostId && (
           <SftpPanel
             key={tab.sessionId}
             tabId={tab.id}
             sessionId={tab.sessionId}
+            hostId={sshHostId}
             hostName={host?.name ?? tab.title}
             active={active}
           />

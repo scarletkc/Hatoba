@@ -81,7 +81,7 @@ export const HostRow = memo(function HostRow({
         {isSshHost(host) ? (
           <span className={s.addr}>
             {host.username && <span className={s.dim}>{host.username}@</span>}
-            {host.address}
+            {bracketHost(host.address)}
             <span className={s.dim}>:{host.port}</span>
           </span>
         ) : isSerialHost(host) ? (

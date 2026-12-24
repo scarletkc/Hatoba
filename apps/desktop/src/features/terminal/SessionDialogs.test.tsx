@@ -77,6 +77,17 @@ describe("host key dialogs", () => {
     expect(dialog.textContent).toContain("SHA256:trusted-demo-key");
     expect(document.activeElement?.textContent).toBe(t("terminal.hostkey.abort"));
   });
+
+  it.each([
+    ["a new", {}],
+    ["another", { known_key_type: "ssh-rsa", known_fingerprint: "SHA256:trusted-demo-rsa" }],
+    ["a changed", { kind: "changed" }],
+  ] as [string, Partial<HostKeyPrompt>][])(
+    "tells the port apart from the IPv6 address of %s key's host",
+    (_, prompt) => {
+      expect(show({ host: "fe80::1", ...prompt }).textContent).toContain("[fe80::1]:22");
+    },
+  );
 });
 
 describe("the serial port dialog", () => {

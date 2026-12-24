@@ -1,7 +1,7 @@
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { HostView } from "@/ipc/types";
+import type { HostView, TestResult } from "@/ipc/types";
 
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -19,6 +19,7 @@ const mockApi = {
   })),
   host_save: vi.fn(),
   host_delete: vi.fn(),
+  ssh_test: vi.fn(),
 };
 
 vi.mock("@/ipc/api", async (importActual) => ({
@@ -30,6 +31,7 @@ const { t } = await import("@/i18n");
 const { appError } = await import("@/ipc/api");
 const { useVaultData } = await import("@/app/data");
 const { useApp } = await import("@/app/store");
+const { useHostsUi } = await import("./ui");
 const { ConfirmHost, ToastHost } = await import("@hatoba/ui");
 const { HostEditPage } = await import("./HostEditPage");
 
@@ -68,19 +70,23 @@ function mount(hostId: string | null = HOST.id, back: string | null = "g-1") {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  act(() =>
-    root.render(
-      <>
-        <HostEditPage hostId={hostId} groupId={null} back={back} />
-        <ConfirmHost />
-        <ToastHost />
-      </>,
-    ),
-  );
+  const render = (shown: boolean) =>
+    act(() =>
+      root.render(
+        <StrictMode>
+          {shown && <HostEditPage hostId={hostId} groupId={null} back={back} />}
+          <ConfirmHost />
+          <ToastHost />
+        </StrictMode>,
+      ),
+    );
+  render(true);
   unmount = () => {
     root.unmount();
     container.remove();
   };
+  /** As a page or a terminal tab in front of it does: the toasts stay. */
+  return { hideEditor: () => render(false) };
 }
 
 beforeEach(() => {
@@ -184,6 +190,7 @@ describe("HostEditPage", () => {
     await act(async () => {
       button(t("btn.save"))!.click();
     });
+    expect(document.querySelector("[role=status]")!.textContent).not.toContain(t("err.invalid_input"));
     expect(document.body.textContent).toContain(t("err.invalid_input"));
     expect(document.activeElement?.id).toBe("host-name");
 
@@ -198,5 +205,113 @@ describe("HostEditPage", () => {
       button(t("btn.save"))!.click();
     });
     expect(document.body.textContent).toContain(t("err.io"));
+  });
+
+  describe("when a save or a delete is slow", () => {
+    const KEYS = { kind: "keys" } as const;
+    beforeEach(() => useHostsUi.setState({ selection: ["h-2"] }));
+
+    /** Saves the host and returns how the save ends. */
+    function startSave() {
+      let resolve!: (host: HostView) => void;
+      let reject!: (err: unknown) => void;
+      mockApi.host_save.mockReturnValueOnce(
+        new Promise<HostView>((res, rej) => {
+          resolve = res;
+          reject = rej;
+        }),
+      );
+      act(() => button(t("btn.save"))!.click());
+      return { done: () => act(async () => resolve(HOST)), fail: (err: unknown) => act(async () => reject(err)) };
+    }
+
+    it("leaves the user on the page they went to, with the list read again", async () => {
+      const { hideEditor } = mount();
+      const { done } = startSave();
+      act(() => useApp.getState().navigate(KEYS));
+      hideEditor();
+      await done();
+      expect(mockApi.workspace_snapshot).toHaveBeenCalledTimes(1);
+      expect(useApp.getState().page).toEqual(KEYS);
+      expect(useHostsUi.getState().selection).toEqual(["h-2"]);
+    });
+
+    it("leaves the editor behind a terminal tab, so Home shows the saved host", async () => {
+      const { hideEditor } = mount();
+      const { done } = startSave();
+      hideEditor();
+      await done();
+      expect(useApp.getState().page).toEqual({ kind: "hosts", group: "g-1" });
+      expect(useHostsUi.getState().selection).toEqual([HOST.id]);
+    });
+
+    it("says in a toast that the host was not saved once its editor is gone", async () => {
+      const { hideEditor } = mount();
+      const { fail } = startSave();
+      hideEditor();
+      await fail(appError("invalid_input", "bad name", { field: "name" }));
+      expect(document.body.textContent).toContain(t("hosts.err.notSaved", { reason: t("err.invalid_input") }));
+    });
+
+    it("leaves the user on the page they went to after a delete", async () => {
+      const { hideEditor } = mount();
+      let resolve!: () => void;
+      mockApi.host_delete.mockReturnValueOnce(new Promise<void>((r) => (resolve = r)));
+      act(() => button(t("hosts.delete"))!.click());
+      await flush();
+      await act(async () => button(t("btn.delete"))!.click());
+      act(() => useApp.getState().navigate(KEYS));
+      hideEditor();
+      await act(async () => resolve());
+      expect(useApp.getState().page).toEqual(KEYS);
+    });
+  });
+
+  describe("while a connection test runs", () => {
+    /** Tests the connection and returns how the server answers. */
+    function startTest() {
+      let resolve!: (result: TestResult) => void;
+      mockApi.ssh_test.mockReturnValueOnce(new Promise<TestResult>((r) => (resolve = r)));
+      act(() => button(t("hosts.test"))!.click());
+      return (latency_ms: number) =>
+        act(async () => resolve({ ok: true, latency_ms, host_key_verified: true, error: null }));
+    }
+    const status = () => document.querySelector("[class*=testResult]")?.textContent ?? null;
+
+    it("drops the answer to connection settings changed since, and can test the new ones at once", async () => {
+      mount();
+      const answerFirst = startTest();
+      expect(status()).toBe(t("hosts.test.running"));
+
+      setInput("host-address", "10.0.0.2");
+      expect(status()).toBeNull();
+      expect(button(t("hosts.test"))!.disabled).toBe(false);
+      await answerFirst(11);
+      expect(status()).toBeNull();
+
+      const answerSecond = startTest();
+      expect(mockApi.ssh_test).toHaveBeenLastCalledWith(expect.objectContaining({ address: "10.0.0.2" }));
+      await answerSecond(22);
+      expect(status()).toContain("22 ms");
+    });
+
+    it("doesn't take a slow test of the old settings for the one that runs", async () => {
+      mount();
+      const answerFirst = startTest();
+      setInput("host-port", "2222");
+      const answerSecond = startTest();
+      await answerFirst(11);
+      expect(status()).toBe(t("hosts.test.running"));
+      await answerSecond(22);
+      expect(status()).toContain("22 ms");
+    });
+
+    it("keeps the answer when a field the test doesn't use changed", async () => {
+      mount();
+      const answer = startTest();
+      setInput("host-name", "renamed");
+      await answer(11);
+      expect(status()).toContain("11 ms");
+    });
   });
 });

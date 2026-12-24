@@ -115,6 +115,29 @@ describe("KeysPage list", () => {
   });
 });
 
+describe("the hosts that use a key", () => {
+  const dots = () => {
+    const names = useVaultData.getState().hosts.filter((h) => h.key_id === "k-deploy");
+    return Object.fromEntries(
+      names.map(({ id, name }) => {
+        const row = document.querySelector(`button[aria-label="${t("keys.detail.editHost", { name })}"]`);
+        return [id, row?.querySelector<HTMLElement>("[style]")?.style.background];
+      }),
+    );
+  };
+
+  it("show in the colours of the Hosts page, an offline host in grey, and keep them between visits", async () => {
+    click(rows().find((r) => r.dataset.id === "k-deploy")!);
+    await until(() => Object.values(dots()).includes("var(--green)") || null);
+    const colours = dots();
+    expect(colours["h-staging-web"]).toBe("var(--fg3)");
+
+    click(rows().find((r) => r.dataset.id === "k-bastion")!);
+    click(rows().find((r) => r.dataset.id === "k-deploy")!);
+    expect(dots()).toEqual(colours);
+  });
+});
+
 describe("KeysPage known hosts", () => {
   async function showKnownHosts() {
     const radio = [...document.querySelectorAll<HTMLButtonElement>("[role=radio]")].find(

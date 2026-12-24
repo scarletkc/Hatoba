@@ -11,6 +11,8 @@ const backend = vi.hoisted(() => ({
 vi.mock("@/ipc/api", async (importActual) => ({
   ...(await importActual<typeof import("@/ipc/api")>()),
   api: {
+    listen: async () => () => {},
+    sftp_edit_list: async () => [],
     sftp_edit_changed: async () => backend.changed,
     sftp_edit_upload: async () => {
       throw new Error("Permission denied");
@@ -28,17 +30,22 @@ vi.mock("@/ipc/api", async (importActual) => ({
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
 const { useApp } = await import("@/app/store");
-const { askUnsent, useEdits, useUnsentAsk } = await import("./edits");
+const { askUnsent, loadEdits, useEdits, useUnsentAsk } = await import("./edits");
 const { askTrayOrQuit, quitAnyway, quitHeld, settleForUpdate, stopAsking, useQuitAsk } = await import("./quit");
+await loadEdits();
 
 const UNSENT: RemoteEditView = {
   edit_id: "e1",
   tab_id: "tab-1",
+  host_id: "h1",
+  host: "web-01",
+  session: "tab",
   name: "nginx.conf",
   remote_path: "/etc/nginx/nginx.conf",
   state: "failed",
   error: null,
   held: false,
+  partial: false,
 };
 
 const aboutWork = () => useQuitAsk.getState().pending;

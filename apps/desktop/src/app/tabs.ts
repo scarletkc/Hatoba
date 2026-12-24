@@ -52,6 +52,9 @@ interface TabsState {
   cycle(direction: 1 | -1): void;
 }
 
+// Rust keeps an edited file of a tab from before a reload until its save is settled, and finds its
+// session by the tab's id, so no tab of a later page may get that id.
+const page = Date.now().toString(36);
 let seq = 0;
 
 export const useTabs = create<TabsState>((set, get) => ({
@@ -59,7 +62,7 @@ export const useTabs = create<TabsState>((set, get) => ({
   active: "home",
   connectedOnce: false,
   openSession: (source, title) => {
-    const id = `tab-${++seq}`;
+    const id = `tab-${page}-${++seq}`;
     set((s) => ({ tabs: [...s.tabs, { ...source, id, title, status: "connecting", sessionId: null }], active: id }));
     return id;
   },

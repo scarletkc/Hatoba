@@ -326,7 +326,7 @@ pub async fn vault_verify_password(
 }
 
 /// Re-wraps only the vault key (no item is re-encrypted); with sync, the server copy is updated
-/// atomically and other devices' sessions are revoked.
+/// atomically and other devices are signed out.
 #[tauri::command]
 #[specta::specta]
 pub async fn vault_change_password(
@@ -336,9 +336,14 @@ pub async fn vault_change_password(
     next: String,
 ) -> AppResult<()> {
     check_new_password("next", &next)?;
-    match state.sync.backend() {
-        Some(backend) => {
-            flows::change_password_remote(&state.vault, backend.as_ref(), &current, &next).await?
+    match state.sync.connection() {
+        Some(conn) => {
+            let backend = conn.backend.as_ref();
+            let changed = flows::change_password_remote(&state.vault, backend, &current, &next)
+                .await
+                .map_err(AppError::from);
+            sync::key_change_finished(&app, &conn, &changed);
+            changed?;
         }
         None if state.sync_configured() => {
             return Err(AppError::new(
@@ -437,12 +442,18 @@ pub async fn vault_export_backup(state: State<'_, AppState>, path: String) -> Ap
 #[tauri::command]
 #[specta::specta]
 pub async fn vault_rotate_recovery(
+    app: AppHandle,
     state: State<'_, AppState>,
     password: String,
 ) -> AppResult<String> {
-    let code = match state.sync.backend() {
-        Some(backend) => {
-            flows::rotate_recovery_remote(&state.vault, backend.as_ref(), &password).await?
+    let code = match state.sync.connection() {
+        Some(conn) => {
+            let rotated =
+                flows::rotate_recovery_remote(&state.vault, conn.backend.as_ref(), &password)
+                    .await
+                    .map_err(AppError::from);
+            sync::key_change_finished(&app, &conn, &rotated);
+            rotated?
         }
         None if state.sync_configured() => {
             return Err(AppError::new(

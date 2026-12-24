@@ -1027,6 +1027,78 @@ async fn the_recovery_secret_stays_as_long_as_the_recovery_code_does() {
     ));
 }
 
+/// A vault restored from a backup of another one, whose file `edit` changes first, with the
+/// recovery code of the vault that was backed up.
+fn restored_from_backup(
+    server: &Arc<FakeServer>,
+    edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
+) -> (Dev, RecoveryCode) {
+    let clock = Arc::new(ManualClock::new(T0));
+    let (mut original, code) = unlocked_vault_on(&clock, PW);
+    original.put(None, host("backed-up-host")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("vault.hatoba");
+    original.export_backup(&path).unwrap();
+
+    let mut file = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    edit(&mut file);
+    std::fs::write(&path, serde_json::to_vec(&file).unwrap()).unwrap();
+    let restored = device(server, &clock, "restored", false);
+    restored
+        .v()
+        .import_backup_into_new_vault(&path, PW)
+        .unwrap();
+    (restored, code)
+}
+
+#[tokio::test]
+async fn a_vault_restored_from_a_backup_can_turn_sync_on() {
+    let server = FakeServer::new();
+    let (restored, code) = restored_from_backup(&server, |_| ());
+    enable(&restored).await;
+    restored.sync().await;
+
+    let other = device(&server, &restored.clock, "other", false);
+    restore(&other).await;
+    assert_eq!(other.names(), ["backed-up-host"]);
+    let code = code.to_string();
+    recover_remote(&other.vault, &other.backend, &code, "pw2", other.info())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_restored_vault_without_its_recovery_secret_syncs_after_a_new_recovery_code() {
+    // As the versions before the field wrote it, and with a secret that this vault's key does not
+    // open.
+    let (key, secret) = (random_key().unwrap(), random_key().unwrap());
+    let foreign = crate::crypto::wrap_key(&key, &Aad::RECOVERY_AUTH, &secret).unwrap();
+    for field in [None, Some(foreign)] {
+        let server = FakeServer::new();
+        let (restored, _) = restored_from_backup(&server, |file| {
+            assert!(file.remove("recovery_auth_sealed").is_some());
+            file.extend(field.map(|v| ("recovery_auth_sealed".to_owned(), v.into())));
+        });
+        assert_eq!(restored.names(), ["backed-up-host"]);
+        let info = restored.info();
+        let err = enable_sync(
+            &restored.vault,
+            &restored.backend,
+            PW,
+            Some(SETUP_TOKEN),
+            info,
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, Error::RecoveryMaterialMissing), "got {err:?}");
+
+        restored.v().rotate_recovery(PW).unwrap();
+        enable(&restored).await;
+        restored.sync().await;
+        assert_eq!(restored.pending(), 0);
+    }
+}
+
 #[tokio::test]
 async fn join_requires_sync_to_be_off() {
     let (server, clock, a, _b) = world();

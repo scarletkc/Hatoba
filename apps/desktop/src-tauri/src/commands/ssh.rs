@@ -322,7 +322,9 @@ fn pump(
                 }
                 End::Stopped => {}
             }
-            state.ssh.remove_if_same(&session_id, &live);
+            if state.ssh.remove_if_same(&session_id, &live) {
+                state.edits.session_closed(&session_id);
+            }
         };
         run(
             &mut events,

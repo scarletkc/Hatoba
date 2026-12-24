@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   Button,
   FormRow,
@@ -120,6 +120,8 @@ export function HostEditPage({
   // Save or Test Connection was tried: empty required fields show as problems from now on.
   const [submitted, setSubmitted] = useState(false);
   const [test, setTest] = useState<TestState>({ state: "idle" });
+  /** Bumped when the connection settings change, so the answer to an older test is dropped. */
+  const generation = useRef(0);
 
   const envProblems = validateEnvRows(form.env);
   const envLarge = envTooLarge(form.env);
@@ -145,8 +147,10 @@ export function HostEditPage({
           "replacing",
         ].includes(k),
       )
-    )
+    ) {
+      generation.current++;
       setTest({ state: "idle" });
+    }
   };
 
   const validate = (): Errors => {
@@ -186,6 +190,8 @@ export function HostEditPage({
     };
   };
 
+  const target = { host: form.address.trim(), port: Number(form.port) };
+
   const showErrors = (e: Errors) => {
     setErrors(e);
     setUserTouched(true);
@@ -203,30 +209,28 @@ export function HostEditPage({
     if (Object.values(e).some(Boolean) || envBlocked) return showErrors(e);
     await persist(
       () => api.host_save(toInput()),
-      (err) => handleHostSaveError(t, err, BACKEND_FIELDS, showErrors, { host: form.address, port: Number(form.port) }),
+      (err) => handleHostSaveError(t, err, BACKEND_FIELDS, showErrors),
     );
   };
 
   const runTest = async () => {
     const e = validate();
     if (e.address || e.port || e.key || e.name || e.proxy || e.aiNotes || envBlocked) return showErrors(e);
-    setTest({ state: "running" });
+    const mine = ++generation.current;
+    const show = (next: TestState) => {
+      if (mine === generation.current) setTest(next);
+    };
+    show({ state: "running" });
     try {
       const r = await api.ssh_test(toInput());
       if (r.ok) {
         const base = r.host_key_verified ? t("hosts.test.ok") : t("hosts.test.okUnverified");
-        setTest({ state: "ok", text: r.latency_ms !== null ? `${base} · ${r.latency_ms} ms` : base });
+        show({ state: "ok", text: r.latency_ms !== null ? `${base} · ${r.latency_ms} ms` : base });
       } else {
-        setTest({
-          state: "error",
-          text: errorMessage(t, r.error ?? appError("ssh", ""), {
-            host: form.address,
-            port: Number(form.port),
-          }),
-        });
+        show({ state: "error", text: errorMessage(t, r.error ?? appError("ssh", ""), target) });
       }
     } catch (err) {
-      setTest({ state: "error", text: errorMessage(t, err, { host: form.address, port: Number(form.port) }) });
+      show({ state: "error", text: errorMessage(t, err, target) });
     }
   };
 
