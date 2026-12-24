@@ -28,7 +28,8 @@ the terminal, brand logos and charts. These two files are the only places that h
 Build from `@hatoba/ui` before writing markup and CSS of your own. A screen that needs something it
 lacks gets the component added to `@hatoba/ui` and to the gallery, so the next screen can reuse it.
 Reach for a raw `<button>` or `<input>` only for a control whose look is the content itself, such as
-a color swatch or a row of a list.
+a color swatch or a row of a list, and say so in the `eslint-disable-next-line` comment that ESLint
+then asks for.
 
 | Need | Use |
 | --- | --- |
@@ -36,7 +37,7 @@ a color swatch or a row of a list.
 | A command shown as an icon | `IconButton` |
 | A quiet command inside text or a row | `LinkButton` |
 | One choice from a few, all visible | `Segmented` |
-| One choice from many | `PopupSelect` |
+| One choice from many | `PopupSelect`, or `PopupButton` with a menu of your own when it holds more than one plain list |
 | A typed value with usual ones to pick from | `ComboField` |
 | One choice from a few that each need a sentence, such as the first step of a setup | `OptionCards` of `OptionCard`s |
 | On or off | `Switch` for a setting that applies at once, `Checkbox` for a choice a form submits |

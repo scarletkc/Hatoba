@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { Button, Chip, EmptyState, Icon, LinkButton, Menu, SearchField, toast, type MenuEntry } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
-import { formatDate, useT } from "@/i18n";
+import { formatDate, nameCollator, useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { HostView, KnownHostKeyView, KnownHostView } from "@/ipc/types";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
@@ -19,7 +19,7 @@ import { useListControls } from "./useListControls";
 /** The host key check matches the address case-insensitively, so one row is one server. */
 const rowId = (k: KnownHostView) => hostPort(k.host.toLowerCase(), k.port);
 // Numeric, so 10.0.8.21 comes before 43.206.118.27 and that before 172.31.40.8.
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const collator = nameCollator();
 const byAddress = (a: KnownHostView, b: KnownHostView) => collator.compare(a.host, b.host) || a.port - b.port;
 const typeLabels = (k: KnownHostView) => k.keys.map((key) => hostKeyTypeLabel(key.key_type));
 
@@ -257,7 +257,7 @@ function KnownHostDetail({
               <div className={s.blockTitle}>{hostKeyTypeLabel(key.key_type)}</div>
               <div className={s.facts}>
                 <span className={s.factLabel}>{t("keys.detail.fingerprint")}</span>
-                <span className={`${s.fingerprint} selectable`}>{key.fingerprint}</span>
+                <span className={cx(s.fingerprint, "selectable")}>{key.fingerprint}</span>
                 <span className={s.factLabel}>{t("keys.known.trusted")}</span>
                 <span>{formatDate(key.trusted_at)}</span>
               </div>

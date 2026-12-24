@@ -10,7 +10,3 @@ export function parentPath(path: string): string {
   if (i <= 0) return "/";
   return trimmed.slice(0, i);
 }
-
-export function baseName(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-}
