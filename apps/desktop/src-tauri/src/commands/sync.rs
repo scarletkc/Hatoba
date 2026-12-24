@@ -691,6 +691,19 @@ mod tests {
 
     use super::*;
 
+    #[tokio::test]
+    async fn a_malformed_cloudflare_id_is_refused_by_the_field_that_holds_it() {
+        let d1 = |account_id: &str, database_id: &str| SyncConfigInput::D1 {
+            account_id: account_id.into(),
+            database_id: database_id.into(),
+            api_token: "token".into(),
+        };
+        let account = sync_test(d1("dash.cloudflare.com/abc", "")).await.unwrap();
+        assert_eq!(account.error.unwrap().field.as_deref(), Some("account_id"));
+        let database = backend_from_input(&d1("abc", "my database")).err().unwrap();
+        assert_eq!(database.field.as_deref(), Some("database_id"));
+    }
+
     fn host_with(env: Vec<EnvVar>) -> Option<Item> {
         Some(Item::Host(Host {
             name: "app".into(),

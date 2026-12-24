@@ -26,6 +26,8 @@ pub enum ErrorCode {
     NotFound,
     InvalidInput,
     KeyParse,
+    /// The imported key is already in the vault; `detail` is the name it has there.
+    KeyExists,
     Ssh,
     Sftp,
     SerialNotFound,
@@ -272,6 +274,7 @@ impl From<hatoba_core::Error> for AppError {
             E::RemoteInitialized => Self::new(ErrorCode::RemoteInitialized, detail),
             E::SyncAlreadyConfigured => Self::new(ErrorCode::SyncAlreadyConfigured, detail),
             E::InvalidUrl(_) => Self::invalid("url", detail),
+            E::InvalidIdentifier(field) => Self::invalid(field, detail),
             E::CloudflareToken => Self::new(ErrorCode::CloudflareToken, detail),
             E::CloudflarePermission(p) => Self {
                 permission: Some(p.into()),

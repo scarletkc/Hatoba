@@ -252,6 +252,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Connection failed. Check the URL and your network. | 接続に失敗しました。URL とネットワークを確認してください。 |
 | Enter the full Worker address, e.g. https://hatoba-sync.example.workers.dev. | Worker の完全なアドレスを入力してください（例: https://hatoba-sync.example.workers.dev）。 |
 | Enter the full server address, e.g. https://sync.example.com. | サーバーの完全なアドレスを入力してください（例: https://sync.example.com）。 |
+| The address must start with https://. Only localhost and 127.0.0.1 can use http://. | アドレスは https:// で始めてください。http:// を使えるのは localhost と 127.0.0.1 だけです。 |
+| The address can’t contain a username, a password, “?” or “#”. | アドレスにユーザー名、パスワード、「?」、「#」は含められません。 |
 | Incorrect master password. | マスターパスワードが正しくありません。 |
 | Cancelled. | キャンセルしました。 |
 
@@ -284,7 +286,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | This account has no Hatoba Worker with this name, or it holds no vault. Check the account and the Worker name. | このアカウントにこの名前の Hatoba Worker がないか、保管庫がありません。アカウントと Worker 名を確認してください。 |
 | This Worker is newer than the one in this version of Hatoba, and Hatoba won’t replace it with an older one. | この Worker はこのバージョンの Hatoba に含まれるものより新しいため、Hatoba は古いバージョンで置き換えません。 |
 | This build of Hatoba doesn’t include the sync Worker, so it can’t deploy it. Use another way to deploy. | このビルドの Hatoba には同期 Worker が含まれていないため、デプロイできません。別の方法でデプロイしてください。 |
-| This token can’t edit D1. Add “Account · D1 · Edit” to it in Cloudflare. | このトークンには D1 の編集権限がありません。Cloudflare で「Account · D1 · Edit」を追加してください。 |
+| This token lacks the “{permission}” permission. Add it to the token in Cloudflare, then try again. | このトークンには「{permission}」の権限がありません。Cloudflare でトークンに追加してから、もう一度お試しください。 |
 | Can’t reach Cloudflare. Check your network and try again. | Cloudflare に接続できません。ネットワークを確認して、もう一度お試しください。 |
 | Cloud Sync | クラウド同期 |
 | Restore from Cloud | クラウドから復元 |

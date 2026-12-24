@@ -2,12 +2,13 @@ import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "re
 import { Button, DisclosureButton, Icon, LinkButton, StatusLine, TextField, WordBreaks, isImeEvent } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
 import { Field } from "@/features/keys/Field";
-import { useT } from "@/i18n";
+import { useT, type MessageKey } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { SyncConfigInput } from "@/ipc/types";
 import { DEPLOY_GUIDE_URL, DEPLOY_URL, SELF_HOST_GUIDE_URL, openExternal } from "@/lib/external";
 import { cx } from "@/lib/cx";
-import { normalizeWorkerUrl, type WorkerForm } from "./wizardTypes";
+import { checkSyncUrl } from "@/lib/syncUrl";
+import type { WorkerForm } from "./wizardTypes";
 import { BackContinue, WizardFrame, WizardTitle } from "./WizardFrame";
 import s from "./Wizard.module.css";
 
@@ -42,6 +43,7 @@ export function WorkerStep({
   const urlId = useId();
   const tokenId = useId();
   const { test } = form;
+  const [urlProblem, setUrlProblem] = useState<MessageKey | null>(null);
   const ok = test.status === "ok" ? test.result : null;
   const initialized = !!ok?.initialized;
   const canTest = form.url.trim().length > 0 && test.status !== "testing";
@@ -62,8 +64,10 @@ export function WorkerStep({
   }, []);
   const runTest = async () => {
     if (!canTest) return;
+    const checked = checkSyncUrl(form.url, server);
+    if ("problem" in checked) return setUrlProblem(checked.problem);
     const n = ++request.current;
-    const url = normalizeWorkerUrl(form.url);
+    const { url } = checked;
     update({ url, test: { status: "testing" } });
     try {
       const result = await api.sync_test({ kind: "worker", url, setup_token: form.token.trim() || null });
@@ -100,11 +104,8 @@ export function WorkerStep({
           onContinue={() =>
             ok &&
             onNext(
-              {
-                kind: "worker",
-                url: normalizeWorkerUrl(form.url),
-                setup_token: initialized ? null : form.token.trim(),
-              },
+              // The test that passed left the checked address in the form.
+              { kind: "worker", url: form.url, setup_token: initialized ? null : form.token.trim() },
               initialized,
             )
           }
@@ -114,7 +115,11 @@ export function WorkerStep({
       {server ? <ServerSetup /> : <WorkerSetup />}
 
       <div className={s.fields}>
-        <Field label={t(server ? "sync.serverUrl" : "sync.workerUrl")} htmlFor={urlId}>
+        <Field
+          label={t(server ? "sync.serverUrl" : "sync.workerUrl")}
+          htmlFor={urlId}
+          error={urlProblem && t(urlProblem)}
+        >
           <TextField
             id={urlId}
             mono
@@ -122,10 +127,11 @@ export function WorkerStep({
             value={form.url}
             placeholder={t(server ? "sync.serverUrl.placeholder" : "sync.workerUrl.placeholder")}
             inputMode="url"
-            invalid={test.status === "failed"}
+            invalid={!!urlProblem || test.status === "failed"}
             trailing={ok ? <Icon name="check-circle" fill size={16} color="var(--green)" /> : undefined}
             onChange={(e) => {
               request.current++;
+              setUrlProblem(null);
               update({ url: e.target.value, tokenRejected: false, test: { status: "idle" } });
             }}
             onKeyDown={(e) => e.key === "Enter" && !isImeEvent(e) && void runTest()}

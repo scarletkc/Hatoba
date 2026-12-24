@@ -1,7 +1,10 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SyncConfigInput, SyncTestResult } from "@/ipc/types";
+import { RestoreConnect } from "@/features/onboarding/RestoreVault";
+import { t } from "@/i18n";
+import { appError } from "@/ipc/api";
+import type { AppError, SyncConfigInput, SyncTestResult } from "@/ipc/types";
 import { D1Step } from "./D1Step";
 import { WorkerStep } from "./WorkerStep";
 import { EMPTY_D1, EMPTY_WORKER, type D1Form, type WorkerForm } from "./wizardTypes";
@@ -138,6 +141,44 @@ describe("Self-hosted server step", () => {
   });
 });
 
+describe("an address Hatoba can't sync with", () => {
+  function Step({ server }: { server: boolean }) {
+    const [state, setState] = useState(EMPTY_WORKER);
+    return (
+      <WorkerStep
+        server={server}
+        form={state}
+        update={(p) => setState((f) => ({ ...f, ...p }))}
+        onBack={() => {}}
+        onNext={() => {}}
+      />
+    );
+  }
+
+  it.each([
+    ["the Worker step", <Step server={false} />, t("sync.test")],
+    ["the server step", <Step server />, t("sync.test")],
+    [
+      "the restore screen",
+      <RestoreConnect steps={[]} onBack={() => {}} onConnected={() => {}} />,
+      t("vault.restore.test"),
+    ],
+  ])("is explained at the field in %s, before any request", (_, screen, test) => {
+    act(() => root!.render(screen));
+    const url = host!.querySelector<HTMLInputElement>("input[inputmode=url]")!;
+    const press = () => act(() => [...host!.querySelectorAll("button")].find((b) => b.textContent === test)!.click());
+    type(url, "http://192.168.1.10:8080");
+    press();
+    expect(host!.querySelector("[role=alert]")?.textContent).toBe(t("sync.url.err.http"));
+    expect(calls).toHaveLength(0);
+
+    type(url, "https://sync.example.com");
+    expect(host!.querySelector("[role=alert]")).toBeNull();
+    press();
+    expect(calls).toHaveLength(1);
+  });
+});
+
 describe("D1 step", () => {
   let form: D1Form = EMPTY_D1;
   function Wizard({ shown = true }: { shown?: boolean }) {
@@ -180,6 +221,29 @@ describe("D1 step", () => {
     expect(button(/验证 Token|Verify Token/).disabled).toBe(false);
     await answer(0, result(false, [db("a1")]));
     expect(form.verify.status).toBe("idle");
+  });
+
+  it("shows why Cloudflare refused, and the way to the token only when that is about the token", async () => {
+    act(() => root!.render(<Wizard />));
+    const [account, token] = [...host!.querySelectorAll<HTMLInputElement>("input")];
+    type(account, "account-a");
+    type(token, "token-a");
+    const verify = async (error: AppError) => {
+      act(() => button(/验证 Token|Verify Token/).click());
+      await answer(calls.length - 1, { ...result(false), ok: false, error });
+      const shown = host!.querySelector("[role=alert]")!;
+      return { text: shown.textContent, field: shown.parentElement!.querySelector("label")!.textContent };
+    };
+    const edit = t("sync.token.edit");
+    expect(await verify(appError("cloudflare_permission", "", { permission: "d1" }))).toEqual({
+      text: t("err.cloudflare_permission", { permission: "Account · D1 · Edit" }) + edit,
+      field: t("sync.apiToken"),
+    });
+    expect((await verify(appError("sync", "rate limited"))).text).toBe(t("err.sync"));
+    expect(await verify(appError("invalid_input", "", { field: "account_id" }))).toEqual({
+      text: t("sync.dep.invalid.account_id"),
+      field: t("sync.accountId"),
+    });
   });
 
   it("checks the chosen database again when its check was running as the step was left", async () => {

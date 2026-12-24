@@ -14,7 +14,6 @@ import {
   controlStyles,
   isImeEvent,
 } from "@hatoba/ui";
-import { errorMessage } from "@/app/errors";
 import { Field } from "@/features/keys/Field";
 import { useT, type MessageKey } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
@@ -22,7 +21,7 @@ import type { AppError, DeployPlan, DeployStart, DeployStep as Step, DeployTarge
 import { cx } from "@/lib/cx";
 import { API_TOKENS_URL, DEPLOY_TOKEN_URL, openExternal } from "@/lib/external";
 import { SignInWaiting, useSignIn } from "./CloudflareSignIn";
-import type { T } from "./syncUtils";
+import { deployError, type T } from "./syncUtils";
 import { DEPLOY_STEPS, EMPTY_DEPLOY, type DeployForm, type StepState } from "./wizardTypes";
 import { BackContinue, WizardFrame, WizardTitle } from "./WizardFrame";
 import s from "./Wizard.module.css";
@@ -32,12 +31,6 @@ type Set = Dispatch<SetStateAction<DeployForm>>;
 /** A lowercase DNS label, as Cloudflare requires for Worker names and workers.dev subdomains. */
 export const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const DATABASE = /^[a-z0-9_-]{1,60}$/;
-
-export function deployError(t: T, e: AppError): string {
-  if (e.code === "sync_offline") return t("sync.dep.offline");
-  if (e.code === "invalid_input" && e.field) return t(`sync.dep.invalid.${e.field}` as MessageKey);
-  return errorMessage(t, e);
-}
 
 /** A retry fails the same way until the user signs in again. */
 export const signedOut = (error: AppError | null) => error?.code === "cloudflare_signed_out";

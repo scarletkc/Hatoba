@@ -16,8 +16,17 @@ use crate::dto::{
     WorkspaceSnapshot,
 };
 
+/// The group a host names, or `None` when it no longer exists: another device deleted it while
+/// this one put the host in it, so `Vault::delete_group` never saw the host. It is then in no
+/// group, as after a deletion here, in the views and in what a form saves.
+pub(crate) fn live_group(group_id: Option<&str>, vault: &Vault) -> Option<String> {
+    group_id
+        .filter(|id| vault.get(id).and_then(Item::as_group).is_some())
+        .map(str::to_owned)
+}
+
 pub fn host_view(id: &str, host: &Host, vault: &Vault) -> HostView {
-    host_view_with_local(id, host, Some(&vault.local_state(id)))
+    host_view_with_local(id, host, Some(&vault.local_state(id)), vault)
 }
 
 pub fn host_views(vault: &Vault) -> Vec<HostView> {
@@ -26,12 +35,17 @@ pub fn host_views(vault: &Vault) -> Vec<HostView> {
         .items()
         .filter_map(|(id, item)| {
             item.as_host()
-                .map(|host| host_view_with_local(id, host, local.get(id)))
+                .map(|host| host_view_with_local(id, host, local.get(id), vault))
         })
         .collect()
 }
 
-fn host_view_with_local(id: &str, host: &Host, local: Option<&LocalItemState>) -> HostView {
+fn host_view_with_local(
+    id: &str,
+    host: &Host,
+    local: Option<&LocalItemState>,
+    vault: &Vault,
+) -> HostView {
     let (auth_kind, has_password, key_id) = match &host.auth {
         HostAuth::Password { password } => (AuthKind::Password, !password.is_empty(), None),
         HostAuth::Key { key_id } => (AuthKind::Key, false, Some(key_id.clone())),
@@ -48,7 +62,7 @@ fn host_view_with_local(id: &str, host: &Host, local: Option<&LocalItemState>) -
         auth_kind,
         has_password,
         key_id,
-        group_id: host.group_id.clone(),
+        group_id: live_group(host.group_id.as_deref(), vault),
         tags: host.tags.clone(),
         favorite: host.favorite,
         sort: host.sort,
@@ -82,7 +96,7 @@ fn proxy_choice(proxy: &HostProxy) -> (ProxyMode, Option<String>) {
 }
 
 pub fn telnet_host_view(id: &str, host: &TelnetHost, vault: &Vault) -> TelnetHostView {
-    telnet_host_view_with_local(id, host, vault.last_connected(id))
+    telnet_host_view_with_local(id, host, vault.last_connected(id), vault)
 }
 
 pub fn telnet_host_views(vault: &Vault) -> Vec<TelnetHostView> {
@@ -95,6 +109,7 @@ pub fn telnet_host_views(vault: &Vault) -> Vec<TelnetHostView> {
                     id,
                     host,
                     local.get(id).and_then(|s| s.last_connected_at),
+                    vault,
                 )
             })
         })
@@ -105,6 +120,7 @@ fn telnet_host_view_with_local(
     id: &str,
     host: &TelnetHost,
     last_connected_at: Option<i64>,
+    vault: &Vault,
 ) -> TelnetHostView {
     let (proxy_mode, proxy_id) = proxy_choice(&host.proxy);
     TelnetHostView {
@@ -114,7 +130,7 @@ fn telnet_host_view_with_local(
         port: host.port,
         username: host.username.clone(),
         has_password: !host.password.is_empty(),
-        group_id: host.group_id.clone(),
+        group_id: live_group(host.group_id.as_deref(), vault),
         tags: host.tags.clone(),
         favorite: host.favorite,
         sort: host.sort,
@@ -128,7 +144,7 @@ fn telnet_host_view_with_local(
 }
 
 pub fn serial_host_view(id: &str, host: &SerialHost, vault: &Vault) -> SerialHostView {
-    serial_host_view_with_local(id, host, Some(&vault.local_state(id)))
+    serial_host_view_with_local(id, host, Some(&vault.local_state(id)), vault)
 }
 
 pub fn serial_host_views(vault: &Vault) -> Vec<SerialHostView> {
@@ -137,7 +153,7 @@ pub fn serial_host_views(vault: &Vault) -> Vec<SerialHostView> {
         .items()
         .filter_map(|(id, item)| {
             item.as_serial_host()
-                .map(|host| serial_host_view_with_local(id, host, local.get(id)))
+                .map(|host| serial_host_view_with_local(id, host, local.get(id), vault))
         })
         .collect()
 }
@@ -146,6 +162,7 @@ fn serial_host_view_with_local(
     id: &str,
     host: &SerialHost,
     local: Option<&LocalItemState>,
+    vault: &Vault,
 ) -> SerialHostView {
     SerialHostView {
         id: id.to_owned(),
@@ -156,7 +173,7 @@ fn serial_host_view_with_local(
         stop_bits: host.stop_bits,
         flow_control: host.flow_control.into(),
         serial_port: local.and_then(|s| s.serial_port.clone()),
-        group_id: host.group_id.clone(),
+        group_id: live_group(host.group_id.as_deref(), vault),
         tags: host.tags.clone(),
         favorite: host.favorite,
         sort: host.sort,
@@ -508,7 +525,7 @@ pub fn workspace_snapshot(vault: &Vault) -> WorkspaceSnapshot {
     for (id, item) in vault.items() {
         match item {
             Item::Host(h) => {
-                hosts.push(host_view_with_local(id, h, local.get(id)));
+                hosts.push(host_view_with_local(id, h, local.get(id), vault));
                 for tag in &h.tags {
                     *tag_counts.entry(tag.as_str()).or_default() += 1;
                 }
@@ -531,6 +548,7 @@ pub fn workspace_snapshot(vault: &Vault) -> WorkspaceSnapshot {
                     id,
                     h,
                     local.get(id).and_then(|s| s.last_connected_at),
+                    vault,
                 ));
                 for tag in &h.tags {
                     *tag_counts.entry(tag.as_str()).or_default() += 1;
@@ -544,7 +562,7 @@ pub fn workspace_snapshot(vault: &Vault) -> WorkspaceSnapshot {
                 }
             }
             Item::SerialHost(h) => {
-                serial_hosts.push(serial_host_view_with_local(id, h, local.get(id)));
+                serial_hosts.push(serial_host_view_with_local(id, h, local.get(id), vault));
                 for tag in &h.tags {
                     *tag_counts.entry(tag.as_str()).or_default() += 1;
                 }
@@ -672,6 +690,54 @@ mod tests {
             keys,
             [("ecdsa-sha2-nistp256 AAAA", 3), ("ssh-ed25519 AAAA", 7)]
         );
+    }
+
+    #[test]
+    fn a_host_whose_group_no_longer_exists_is_in_no_group() {
+        let mut vault = Vault::open_in_memory().unwrap();
+        vault
+            .create_with_params("pw", hatoba_core::crypto::KdfParams::for_tests())
+            .unwrap();
+        let group = Item::Group(Group {
+            name: "prod".into(),
+            ..Group::default()
+        });
+        let live = vault.put(None, group).unwrap();
+        for group_id in [Some(live.clone()), Some("deleted-elsewhere".to_owned())] {
+            let hosts = [
+                Item::Host(Host {
+                    group_id: group_id.clone(),
+                    ..Host::default()
+                }),
+                Item::TelnetHost(TelnetHost {
+                    group_id: group_id.clone(),
+                    ..TelnetHost::default()
+                }),
+                Item::SerialHost(SerialHost {
+                    group_id,
+                    ..SerialHost::default()
+                }),
+            ];
+            for host in hosts {
+                vault.put(None, host).unwrap();
+            }
+        }
+
+        let mut lists = [Vec::new(), Vec::new(), Vec::new()];
+        let snapshot = workspace_snapshot(&vault);
+        for views in [host_views(&vault), snapshot.hosts] {
+            lists[0].push(views.into_iter().map(|h| h.group_id).collect::<Vec<_>>());
+        }
+        for views in [telnet_host_views(&vault), snapshot.telnet_hosts] {
+            lists[1].push(views.into_iter().map(|h| h.group_id).collect());
+        }
+        for views in [serial_host_views(&vault), snapshot.serial_hosts] {
+            lists[2].push(views.into_iter().map(|h| h.group_id).collect());
+        }
+        for mut groups in lists.into_iter().flatten() {
+            groups.sort();
+            assert_eq!(groups, [None, Some(live.clone())]);
+        }
     }
 
     #[test]

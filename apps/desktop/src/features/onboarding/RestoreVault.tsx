@@ -3,30 +3,18 @@ import { Button, ErrorText, Icon, Segmented, StatusLine, TextField } from "@hato
 import { enterUnlocked } from "@/app/boot";
 import { errorMessage } from "@/app/errors";
 import { workspace } from "@/app/parts";
+import { deployError } from "@/features/sync/syncUtils";
 import { useT } from "@/i18n";
-import { api, appError } from "@/ipc/api";
-import type { SyncConfigInput } from "@/ipc/types";
+import { api, appError, toAppError } from "@/ipc/api";
+import type { AppError, SyncConfigInput } from "@/ipc/types";
 import { usePasswordForm } from "@/lib/passwordForm";
+import { checkSyncUrl } from "@/lib/syncUrl";
 import { WizardActions, WizardCard } from "./WizardCard";
 import s from "./RestoreVault.module.css";
 
 /** `server` is a self-hosted sync server, reached like a Worker. */
 type Method = "worker" | "server" | "d1";
 type TestStatus = { state: "idle" } | { state: "running" } | { state: "ok" | "warn" | "error"; text: string };
-
-/** A Worker's host always has a dot; a self-hosted server's may be an IP address or a short LAN name. */
-function normalizeWorkerUrl(raw: string, anyHost: boolean): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  try {
-    const url = new URL(withScheme);
-    if (!anyHost && !url.hostname.includes(".") && url.hostname !== "localhost") return null;
-    return url.origin + url.pathname.replace(/\/+$/, "");
-  } catch {
-    return null;
-  }
-}
 
 export function RestoreConnect({
   steps,
@@ -44,22 +32,23 @@ export function RestoreConnect({
   const [databaseId, setDatabaseId] = useState("");
   const [apiToken, setApiToken] = useState("");
   const [status, setStatus] = useState<TestStatus>({ state: "idle" });
-  const [urlError, setUrlError] = useState<string | null>(null);
+  /** The field of the config that can't be used, and why. */
+  const [invalid, setInvalid] = useState<{ field: string; text: string } | null>(null);
 
   const reset = () => {
     setStatus({ state: "idle" });
-    setUrlError(null);
+    setInvalid(null);
   };
 
   const byUrl = method !== "d1";
   const buildConfig = (): SyncConfigInput | null => {
     if (byUrl) {
-      const normalized = normalizeWorkerUrl(url, method === "server");
-      if (!normalized) {
-        setUrlError(t(method === "server" ? "vault.restore.badServerUrl" : "vault.restore.badUrl"));
+      const checked = checkSyncUrl(url, method === "server");
+      if ("problem" in checked) {
+        setInvalid({ field: "url", text: t(checked.problem) });
         return null;
       }
-      return { kind: "worker", url: normalized, setup_token: null };
+      return { kind: "worker", url: checked.url, setup_token: null };
     }
     if (!accountId.trim() || !databaseId.trim() || !apiToken.trim()) return null;
     return { kind: "d1", account_id: accountId.trim(), database_id: databaseId.trim(), api_token: apiToken.trim() };
@@ -70,6 +59,13 @@ export function RestoreConnect({
     : accountId.trim() !== "" && databaseId.trim() !== "" && apiToken.trim() !== "";
   const ready = status.state === "ok";
 
+  const showFailure = (error: AppError) => {
+    const text = byUrl ? errorMessage(t, error) : deployError(t, error);
+    const field = error.code === "invalid_input" ? error.field : null;
+    setInvalid(field ? { field, text } : null);
+    setStatus(field ? { state: "idle" } : { state: "error", text });
+  };
+
   const test = async () => {
     const config = buildConfig();
     if (!config) return;
@@ -77,7 +73,7 @@ export function RestoreConnect({
     try {
       const r = await api.sync_test(config);
       if (!r.ok) {
-        setStatus({ state: "error", text: errorMessage(t, r.error ?? appError("sync", "")) });
+        showFailure(r.error ?? appError("sync", ""));
       } else if (!r.initialized) {
         setStatus({ state: "warn", text: t("err.remote_not_initialized") });
       } else {
@@ -85,7 +81,7 @@ export function RestoreConnect({
         setStatus({ state: "ok", text: r.latency_ms !== null ? `${base} · ${r.latency_ms} ms` : base });
       }
     } catch (e) {
-      setStatus({ state: "error", text: errorMessage(t, e) });
+      showFailure(toAppError(e));
     }
   };
 
@@ -136,7 +132,7 @@ export function RestoreConnect({
               method === "server" ? "vault.restore.serverUrlPlaceholder" : "vault.restore.workerUrlPlaceholder",
             )}
             value={url}
-            invalid={!!urlError}
+            invalid={invalid?.field === "url"}
             trailing={
               status.state === "ok" ? <Icon name="check-circle" fill size={16} color="var(--green)" /> : undefined
             }
@@ -145,7 +141,7 @@ export function RestoreConnect({
               reset();
             }}
           />
-          {urlError && <ErrorText>{urlError}</ErrorText>}
+          {invalid?.field === "url" && <ErrorText>{invalid.text}</ErrorText>}
         </div>
       ) : (
         <>
@@ -159,8 +155,10 @@ export function RestoreConnect({
               mono
               autoFocus
               value={accountId}
+              invalid={invalid?.field === "account_id"}
               onChange={(e) => (setAccountId(e.target.value), reset())}
             />
+            {invalid?.field === "account_id" && <ErrorText>{invalid.text}</ErrorText>}
           </div>
           <div className={s.field}>
             <label className={s.label} htmlFor="restore-database">
@@ -171,8 +169,10 @@ export function RestoreConnect({
               large
               mono
               value={databaseId}
+              invalid={invalid?.field === "database_id"}
               onChange={(e) => (setDatabaseId(e.target.value), reset())}
             />
+            {invalid?.field === "database_id" && <ErrorText>{invalid.text}</ErrorText>}
           </div>
           <div className={s.field}>
             <label className={s.label} htmlFor="restore-token">

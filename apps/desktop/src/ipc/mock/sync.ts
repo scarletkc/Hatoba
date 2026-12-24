@@ -1,5 +1,6 @@
+import { checkSyncUrl } from "@/lib/syncUrl";
 import { appError, type HatobaApi } from "../api";
-import type { SignInLink, SyncConfigInput, SyncStatus } from "../types";
+import type { AppError, SignInLink, SyncConfigInput, SyncStatus } from "../types";
 import * as D from "./data";
 import { delay, fail, type MockEmit, type MockState } from "./shared";
 
@@ -278,16 +279,20 @@ export function createSyncMock(ctx: {
     sync_status: async () => sync,
     sync_test: async (config) => {
       await delay(700);
+      const failed = (error: AppError) => ({
+        ok: false,
+        initialized: false,
+        version: null,
+        latency_ms: null,
+        databases: null,
+        error,
+      });
       if (config.kind === "d1") {
+        for (const field of ["account_id", "database_id"] as const)
+          if (!/^[\w-]{0,64}$/.test(config[field]))
+            return failed(appError("invalid_input", `malformed ${field}`, { field }));
         if (config.api_token.length < 20)
-          return {
-            ok: false,
-            initialized: false,
-            version: null,
-            latency_ms: null,
-            databases: null,
-            error: appError("sync", "token lacks D1 edit permission"),
-          };
+          return failed(appError("cloudflare_permission", "token lacks D1 edit permission", { permission: "d1" }));
         return {
           ok: true,
           initialized: demo === "onboarding" || deployDemo === "vault",
@@ -297,15 +302,8 @@ export function createSyncMock(ctx: {
           error: null,
         };
       }
-      if (!/^https?:\/\//.test(config.url) && !config.url.includes("."))
-        return {
-          ok: false,
-          initialized: false,
-          version: null,
-          latency_ms: null,
-          databases: null,
-          error: appError("sync_offline", "dns"),
-        };
+      if ("problem" in checkSyncUrl(config.url, true))
+        return failed(appError("invalid_input", "invalid URL", { field: "url" }));
       // First-launch demo (flow B) restores from a remote that already holds a vault, and so
       // does `?deploy=vault` (flow C).
       return {

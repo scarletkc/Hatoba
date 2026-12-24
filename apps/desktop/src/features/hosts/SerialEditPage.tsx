@@ -20,6 +20,7 @@ import {
   aiNotesProblem,
   commonDraft,
   commonHostForm,
+  nameProblem,
   saveHostForm,
   useDeleteHost,
   useHostEditor,
@@ -87,7 +88,7 @@ export function SerialEditPage({
   const { form, errors, patch, goBack } = editor;
 
   const validate = (): Errors => {
-    const e: Errors = { aiNotes: aiNotesProblem(t, form.aiNotes) };
+    const e: Errors = { name: nameProblem(t, form.name), aiNotes: aiNotesProblem(t, form.aiNotes) };
     if (!form.name.trim() && !form.serialPort.trim()) e.name = t("hosts.err.serialName");
     const rate = Number(form.baudRate);
     if (!/^\d+$/.test(form.baudRate.trim()) || rate < 1 || rate > MAX_BAUD_RATE)

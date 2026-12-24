@@ -18,8 +18,8 @@ import type { AppError, DeployStart, DeployStep, UpgradeDefaults, UpgradePlan } 
 import { cx } from "@/lib/cx";
 import { DEPLOY_GUIDE_URL, DEPLOY_TOKEN_URL, openExternal } from "@/lib/external";
 import { SignInWaiting, useSignIn } from "./CloudflareSignIn";
-import { AccountSelect, deployError, DeployErrorLink, LABEL, signedOut, StepList } from "./DeployStep";
-import type { T } from "./syncUtils";
+import { AccountSelect, DeployErrorLink, LABEL, signedOut, StepList } from "./DeployStep";
+import { deployError, type T } from "./syncUtils";
 import type { StepState } from "./wizardTypes";
 import s from "./Wizard.module.css";
 import d from "./Dialogs.module.css";

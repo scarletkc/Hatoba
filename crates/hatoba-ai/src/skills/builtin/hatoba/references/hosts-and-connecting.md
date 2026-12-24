@@ -61,10 +61,10 @@ Other labels: **Select All**, **Select None**.
 
 Other labels: **Username**, **Organization & Network**.
 
-- **Test Connection** connects with the form's values (saved or not), authenticates, checks the host key (you may be asked to trust it), shows the latency, and disconnects, without saving the host.
-- **Delete Host** is at the bottom of the editor for an existing host.
+- **Test Connection** connects with the form's values, authenticates, checks the host key (you may be asked to trust it), shows the latency, and disconnects, without saving the host.
+- **Delete Host** is at the bottom of a saved host's editor.
 - **Notes** are for you only. **AI Notes** go to the AI assistant in every request of a conversation on the host; see `references/ai-instructions.md`.
-- A host's port forwards are on the **Port Forwarding** page, not in the editor; see `references/port-forwarding.md`.
+- A host's port forwards are on the **Port Forwarding** page: `references/port-forwarding.md`.
 - **Environment Variables** are sent to the server when a terminal opens; see Environment variables below.
 
 ## Authentication methods
@@ -90,7 +90,7 @@ Other labels: **Username**, **Organization & Network**.
 - **No proxy**: always connect directly.
 - A saved proxy, by name.
 
-With a jump host, the jump host's own choice applies and the picker is disabled. Quick connections use this device's default. The host list's reachability dots go through the same proxy. **Manage Proxies** opens Settings → Proxies (`references/settings.md`). Deleting a proxy switches the hosts that named it to **Device default**. When the proxy of a host, or this device's default, was deleted on another device, the picker shows **Deleted proxy** and connecting fails until another one is chosen.
+With a jump host, the jump host's own choice applies and the picker is disabled. Quick connections use this device's default. The host list's reachability dots go through the same proxy. **Manage Proxies** opens Settings → Proxies (`references/settings.md`). Deleting a proxy switches the hosts that named it to **Device default**. If another device deleted a host's proxy, key or jump host, or this device's default proxy, the picker shows **Deleted proxy**, **Deleted key** or **Deleted jump host**, and connecting fails until another one is chosen.
 
 ## Environment variables
 

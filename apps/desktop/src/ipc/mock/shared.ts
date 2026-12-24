@@ -1,5 +1,6 @@
 import { HOST_NOTES_MAX_BYTES } from "@/lib/ai/instructions";
 import { byteCount } from "@/lib/bytes";
+import { addressInvalid, nameTooLong } from "@/lib/hostInput";
 import { appError } from "../api";
 import type {
   AppError,
@@ -14,6 +15,7 @@ import type {
   SerialHostView,
   SessionStateEvent,
   SnippetView,
+  TelnetHostInput,
   TelnetHostView,
 } from "../types";
 
@@ -61,16 +63,42 @@ export function checkNotes(aiNotes: string) {
     fail("invalid_input", "AI notes are limited to 16 KB", { field: "ai_notes" });
 }
 
-/** What a save refuses for an SSH host and a Telnet host alike. */
-export function checkHostInput(
-  state: MockState,
-  input: Pick<HostInput, "address" | "ai_notes" | "proxy_mode" | "proxy_id">,
-) {
-  if (!input.address.trim()) fail("invalid_input", "address is required", { field: "address" });
+export function checkName(name: string) {
+  if (nameTooLong(name)) fail("invalid_input", "name is too long", { field: "name" });
+}
+
+export function checkAddress(field: string, address: string) {
+  if (!address.trim()) fail("invalid_input", "address is required", { field });
+  if (addressInvalid(address)) fail("invalid_input", "address is not a valid host name or IP", { field });
+}
+
+/** What a save keeps of an SSH host and a Telnet host alike, once it refused what it doesn't take. */
+export function savedHostFields(state: MockState, input: HostInput | TelnetHostInput) {
+  checkName(input.name);
+  checkAddress("address", input.address);
+  if (!input.port) fail("invalid_input", "port must be between 1 and 65535", { field: "port" });
   checkNotes(input.ai_notes);
   if (input.proxy_mode === "proxy" && !state.proxies.some((p) => p.id === input.proxy_id))
     fail("invalid_input", "proxy not found", { field: "proxy_id" });
+  return {
+    name: input.name.trim() || Array.from(input.address.trim()).slice(0, 128).join(""),
+    address: input.address.trim(),
+    port: input.port,
+    username: input.username.trim(),
+    group_id: liveGroup(state, input.group_id),
+    tags: input.tags,
+    favorite: input.favorite,
+    proxy_mode: input.proxy_mode,
+    proxy_id: input.proxy_mode === "proxy" ? input.proxy_id : null,
+    note: input.note,
+    ai_notes: input.ai_notes,
+    updated_at: Date.now(),
+  };
 }
+
+/** A group that no longer exists is no group, as in Rust. */
+export const liveGroup = (state: MockState, groupId: string | null) =>
+  state.groups.some((g) => g.id === groupId) ? groupId : null;
 
 export const allHosts = (state: MockState) => [...state.hosts, ...state.telnetHosts, ...state.serialHosts];
 

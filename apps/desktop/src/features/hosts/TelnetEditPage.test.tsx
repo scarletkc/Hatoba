@@ -213,7 +213,7 @@ describe("TelnetEditPage", () => {
     await act(async () => {
       button(t("btn.save"))!.click();
     });
-    expect(document.body.textContent).toContain(t("err.invalid_input"));
+    expect(document.body.textContent).toContain(t("hosts.err.nameTooLong", { n: 128 }));
     expect(document.activeElement?.id).toBe("telnet-name");
 
     mockApi.telnet_host_save.mockRejectedValueOnce(appError("invalid_input", "too large", { field: "host" }));
