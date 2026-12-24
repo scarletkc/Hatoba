@@ -154,6 +154,7 @@ impl AiManager {
         let SideRequest {
             mut request,
             plain_system,
+            keeps_last_reply,
         } = compact;
         let last_entry_id = request.last_entry_id.clone();
         let raw_ignored = std::sync::atomic::AtomicBool::new(false);
@@ -166,7 +167,7 @@ impl AiManager {
             _ => {}
         };
         let response = self
-            .ask_for_summary(vault, &mut request, cancel, &mut on_event)
+            .ask_for_summary(vault, &mut request, keeps_last_reply, cancel, &mut on_event)
             .await?;
         log_side_request_usage(conversation_id, COMPACT, false, response.usage);
         if let Some(summary) = summary_of(&response) {
@@ -179,7 +180,7 @@ impl AiManager {
         );
         without_tools(&mut request, plain_system, &raw_ignored);
         let response = self
-            .ask_for_summary(vault, &mut request, cancel, &mut on_event)
+            .ask_for_summary(vault, &mut request, keeps_last_reply, cancel, &mut on_event)
             .await?;
         log_side_request_usage(conversation_id, COMPACT, true, response.usage);
         if !response.tool_calls.is_empty() {
@@ -198,6 +199,7 @@ impl AiManager {
         &self,
         vault: &SharedVault,
         request: &mut Request,
+        keeps_last_reply: bool,
         cancel: &CancellationToken,
         on_event: &mut (dyn FnMut(StreamEvent) + Send + '_),
     ) -> Result<AssistantEntry, ChatError> {
@@ -211,7 +213,10 @@ impl AiManager {
             )
             .await;
             match result {
-                Err(e) if e.cause == Cause::ContextTooLong && leave_out_oldest(request) => {
+                Err(e)
+                    if e.cause == Cause::ContextTooLong
+                        && leave_out_oldest(request, keeps_last_reply) =>
+                {
                     tracing::info!(
                         entries = request.entries.len(),
                         "AI compaction is too long for the model; asking again without the oldest part"
@@ -473,9 +478,10 @@ fn summary_of(response: &AssistantEntry) -> Option<String> {
 
 /// Leaves out about a fifth of what a Compact request summarizes, oldest first: replies with their
 /// tool results, and only once none is left what the user sent, which says what the work is for.
-/// The newest message stays, and so does a reply after it: a turn that lost its last results would
-/// ask for them again, and fill the context again. `false` when nothing else is left.
-fn leave_out_oldest(request: &mut Request) -> bool {
+/// The newest message stays. A reply after it goes last, or never with `keeps_last_reply`: a turn
+/// that lost its last results would ask for them again, and fill the context again. `false` when
+/// nothing else is left.
+fn leave_out_oldest(request: &mut Request, keeps_last_reply: bool) -> bool {
     let entries = &request.entries;
     let is_reply =
         |e: &Arc<AiEntry>| matches!(e.body, EntryBody::Assistant(_) | EntryBody::Tool { .. });
@@ -487,7 +493,12 @@ fn leave_out_oldest(request: &mut Request) -> bool {
     let newest = |wanted: &dyn Fn(&Arc<AiEntry>) -> bool| summarized.iter().rposition(wanted);
     let message = newest(&|e| !is_reply(e)).unwrap_or(0);
     let reply = newest(&|e| matches!(e.body, EntryBody::Assistant(_))).unwrap_or(0);
-    let older = &summarized[..message.max(reply)];
+    let last = message.max(reply);
+    let older = if keeps_last_reply || (0..last).any(|i| i != message) {
+        &summarized[..last]
+    } else {
+        summarized
+    };
     let replies = older.iter().any(is_reply);
     let mut kept = vec![true; entries.len()];
     let mut left_out = 0;

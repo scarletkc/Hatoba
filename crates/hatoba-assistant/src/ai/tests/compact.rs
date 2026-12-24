@@ -282,6 +282,7 @@ async fn a_conversation_too_long_to_compact_is_compacted_without_its_oldest_part
         too_long(),
         too_long(),
         too_long(),
+        too_long(),
         answer("SUMMARY: the disk is fine."),
     ])
     .await;
@@ -323,6 +324,8 @@ async fn a_conversation_too_long_to_compact_is_compacted_without_its_oldest_part
             [true, false, true, true, true, true],
             [true, false, false, true, true, true],
             [false, false, false, true, true, true],
+            // No turn goes on from it, so the last reply goes too when it alone is too long.
+            [false, false, false, true, false, true],
         ]
     );
     assert!(!requests[4].to_string().contains("\"c1\""));
@@ -332,7 +335,7 @@ async fn a_conversation_too_long_to_compact_is_compacted_without_its_oldest_part
     assert!(matches!(summary, AiEntryView::Summary { .. }));
     let requests = f.requests().await;
     assert_eq!(
-        requests[7..].iter().map(sent).collect::<Vec<_>>(),
+        requests[8..].iter().map(sent).collect::<Vec<_>>(),
         [
             [true, true, true, true, true, true],
             [true, false, true, true, true, true],
@@ -343,13 +346,16 @@ async fn a_conversation_too_long_to_compact_is_compacted_without_its_oldest_part
 }
 
 #[tokio::test]
-async fn a_turn_is_not_compacted_without_its_last_results() {
+async fn only_a_compaction_between_turns_leaves_out_the_last_results() {
     let f = Fixture::new(vec![
         calls(&[("c1", "read_terminal", json!({}))]),
         calls(&[("c2", "read_terminal", json!({}))]),
         too_long(),
+        // The turn would call the same tools again, and fill the context again.
         too_long(),
-        // The model would call the same tools again, and fill the context again.
+        // The user can still compact the conversation, and go on with something smaller.
+        too_long(),
+        too_long(),
         answer("SUMMARY"),
     ])
     .await;
@@ -378,6 +384,21 @@ async fn a_turn_is_not_compacted_without_its_last_results() {
         [[true, true, true], [true, false, true]]
     );
     assert!(summaries(&sink).is_empty());
+
+    f.idle(&conv).await;
+    f.manager
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
+        .await
+        .unwrap();
+    let requests = f.requests().await;
+    assert_eq!(
+        requests[4..].iter().map(sent).collect::<Vec<_>>(),
+        [
+            [true, true, true],
+            [true, false, true],
+            [true, false, false]
+        ]
+    );
 }
 
 #[test]

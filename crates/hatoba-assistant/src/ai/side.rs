@@ -123,6 +123,7 @@ impl AiManager {
         let SideRequest {
             mut request,
             plain_system,
+            ..
         } = request;
         // Nothing reaches the panel once the side question is stopped.
         let send = |event: AiSideEvent| {
@@ -274,6 +275,8 @@ pub(super) const SIDE_PENDING: &str =
 pub(super) struct SideRequest {
     pub(super) request: Request,
     pub(super) plain_system: String,
+    /// For a running turn, which would ask for its last results again without them.
+    pub(super) keeps_last_reply: bool,
 }
 
 /// The fallback when the provider answered with tool calls: the same request, without tools.
@@ -304,6 +307,7 @@ impl SideRequest {
         Self {
             request: next,
             plain_system,
+            keeps_last_reply: false,
         }
     }
 

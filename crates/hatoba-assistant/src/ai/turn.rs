@@ -873,13 +873,16 @@ impl AiManager {
             if turn.cancel.is_cancelled() || !v.is_unlocked() {
                 return Err(AiTurnEndReason::Stopped);
             }
-            SideRequest::compact(
-                &v,
-                &turn.context,
-                turn.server_id.as_deref(),
-                request,
-                COMPACT_MID_TURN_INSTRUCTION,
-            )
+            SideRequest {
+                keeps_last_reply: true,
+                ..SideRequest::compact(
+                    &v,
+                    &turn.context,
+                    turn.server_id.as_deref(),
+                    request,
+                    COMPACT_MID_TURN_INSTRUCTION,
+                )
+            }
         };
         match self
             .auto_compact(vault, env, conversation_id, turn, compact, offer)
