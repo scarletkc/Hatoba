@@ -15,57 +15,12 @@ pub const MAX_MEMORY_CONTENT_BYTES: usize = 16 * 1024;
 pub const MAX_MEMORY_NAME_CHARS: usize = 100;
 pub const MAX_MEMORY_DESCRIPTION_CHARS: usize = 200;
 
+/// What a user's setting or the model decides. Where the conversation is changes no definition: a
+/// tool that cannot run there fails when it is called, and the `environment` note says so before.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ToolSet {
-    pub terminal: bool,
     pub web_search: bool,
     pub memory: bool,
-    pub place: ToolPlace,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ToolPlace {
-    #[default]
-    Ssh,
-    Local,
-    LocalWindows,
-    /// A Telnet or serial session: a device's command line and nothing else.
-    Device,
-}
-
-impl ToolPlace {
-    fn local(self) -> bool {
-        matches!(self, Self::Local | Self::LocalWindows)
-    }
-
-    fn on(self) -> &'static str {
-        if self.local() {
-            "on this computer"
-        } else {
-            "on the session's host"
-        }
-    }
-
-    fn apart(self) -> &'static str {
-        if self.local() {
-            "apart from the terminal"
-        } else {
-            "on a separate exec channel"
-        }
-    }
-
-    fn without_sudo(self, verb: &str) -> String {
-        match self {
-            Self::LocalWindows => format!(
-                "{verb} without elevation; when permission is denied, use send_input in the \
-                 terminal instead, or ask the user."
-            ),
-            _ => format!(
-                "{verb} without sudo; when permission is denied, use send_input with sudo in the \
-                 terminal instead."
-            ),
-        }
-    }
 }
 
 fn tool(name: &str, description: String, input_schema: Value) -> ToolDef {
@@ -107,57 +62,31 @@ fn read_terminal_tool() -> ToolDef {
     )
 }
 
-fn run_command_tool(place: ToolPlace) -> ToolDef {
-    let (runs, apart, shared) = match place {
-        ToolPlace::Ssh | ToolPlace::Device => (
-            "Run a shell command on a new exec channel of the host's SSH connection",
-            "The channel has no PTY",
-            "working directory, environment variables or sudo session",
-        ),
-        ToolPlace::Local => (
-            "Run a shell command on this computer in a new process, apart from the terminal,",
-            "The process has no terminal",
-            "working directory, environment variables or sudo session",
-        ),
-        ToolPlace::LocalWindows => (
-            "Run a command on this computer in a new process, apart from the terminal,",
-            "The process has no terminal",
-            "working directory or environment variables",
-        ),
-    };
+fn run_command_tool() -> ToolDef {
     tool(
         RUN_COMMAND,
-        format!(
-            "{runs} and return its stdout, stderr and exit status. {apart}, so interactive \
-             programs and password prompts do not work, and it does not share the terminal \
-             shell's {shared}: it starts in the user's home directory, or in `workdir` when \
-             given. Its output does not appear in the terminal. The command is stopped after \
-             timeout_seconds (default 120, at most 600). Output longer than 30,000 characters \
-             keeps its first 7,500 and last 22,500 characters."
-        ),
+        "Run a shell command on the session's host in a new process, apart from the terminal, \
+         and return its stdout, stderr and exit status. The process has no terminal (no PTY), so \
+         interactive programs and password prompts do not work, and it does not share the \
+         terminal shell's working directory, environment variables or sudo session: it starts \
+         in the user's home directory, or in `workdir` when given. Its output does not appear in \
+         the terminal. The command is stopped after timeout_seconds (default 120, at most 600). \
+         Output longer than 30,000 characters keeps its first 7,500 and last 22,500 characters."
+            .to_owned(),
         json!({
             "type": "object",
             "properties": {
                 "command": {
                     "type": "string",
-                    "description": if place.local() {
-                        "The command line, run by the terminal's shell."
-                    } else {
-                        "The command line, run by the user's login shell on the host."
-                    }
+                    "description": "The command line."
                 },
                 "workdir": {
                     "type": "string",
-                    "description": if place.local() {
-                        "The directory to run the command in: an absolute path, or a path \
-                         from the user's home directory (default: the home directory). Use it \
-                         rather than starting the command with cd."
-                    } else {
-                        "The directory to run the command in: an absolute path, or a path \
-                         from the user's home directory (default: the home directory). Use it \
-                         rather than starting the command with cd, except on a host without \
-                         sh, such as a Windows server, which does not take it."
-                    }
+                    "description": "The directory to run the command in: an absolute path, or a \
+                                    path from the user's home directory (default: the home \
+                                    directory). Use it rather than starting the command with cd, \
+                                    except on an SSH host without sh, such as a Windows server, \
+                                    which does not take it."
                 },
                 "timeout_seconds": {
                     "type": "integer",
@@ -169,35 +98,21 @@ fn run_command_tool(place: ToolPlace) -> ToolDef {
     )
 }
 
-/// On a device's session the text goes to its command line, which has no shell state to describe.
-fn send_input_tool(device: bool) -> ToolDef {
-    let (into, goes_to) = if device {
-        (
-            "the terminal",
-            "The text goes to the device's command line, as the user's typing does, and can \
-             answer its prompts.",
-        )
-    } else {
-        (
-            "the terminal's shell",
-            "The text goes to the shell itself, so commands use its working directory, \
-             environment and sudo session, and can be interactive or ask for input. A command \
-             started this way keeps running in the shell when the turn stops.",
-        )
-    };
+fn send_input_tool() -> ToolDef {
     tool(
         SEND_INPUT,
-        format!(
-            "Type text into {into}, the same way the keyboard does, then press \
-         `keys` in order. The text is sent as it is, without a newline: to run a command, send \
-         its text with keys [\"enter\"]. Keys work in full-screen programs too: [\"ctrl+x\", \
-         \"n\"] leaves nano without saving. Then wait until the output has been quiet for 1 second \
-         or wait_seconds has passed (default 10, at most 120), and return the output that \
-         appeared after the input, or the whole screen when a full-screen program is active. \
-         A quiet second does not mean a command has finished, since many commands pause \
-         while they work: to wait for more output, call read_terminal with wait_seconds. \
-         {goes_to}"
-        ),
+        "Type text into the terminal, the same way the keyboard does, then press `keys` in \
+         order. The text is sent as it is, without a newline: to run a command, send its text \
+         with keys [\"enter\"]. Keys work in full-screen programs too: [\"ctrl+x\", \"n\"] leaves \
+         nano without saving. Then wait until the output has been quiet for 1 second or \
+         wait_seconds has passed (default 10, at most 120), and return the output that appeared \
+         after the input, or the whole screen when a full-screen program is active. A quiet \
+         second does not mean a command has finished, since many commands pause while they work: \
+         to wait for more output, call read_terminal with wait_seconds. The text goes to what \
+         reads the terminal: a shell, a program's prompt or a device's command line. In a shell, \
+         commands use its working directory, environment and sudo session, can be interactive or \
+         ask for input, and keep running when the turn stops."
+            .to_owned(),
         json!({
             "type": "object",
             "properties": {
@@ -220,21 +135,18 @@ fn send_input_tool(device: bool) -> ToolDef {
     )
 }
 
-fn read_file_tool(place: ToolPlace) -> ToolDef {
+fn read_file_tool() -> ToolDef {
     tool(
         READ_FILE,
-        format!(
-            "Read a text file {on}. Returns its lines numbered like `cat -n`, from line \
-             `offset` (default 1), at most `limit` lines and 30,000 characters, with the \
-             file's line count and the offset to read on from; lines longer than 2,000 \
-             characters are cut. It runs {apart}, so a relative path or `~/` starts at the \
-             user's home directory, not at the shell's working directory. Binary files and \
-             anything but regular files are refused. A file over 1 MB is read a page at a \
-             time like any other, but edit_file and write_file do not change it. {sudo}",
-            on = place.on(),
-            apart = place.apart(),
-            sudo = place.without_sudo("It runs without asking, and"),
-        ),
+        "Read a text file on the session's host. Returns its lines numbered like `cat -n`, from \
+         line `offset` (default 1), at most `limit` lines and 30,000 characters, with the file's \
+         line count and the offset to read on from; lines longer than 2,000 characters are cut. It \
+         runs apart from the terminal, so a relative path or `~/` starts at the user's home \
+         directory, not at the shell's working directory. Binary files and anything but regular \
+         files are refused. A file over 1 MB is read a page at a time like any other, but \
+         edit_file and write_file do not change it. It runs without asking, and without sudo or \
+         elevation."
+            .to_owned(),
         json!({
             "type": "object",
             "properties": {
@@ -258,21 +170,18 @@ fn read_file_tool(place: ToolPlace) -> ToolDef {
     )
 }
 
-fn edit_file_tool(place: ToolPlace) -> ToolDef {
+fn edit_file_tool() -> ToolDef {
     tool(
         EDIT_FILE,
-        format!(
-            "Edit a text file {on}: replace old_string with new_string and write the file \
-             back in place, so its owner, mode and links stay. It is refused unless you read \
-             the file with read_file in this conversation and it has not changed since. \
-             old_string must match the file exactly, including indentation and line breaks, \
-             and appear exactly once unless replace_all is true: copy it from read_file's \
-             output without the line numbers. Line breaks follow the file's style (CRLF or \
-             LF) on their own. {sudo} Files over 1 MB and binary files are refused. The \
-             result shows the changed lines.",
-            on = place.on(),
-            sudo = place.without_sudo("It runs"),
-        ),
+        "Edit a text file on the session's host: replace old_string with new_string and write \
+         the file back in place, so its owner, mode and links stay. It is refused unless you read \
+         the file with read_file in this conversation and it has not changed since. old_string \
+         must match the file exactly, including indentation and line breaks, and appear exactly \
+         once unless replace_all is true: copy it from read_file's output without the line \
+         numbers. Line breaks follow the file's style (CRLF or LF) on their own. It runs without \
+         sudo or elevation. Files over 1 MB and binary files are refused. The result shows the \
+         changed lines."
+            .to_owned(),
         json!({
             "type": "object",
             "properties": {
@@ -300,19 +209,16 @@ fn edit_file_tool(place: ToolPlace) -> ToolDef {
     )
 }
 
-fn write_file_tool(place: ToolPlace) -> ToolDef {
+fn write_file_tool() -> ToolDef {
     tool(
         WRITE_FILE,
-        format!(
-            "Create a text file {on}, or replace all of its content. An existing file is \
-             rewritten in place, so its owner, mode and links stay, and it keeps CRLF line \
-             breaks if it has them. Replacing an existing file is refused unless you read it \
-             with read_file in this conversation and it has not changed since; creating a \
-             file needs no read. The directory must exist already. Use edit_file to change \
-             part of an existing file. {sudo} Content over 1 MB is refused.",
-            on = place.on(),
-            sudo = place.without_sudo("It runs"),
-        ),
+        "Create a text file on the session's host, or replace all of its content. An existing \
+         file is rewritten in place, so its owner, mode and links stay, and it keeps CRLF line \
+         breaks if it has them. Replacing an existing file is refused unless you read it with \
+         read_file in this conversation and it has not changed since; creating a file needs no \
+         read. The directory must exist already. Use edit_file to change part of an existing \
+         file. It runs without sudo or elevation. Content over 1 MB is refused."
+            .to_owned(),
         json!({
             "type": "object",
             "properties": {
@@ -331,60 +237,28 @@ fn write_file_tool(place: ToolPlace) -> ToolDef {
     )
 }
 
-fn grep_tool(place: ToolPlace) -> ToolDef {
-    let (searched, translated, needs_rg, skipped, sudo) = match place {
-        ToolPlace::Ssh | ToolPlace::Device => (
-            "on the session's host for lines that match a regular expression, on a separate exec \
-             channel: with rg where the host has it, and with find and grep -E otherwise",
-            "; for grep -E, Hatoba translates it",
-            "; it needs rg, and so do Unicode classes such as \\p{L} and inline flags other \
-             than a leading (?i)",
-            " and so are /proc, /sys, /dev and /run when it searches /.",
-            ", and without sudo",
-        ),
-        ToolPlace::Local => (
-            "on this computer for lines that match a regular expression, apart from the \
-             terminal: with rg where this computer has it, and with find and grep -E \
-             otherwise",
-            "; for grep -E, Hatoba translates it",
-            "; it needs rg, and so do Unicode classes such as \\p{L} and inline flags other \
-             than a leading (?i)",
-            " and so are /proc, /sys, /dev and /run when it searches /.",
-            ", and without sudo",
-        ),
-        ToolPlace::LocalWindows => (
-            "on this computer for lines that match a regular expression, apart from the \
-             terminal",
-            "",
-            "",
-            ".",
-            "",
-        ),
-    };
-    let skipped_list = if skipped == "." {
-        "Binary files and .git are skipped.".to_owned()
-    } else {
-        format!("Binary files and .git are skipped,{skipped}")
-    };
+fn grep_tool() -> ToolDef {
     tool(
         GREP,
-        format!(
-            "Search text files {searched}. `path` is a file, or a directory searched with its \
-             subdirectories; a relative path or `~/` starts at the user's home directory. \
-             `pattern` is a regular expression as rg reads it (Rust regex syntax), so literal \
-             braces need a backslash, as in interface\\{{\\}}{translated}. `multiline` lets a \
-             match span lines, with . matching line breaks, as in \
-             struct \\{{[\\s\\S]*?field{needs_rg}. `glob` limits a directory's search to the \
-             files glob would find; a file given as `path` is searched whatever its name, as \
-             with rg. output_mode files_with_matches (the default) returns the paths of the \
-             files with a matching line, count the number of matching lines in each, and \
-             content the lines as path:line:text, with lines of context as path-line-text: \
-             `before_context` lines before each matching line, `after_context` after, \
-             `context` both. Results are sorted by path, at most `limit` entries (files, or \
-             lines for content; default 250, 0 for no limit) from `offset` (default 0) and \
-             30,000 characters; lines are cut at 500 characters. {skipped_list} It runs \
-             without asking{sudo}. A search stops after 30 seconds."
-        ),
+        "Search text files on the session's host for lines that match a regular expression, apart \
+         from the terminal. `path` is a file, or a directory searched with its subdirectories; a \
+         relative path or `~/` starts at the user's home directory. `pattern` is a regular \
+         expression as rg reads it (Rust regex syntax), so literal braces need a backslash, as in \
+         interface\\{\\}. `multiline` lets a match span lines, with . matching line breaks, as in \
+         struct \\{[\\s\\S]*?field. A Unix host without rg is searched with find and \
+         grep -E, for which Hatoba translates the pattern; `multiline`, Unicode classes such as \
+         \\p{L} and inline flags other than a leading (?i) need rg there. `glob` limits a \
+         directory's search to the files glob would find; a file given as `path` is searched \
+         whatever its name, as with rg. output_mode files_with_matches (the default) returns the \
+         paths of the files with a matching line, count the number of matching lines in each, and \
+         content the lines as path:line:text, with lines of context as path-line-text: \
+         `before_context` lines before each matching line, `after_context` after, `context` both. \
+         Results are sorted by path, at most `limit` entries (files, or lines for content; default \
+         250, 0 for no limit) from `offset` (default 0) and 30,000 characters; lines are cut at \
+         500 characters. Binary files and .git are skipped, and so are /proc, /sys, /dev and /run \
+         when it searches /. It runs without asking, and without sudo or elevation. A search stops \
+         after 30 seconds."
+            .to_owned(),
         json!({
             "type": "object",
             "properties": {
@@ -429,15 +303,8 @@ fn grep_tool(place: ToolPlace) -> ToolDef {
                 },
                 "multiline": {
                     "type": "boolean",
-                    "description": match place {
-                        ToolPlace::Ssh | ToolPlace::Device => "Let a match span lines, with . matching line \
-                                           breaks (default false). Needs rg on the host.",
-                        ToolPlace::Local => "Let a match span lines, with . matching line \
-                                             breaks (default false). Needs rg on this \
-                                             computer.",
-                        ToolPlace::LocalWindows => "Let a match span lines, with . matching \
-                                                    line breaks (default false).",
-                    }
+                    "description": "Let a match span lines, with . matching line breaks (default \
+                                    false)."
                 },
                 "limit": {
                     "type": "integer",
@@ -455,44 +322,20 @@ fn grep_tool(place: ToolPlace) -> ToolDef {
     )
 }
 
-fn glob_tool(place: ToolPlace) -> ToolDef {
-    let (found, absolute, skipped, sudo) = match place {
-        ToolPlace::Ssh | ToolPlace::Device => (
-            "on the session's host by a glob pattern, with find on a separate exec channel",
-            "one that starts with / matches absolute paths whatever `path` is, such as \
-             /etc/nginx/**/*.conf",
-            ".git directories are skipped, and so are /proc, /sys, /dev and /run when it \
-             searches /.",
-            ", and without sudo",
-        ),
-        ToolPlace::Local => (
-            "on this computer by a glob pattern, with find apart from the terminal",
-            "one that starts with / matches absolute paths whatever `path` is, such as \
-             /etc/nginx/**/*.conf",
-            ".git directories are skipped, and so are /proc, /sys, /dev and /run when it \
-             searches /.",
-            ", and without sudo",
-        ),
-        ToolPlace::LocalWindows => (
-            "on this computer by a glob pattern, apart from the terminal",
-            "one that starts with a drive matches absolute paths whatever `path` is, such as \
-             C:/Projects/**/*.json",
-            ".git directories are skipped.",
-            "",
-        ),
-    };
+fn glob_tool() -> ToolDef {
     tool(
         GLOB,
-        format!(
-            "Find files {found}. A pattern without / matches file names at any depth below \
-             `path`, such as *.conf; one with / matches paths from `path` on, such as \
-             sites-enabled/* or **/conf.d/*.conf; {absolute}. * and ? match within a name, \
-             ** any number of directories, [abc] one of the characters and {{a,b}} either \
-             alternative. `path` is the directory to search; a relative path or `~/` starts \
-             at the user's home directory. Returns the paths of the files and links to files \
-             that match, sorted by path, at most 1,000. {skipped} It runs without \
-             asking{sudo}. A search stops after 30 seconds."
-        ),
+        "Find files on the session's host by a glob pattern, apart from the terminal. A pattern \
+         without / matches file names at any depth below `path`, such as *.conf; one with / \
+         matches paths from `path` on, such as sites-enabled/* or **/conf.d/*.conf; an absolute \
+         one, such as /etc/nginx/**/*.conf or C:/Projects/**/*.json, matches absolute paths \
+         whatever `path` is. * and ? match within a name, ** any number of directories, [abc] one \
+         of the characters and {a,b} either alternative. `path` is the directory to search; a \
+         relative path or `~/` starts at the user's home directory. Returns the paths of the files \
+         and links to files that match, sorted by path, at most 1,000. .git directories are \
+         skipped, and so are /proc, /sys, /dev and /run when it searches /. It runs without \
+         asking, and without sudo or elevation. A search stops after 30 seconds."
+            .to_owned(),
         json!({
             "type": "object",
             "properties": {
@@ -712,26 +555,21 @@ fn call_mcp_tool() -> ToolDef {
 
 /// Schemas use only `type`, `properties`, `required`, `description` and `enum`, which every
 /// provider accepts; limits are stated in the descriptions and enforced when the tool runs.
-/// `read_skill` and the last two, which stand for the MCP tools, are there whatever skills and
-/// servers are on, none included, so turning one on or off never changes the definitions.
+/// The terminal, command, file and search tools are there wherever the conversation is, and
+/// `read_skill` and the last two, which stand for the MCP tools, whatever skills and servers are on,
+/// none included, so neither a move nor turning one on or off changes the definitions.
 #[must_use]
 pub fn builtin_tools(set: &ToolSet) -> Vec<ToolDef> {
-    let mut tools = Vec::new();
-    let place = set.place;
-    if set.terminal && place == ToolPlace::Device {
-        // A device has no exec channel and no files to reach: only its screen.
-        tools.push(read_terminal_tool());
-        tools.push(send_input_tool(true));
-    } else if set.terminal {
-        tools.push(read_terminal_tool());
-        tools.push(run_command_tool(place));
-        tools.push(send_input_tool(false));
-        tools.push(read_file_tool(place));
-        tools.push(edit_file_tool(place));
-        tools.push(write_file_tool(place));
-        tools.push(grep_tool(place));
-        tools.push(glob_tool(place));
-    }
+    let mut tools = vec![
+        read_terminal_tool(),
+        run_command_tool(),
+        send_input_tool(),
+        read_file_tool(),
+        edit_file_tool(),
+        write_file_tool(),
+        grep_tool(),
+        glob_tool(),
+    ];
     if set.web_search {
         tools.push(web_search_tool());
     }
@@ -753,10 +591,8 @@ mod tests {
     use super::*;
 
     const ALL: ToolSet = ToolSet {
-        terminal: true,
         web_search: true,
         memory: true,
-        place: ToolPlace::Ssh,
     };
 
     #[test]
@@ -764,83 +600,32 @@ mod tests {
         let names = |set: &ToolSet| -> Vec<String> {
             builtin_tools(set).into_iter().map(|t| t.name).collect()
         };
-        assert_eq!(
-            names(&ALL),
-            [
-                READ_TERMINAL,
-                RUN_COMMAND,
-                SEND_INPUT,
-                READ_FILE,
-                EDIT_FILE,
-                WRITE_FILE,
-                GREP,
-                GLOB,
-                WEB_SEARCH,
-                FETCH_URL,
-                READ_SKILL,
-                MEMORY,
-                SEARCH_TOOLS,
-                CALL_MCP_TOOL
-            ]
-        );
+        let all = [
+            READ_TERMINAL,
+            RUN_COMMAND,
+            SEND_INPUT,
+            READ_FILE,
+            EDIT_FILE,
+            WRITE_FILE,
+            GREP,
+            GLOB,
+            WEB_SEARCH,
+            FETCH_URL,
+            READ_SKILL,
+            MEMORY,
+            SEARCH_TOOLS,
+            CALL_MCP_TOOL,
+        ];
+        assert_eq!(names(&ALL), all);
         assert_eq!(
             names(&ToolSet::default()),
-            [FETCH_URL, READ_SKILL, SEARCH_TOOLS, CALL_MCP_TOOL]
+            all.into_iter()
+                .filter(|name| ![WEB_SEARCH, MEMORY].contains(name))
+                .collect::<Vec<_>>()
         );
-        assert_eq!(
-            names(&ToolSet {
-                terminal: true,
-                ..ToolSet::default()
-            }),
-            [
-                READ_TERMINAL,
-                RUN_COMMAND,
-                SEND_INPUT,
-                READ_FILE,
-                EDIT_FILE,
-                WRITE_FILE,
-                GREP,
-                GLOB,
-                FETCH_URL,
-                READ_SKILL,
-                SEARCH_TOOLS,
-                CALL_MCP_TOOL
-            ]
-        );
-        assert_eq!(
-            names(&ToolSet {
-                terminal: false,
-                ..ALL
-            }),
-            [
-                WEB_SEARCH,
-                FETCH_URL,
-                READ_SKILL,
-                MEMORY,
-                SEARCH_TOOLS,
-                CALL_MCP_TOOL
-            ]
-        );
-        assert_eq!(builtin_tools(&ALL), builtin_tools(&ALL));
         assert_eq!(
             serde_json::to_string(&builtin_tools(&ALL)).unwrap(),
             serde_json::to_string(&builtin_tools(&ALL)).unwrap()
-        );
-        assert_eq!(
-            names(&ToolSet {
-                place: ToolPlace::Device,
-                ..ALL
-            }),
-            [
-                READ_TERMINAL,
-                SEND_INPUT,
-                WEB_SEARCH,
-                FETCH_URL,
-                READ_SKILL,
-                MEMORY,
-                SEARCH_TOOLS,
-                CALL_MCP_TOOL
-            ]
         );
     }
 
@@ -867,16 +652,6 @@ mod tests {
         assert_eq!(run.input_schema["required"], json!(["command"]));
         assert!(run.description.contains("home directory, or in `workdir`"));
         assert_eq!(run.input_schema["properties"]["workdir"]["type"], "string");
-        // A Windows server runs no sh, so it takes no workdir; a Windows tab does.
-        let workdir = |place| {
-            let set = ToolSet { place, ..ALL };
-            builtin_tools(&set)[1].input_schema["properties"]["workdir"]["description"]
-                .as_str()
-                .unwrap()
-                .to_owned()
-        };
-        assert!(workdir(ToolPlace::Ssh).contains("Windows server"));
-        assert!(!workdir(ToolPlace::LocalWindows).contains("Windows server"));
         let send = &builtin_tools(&ALL)[2];
         // Only `keys` is offered; the frontend still accepts the `key` of older calls.
         assert!(send.input_schema["properties"]["key"].is_null());
@@ -890,8 +665,7 @@ mod tests {
         let [read, edit, write] = [&tools[3], &tools[4], &tools[5]];
         for phrase in [
             "home directory",
-            "without sudo",
-            "send_input with sudo",
+            "without sudo or elevation",
             "1 MB",
             "30,000",
             "offset",
@@ -907,7 +681,7 @@ mod tests {
             "exactly once",
             "replace_all",
             "CRLF",
-            "send_input with sudo",
+            "without sudo or elevation",
             "read the file with read_file in this conversation and it has not changed",
         ] {
             assert!(edit.description.contains(phrase), "{phrase}");
@@ -915,7 +689,7 @@ mod tests {
         for phrase in [
             "in place",
             "edit_file",
-            "send_input with sudo",
+            "without sudo or elevation",
             "1 MB",
             "read it with read_file in this conversation",
             "creating a file needs no read",

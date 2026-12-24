@@ -364,13 +364,13 @@ describe("Hatoba's notes", () => {
       '<host_change from="a&quot;b&lt;/host_change&gt;" to="c&amp;d">\nThe conversation moved to another host. Screens and command output before this message came from "a"b<\\/host_change>".\n</host_change>',
     );
     expect(noteBlock(attached)).toBe(
-      '<terminal_change to="attached">\nA terminal is attached from this message on. Before this message none was, so replies that said they could not read a screen or run commands were right at the time.\n</terminal_change>',
+      '<terminal_change to="attached">\nBefore this message no terminal was available, so replies that said they could not read a screen or run commands were right at the time.\n</terminal_change>',
     );
     expect(noteBlock({ kind: "terminal_change", to: "detached" })).toBe(
-      '<terminal_change to="detached">\nNo terminal is attached from this message on. Screens and command output before this message came from the terminal that was attached then.\n</terminal_change>',
+      '<terminal_change to="detached">\nScreens and command output before this message came from the terminal that was available then.\n</terminal_change>',
     );
     expect(noteBlock(shell)).toBe(
-      '<shell_change from="Ubuntu" to="PowerShell">\nThe conversation moved to another local terminal on the same computer, which runs "PowerShell". Screens and command output before this message came from "Ubuntu".\n</shell_change>',
+      '<shell_change from="Ubuntu" to="PowerShell">\nThe conversation moved to another local terminal on the same computer. Screens and command output before this message came from "Ubuntu".\n</shell_change>',
     );
   });
 

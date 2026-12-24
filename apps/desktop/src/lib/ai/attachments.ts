@@ -397,9 +397,8 @@ function block(a: Attachment): string {
 
 const TERMINAL_BODY = {
   attached:
-    "A terminal is attached from this message on. Before this message none was, so replies that said they could not read a screen or run commands were right at the time.",
-  detached:
-    "No terminal is attached from this message on. Screens and command output before this message came from the terminal that was attached then.",
+    "Before this message no terminal was available, so replies that said they could not read a screen or run commands were right at the time.",
+  detached: "Screens and command output before this message came from the terminal that was available then.",
 } as const;
 
 const PERMISSION_BODY = {
@@ -469,7 +468,7 @@ export function noteBlock(n: Note): string {
     n.kind === "model_change"
       ? "Earlier replies in this conversation came from another model."
       : n.kind === "shell_change"
-        ? `The conversation moved to another local terminal on the same computer, which runs "${noteText(n.to)}". Screens and command output before this message came from "${from}".`
+        ? `The conversation moved to another local terminal on the same computer. Screens and command output before this message came from "${from}".`
         : `The conversation moved to another host. Screens and command output before this message came from ${from ? `"${from}"` : "another host"}.`;
   return writeBlock(
     n.kind,

@@ -1128,11 +1128,11 @@ export type AiTurnContext = {
 	 *  the conversation to that computer.
 	 */
 	local: AiLocalTab | null,
-	/**  A terminal tab is attached, connected or not; `false` offers no terminal tools. */
+	/**  A terminal tab is attached, connected or not. */
 	tab: boolean,
 	/**
-	 *  Set on a Telnet or serial tab: the terminal tools are only `read_terminal` and
-	 *  `send_input`.
+	 *  Set on a Telnet or serial tab, where of the terminal tools only `read_terminal` and
+	 *  `send_input` work.
 	 */
 	device?: AiDeviceLink | null,
 	/**

@@ -4,6 +4,6 @@ expression: "environment_block(&Environment\n{\n    date: \"2026-12-24\", host_n
 ---
 <environment>
 Today's date is 2026-12-24.
-The session is a local terminal on the user's own computer "workstation" (Windows), not a remote host. It runs Ubuntu as the user "ops".
-Ubuntu is a WSL distribution: run_command and the file and search tools act inside it, on its Linux paths, as on a Linux host.
+A session is open in a local terminal on the user's own computer "workstation" (Windows), which runs Ubuntu as the user "ops".
+Ubuntu is a WSL distribution and the session's host: run_command and the file and search tools act inside it, on its Linux paths. When a tool is denied permission, use send_input with sudo in the terminal instead.
 </environment>

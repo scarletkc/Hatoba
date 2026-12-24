@@ -1,6 +1,7 @@
-//! The `environment` note: what changes with the day and the session. It comes in the messages, so
-//! that the system prompt, and with it the prompt cache and Claude's signed thinking, stays the same
-//! when one of them does.
+//! The `environment` note: what changes with the day and the session, and what differs for the
+//! tools there. It comes in the messages, so that the system prompt and the tool definitions, and
+//! with them the prompt cache and Claude's signed thinking, stay the same when one of them does. A
+//! new kind of session adds its text here, not to them.
 
 use super::notes::one_line;
 
@@ -39,7 +40,15 @@ pub struct LocalSession<'a> {
     pub device: &'a str,
     pub os: &'a str,
     pub shell: &'a str,
-    pub wsl: bool,
+    pub system: LocalSystem,
+}
+
+/// Where a local terminal's commands and files are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LocalSystem {
+    Unix,
+    Windows,
+    Wsl,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +66,10 @@ pub(super) fn plain_line(s: &str) -> String {
         .replace('>', "&gt;")
 }
 
+/// The tools never use sudo themselves, since its password prompt needs a terminal.
+const SUDO: &str = "When a tool is denied permission, use send_input with sudo in the terminal \
+     instead.";
+
 /// Deterministic: the same environment gives the same bytes, so a message has the note only when
 /// something in it changed.
 #[must_use]
@@ -66,16 +79,27 @@ pub fn environment_block(env: &Environment<'_>) -> String {
     let mut lines = vec![format!("Today's date is {}.", plain_line(env.date))];
     match &env.session {
         Some(session) => {
-            session_lines(&mut lines, session, host.as_deref(), user.as_deref());
-            if !session.connected {
-                lines.push(
-                    "It is not connected now, so tool calls that use it fail until the user \
-                     reconnects it."
-                        .to_owned(),
-                );
+            let session_is = session_name(&session.kind, host.as_deref(), user.as_deref());
+            if session.connected {
+                lines.push(format!("A session is open {session_is}."));
+                tool_lines(&mut lines, &session.kind);
+            } else {
+                lines.push(format!(
+                    "This conversation's session is {session_is}, but it is not connected now, so \
+                     read_terminal, send_input, run_command, read_file, edit_file, write_file, grep \
+                     and glob fail until the user reconnects it."
+                ));
             }
         }
-        None => lines.extend(host.map(|h| format!("This conversation is about the host \"{h}\"."))),
+        None => {
+            lines.extend(host.map(|h| format!("This conversation is about the host \"{h}\".")));
+            lines.push(
+                "No session is open in this conversation, so read_terminal, send_input, run_command, \
+                 read_file, edit_file, write_file, grep and glob fail. Ask the user to open a \
+                 session when an answer needs one of them."
+                    .to_owned(),
+            );
+        }
     }
     format!(
         "<{ENVIRONMENT_TAG}>\n{}\n</{ENVIRONMENT_TAG}>\n\n",
@@ -83,27 +107,34 @@ pub fn environment_block(env: &Environment<'_>) -> String {
     )
 }
 
-fn session_lines(
-    lines: &mut Vec<String>,
-    session: &Session<'_>,
-    host: Option<&str>,
-    user: Option<&str>,
-) {
-    match &session.kind {
+fn session_name(kind: &SessionKind<'_>, host: Option<&str>, user: Option<&str>) -> String {
+    let as_user = user.map_or_else(String::new, |user| format!(" as the user \"{user}\""));
+    let over = match kind {
+        SessionKind::Ssh { .. } => "SSH",
+        SessionKind::Device(DeviceLink::Telnet) => "Telnet",
+        SessionKind::Device(DeviceLink::Serial) => "a serial port",
+        SessionKind::Local(local) => {
+            return format!(
+                "in a local terminal on the user's own computer \"{}\" ({}), which runs {}{as_user}",
+                plain_line(local.device),
+                plain_line(local.os),
+                plain_line(local.shell)
+            );
+        }
+    };
+    let to_host = host.map_or_else(String::new, |host| format!(" to the host \"{host}\""));
+    // The login of a device is part of its own command line.
+    let as_user = match kind {
+        SessionKind::Device(_) => "",
+        SessionKind::Ssh { .. } | SessionKind::Local(_) => &as_user,
+    };
+    format!("over {over}{to_host}{as_user}")
+}
+
+/// What the tools' own descriptions leave open, since they are the same in every session.
+fn tool_lines(lines: &mut Vec<String>, kind: &SessionKind<'_>) {
+    match kind {
         SessionKind::Ssh { server_id } => {
-            let (to, logged_in) = if session.connected {
-                ("connected to", "logged in as")
-            } else {
-                ("for", "for")
-            };
-            lines.push(match (host, user) {
-                (Some(host), Some(user)) => {
-                    format!("The session is {to} the host \"{host}\" as the user \"{user}\".")
-                }
-                (Some(host), None) => format!("The session is {to} the host \"{host}\"."),
-                (None, Some(user)) => format!("The session is {logged_in} the user \"{user}\"."),
-                (None, None) => "A terminal is attached.".to_owned(),
-            });
             let server = server_id.map(|id| {
                 let capped: String = one_line(id).chars().take(MAX_SERVER_ID_CHARS).collect();
                 plain_line(&capped)
@@ -113,33 +144,35 @@ fn session_lines(
                     .filter(|s| !s.is_empty())
                     .map(|s| format!("The SSH server identifies itself as \"{s}\".")),
             );
+            lines.push(format!(
+                "run_command runs commands with the user's login shell. {SUDO}"
+            ));
         }
         SessionKind::Local(local) => {
             let shell = plain_line(local.shell);
-            let as_user = user.map_or_else(String::new, |user| format!(" as the user \"{user}\""));
-            lines.push(format!(
-                "The session is a local terminal on the user's own computer \"{}\" ({}), not a \
-                 remote host. It runs {shell}{as_user}.",
-                plain_line(local.device),
-                plain_line(local.os)
-            ));
-            if local.wsl {
-                lines.push(format!(
-                    "{shell} is a WSL distribution: run_command and the file and search tools act \
-                     inside it, on its Linux paths, as on a Linux host."
-                ));
-            }
-        }
-        SessionKind::Device(link) => {
-            let over = match link {
-                DeviceLink::Telnet => "Telnet",
-                DeviceLink::Serial => "a serial port",
-            };
-            lines.push(match host {
-                Some(host) => format!("The session connects over {over} to the host \"{host}\"."),
-                None => format!("The session connects over {over}."),
+            lines.push(match local.system {
+                LocalSystem::Unix => format!(
+                    "This computer is the session's host. run_command runs commands with {shell}. \
+                     {SUDO}"
+                ),
+                LocalSystem::Wsl => format!(
+                    "{shell} is a WSL distribution and the session's host: run_command and the \
+                     file and search tools act inside it, on its Linux paths. {SUDO}"
+                ),
+                LocalSystem::Windows => format!(
+                    "This computer is the session's host. run_command runs commands with {shell}, \
+                     without its profile. The file and search tools take Windows paths, such as \
+                     C:/Users/name/notes.txt, with / or \\. When a tool is denied permission, use \
+                     send_input in the terminal instead, or ask the user."
+                ),
             });
         }
+        SessionKind::Device(_) => lines.push(
+            "It is a device's command line, without an exec channel or file access, so \
+             read_terminal and send_input work, and run_command, read_file, edit_file, write_file, \
+             grep and glob fail. Work in that command line, and log in there when it asks."
+                .to_owned(),
+        ),
     }
 }
 
@@ -170,44 +203,66 @@ mod tests {
     fn an_ssh_session_is_named_with_its_host_user_and_server() {
         assert_eq!(
             environment_block(&SSH),
-            "<environment>\nToday's date is 2026-12-24.\nThe session is connected to the host \
+            "<environment>\nToday's date is 2026-12-24.\nA session is open over SSH to the host \
              \"prod-db\" as the user \"ops\".\nThe SSH server identifies itself as \
-             \"SSH-2.0-OpenSSH_9.6p1\".\n</environment>\n\n"
+             \"SSH-2.0-OpenSSH_9.6p1\".\nrun_command runs commands with the user's login shell. \
+             When a tool is denied permission, use send_input with sudo in the terminal \
+             instead.\n</environment>\n\n"
         );
-        let unnamed = |host_name, host_user, connected| {
-            environment_block(&Environment {
+        for (host_name, host_user, open) in [
+            (Some("db"), None, "over SSH to the host \"db\"."),
+            (None, Some("ops"), "over SSH as the user \"ops\"."),
+            (None, Some(" "), "over SSH."),
+        ] {
+            let note = environment_block(&Environment {
                 host_name,
                 host_user,
-                ..with_session(SessionKind::Ssh { server_id: None }, connected)
-            })
-        };
-        for (host, user, connected, line) in [
-            (
-                Some("db"),
-                None,
-                true,
-                "The session is connected to the host \"db\".",
-            ),
-            (
-                None,
-                Some("ops"),
-                true,
-                "The session is logged in as the user \"ops\".",
-            ),
-            (None, Some(" "), true, "A terminal is attached."),
-            (
-                Some("db"),
-                Some("ops"),
-                false,
-                "The session is for the host \"db\" as the user \"ops\".\nIt is not connected \
-                 now, so tool calls that use it fail until the user reconnects it.",
-            ),
-        ] {
-            assert_eq!(
-                unnamed(host, user, connected),
-                format!("<environment>\nToday's date is 2026-12-24.\n{line}\n</environment>\n\n")
+                ..SSH
+            });
+            assert!(
+                note.contains(&format!("\nA session is open {open}\n")),
+                "{note}"
             );
         }
+    }
+
+    #[test]
+    fn it_says_which_tools_fail() {
+        let terminal = ["read_terminal", "send_input"];
+        let host = [
+            "run_command",
+            "read_file",
+            "edit_file",
+            "write_file",
+            "grep",
+            "glob",
+        ];
+        let failing = |env: &Environment<'_>| {
+            let note = environment_block(env);
+            let sentence = note
+                .split(". ")
+                .flat_map(|s| s.split('\n'))
+                .find(|s| s.contains(" fail"))
+                .map(|s| s.rsplit("work, and ").next().unwrap().to_owned())
+                .unwrap_or_default();
+            terminal
+                .into_iter()
+                .chain(host)
+                .filter(|tool| sentence.contains(tool))
+                .collect::<Vec<_>>()
+        };
+        let all: Vec<_> = terminal.into_iter().chain(host).collect();
+        let ssh = SessionKind::Ssh { server_id: None };
+        let telnet = SessionKind::Device(DeviceLink::Telnet);
+        assert_eq!(failing(&SSH), [""; 0]);
+        assert_eq!(failing(&with_session(ssh, false)), all);
+        assert_eq!(failing(&with_session(telnet, true)), host);
+        assert_eq!(failing(&with_session(telnet, false)), all);
+        let none = Environment {
+            session: None,
+            ..SSH
+        };
+        assert_eq!(failing(&none), all);
     }
 
     #[test]

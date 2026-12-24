@@ -315,7 +315,7 @@ impl SideRequest {
         next.model.max_output_tokens = Some(compact_output_tokens(&next.model));
         let notes = setup_notes(v, context, server_id, &next.entries);
         let message = format!("{notes}{instruction}");
-        Self::new(v, context, next, message, PromptTools::None)
+        Self::new(v, context, next, message, PromptTools::Compact)
     }
 }
 

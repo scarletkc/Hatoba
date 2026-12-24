@@ -132,6 +132,11 @@ export function chunks(text: string): string[] {
   return out;
 }
 
+/** Like Rust's `AiTurnContext::connected`. */
+export function connected(context: AiTurnContext): boolean {
+  return context.tab && !!context.session_id;
+}
+
 export function lastUser(c: Conv): { text: string; index: number } {
   for (let i = c.entries.length - 1; i >= 0; i--) {
     const e = c.entries[i];

@@ -145,7 +145,7 @@ async fn a_quick_connection_takes_the_conversation_off_its_host() {
     assert_eq!(f.detail(&conv).conversation.host_id, None);
     let sent = f.environment_sent(1).await;
     assert!(
-        sent.contains("connected to the host \"root@10.0.0.9:22\" as the user \"root\""),
+        sent.contains("over SSH to the host \"root@10.0.0.9:22\" as the user \"root\""),
         "{sent}"
     );
 }
@@ -701,16 +701,6 @@ async fn a_change_at_a_retry_is_not_noted_and_the_next_message_compares_with_its
     );
 }
 
-fn tool_description(body: &Value, name: &str) -> String {
-    body["tools"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|t| t["function"]["name"] == name)
-        .map(|t| t["function"]["description"].as_str().unwrap().to_owned())
-        .unwrap_or_default()
-}
-
 #[tokio::test]
 async fn a_local_tab_moves_the_conversation_to_its_computer() {
     use crate::dto::LocalShellKind;
@@ -759,27 +749,18 @@ async fn a_local_tab_moves_the_conversation_to_its_computer() {
         ]
     );
 
-    let requests = f.requests().await;
     let local = f.environment_sent(1).await;
     assert!(
         local.contains("local terminal on the user's own computer \"DEMO-PC\""),
         "{local}"
     );
-    assert!(local.contains("It runs PowerShell"), "{local}");
+    assert!(local.contains("which runs PowerShell"), "{local}");
     assert!(!local.contains("SSH server"), "{local}");
-    let system = system_of(&requests[1]);
-    assert!(system.contains("Windows paths"), "{system}");
-    assert!(
-        tool_description(&requests[1], "run_command").contains("on this computer"),
-        "{}",
-        tool_description(&requests[1], "run_command")
-    );
     let home = f.environment_sent(2).await;
     assert!(
         home.contains("This conversation is about the host \"DEMO-PC (local terminal)\"."),
         "{home}"
     );
-    assert!(tool_description(&requests[3], "run_command").contains("SSH connection"));
 }
 
 #[tokio::test]

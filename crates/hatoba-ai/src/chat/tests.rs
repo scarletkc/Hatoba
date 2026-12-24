@@ -119,7 +119,6 @@ fn cached_usage(input_tokens: u64, output_tokens: u64, read: u64, write: u64) ->
 /// offers some; with none, the history is sent as text (see the flattening tests).
 fn terminal_tools() -> Vec<ToolDef> {
     builtin_tools(&ToolSet {
-        terminal: true,
         ..ToolSet::default()
     })
 }
@@ -163,7 +162,6 @@ async fn chat_completions_streams_text_and_sends_the_expected_request() {
         .await;
     let model = ModelSpec::new("gpt-4.1");
     let tools = builtin_tools(&ToolSet {
-        terminal: true,
         ..ToolSet::default()
     });
     let entries = vec![AiEntry::user(1, "How full is the disk?")];
@@ -608,7 +606,6 @@ async fn anthropic_streams_thinking_text_and_tool_use() {
         .await;
     let model = ModelSpec::new("claude-opus-4-8");
     let tools = builtin_tools(&ToolSet {
-        terminal: true,
         web_search: true,
         ..ToolSet::default()
     });
@@ -1412,7 +1409,6 @@ fn request_bodies_are_deterministic() {
     ];
     let model = ModelSpec::new("claude-opus-4-8");
     let tools = builtin_tools(&ToolSet {
-        terminal: true,
         web_search: true,
         ..ToolSet::default()
     });
@@ -3047,7 +3043,6 @@ async fn anthropic_progress_updates_stream_as_answer_text() {
         .await;
     let model = ModelSpec::new("claude-opus-5-5");
     let tools = builtin_tools(&ToolSet {
-        terminal: true,
         ..ToolSet::default()
     });
     let entries = vec![AiEntry::user(1, "Why is the disk full?")];
@@ -3131,7 +3126,6 @@ async fn anthropic_falls_back_to_summarized_when_updates_are_refused() {
     // refusal tests' models apart from every other test's.
     let model = ModelSpec::new("claude-opus-5-5@falls-back");
     let tools = builtin_tools(&ToolSet {
-        terminal: true,
         ..ToolSet::default()
     });
     let entries = vec![AiEntry::user(1, "hi")];
@@ -3257,7 +3251,6 @@ async fn an_unrelated_refusal_keeps_progress_updates() {
     let p = provider(&server, Protocol::Anthropic);
     let model = ModelSpec::new("claude-opus-5-5@unrelated");
     let tools = builtin_tools(&ToolSet {
-        terminal: true,
         ..ToolSet::default()
     });
     let entries = vec![AiEntry::user(1, "hi")];

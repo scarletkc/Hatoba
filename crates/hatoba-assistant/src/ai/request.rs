@@ -5,7 +5,7 @@ use hatoba_ai::chat::ToolDef;
 use hatoba_ai::entry::{AiEntry, EntryBody};
 use hatoba_ai::models::known_model;
 use hatoba_ai::provider::{AuthHeader, Effort, ModelSpec, Protocol, ProviderConfig};
-use hatoba_ai::tools::{self, PromptContext, PromptModel, PromptTools, ToolPlace, ToolSet};
+use hatoba_ai::tools::{self, PromptContext, PromptModel, PromptTools, ToolSet};
 use hatoba_core::Vault;
 use hatoba_core::model::{
     AiEffort as CoreEffort, AiModel as CoreModel, AiProtocol as CoreProtocol, AiProvider, Item,
@@ -16,9 +16,7 @@ use zeroize::Zeroizing;
 use super::entries::{cancel_open_calls, find_conversation};
 use super::job::web_search_for;
 use super::{AiEnv, AiManager, Halt, Relisted, Request, Turn, chatgpt, guard, lock, memory};
-use crate::dto::{
-    AiAuthHeader, AiEffort, AiLocalTab, AiProtocol, AiTurnContext, AiTurnEvent, LocalShellKind,
-};
+use crate::dto::{AiAuthHeader, AiEffort, AiLocalTab, AiProtocol, AiTurnContext, AiTurnEvent};
 use crate::error::{AppError, AppResult};
 
 impl AiManager {
@@ -175,11 +173,6 @@ pub(super) fn prompt(
     let model_name = provider
         .and_then(|p| p.models.iter().find(|m| m.id == context.model_id))
         .map_or("", |m| m.name.as_str());
-    let offered = match (fallback, context.tab) {
-        (Some(plain), _) => plain,
-        (None, false) => PromptTools::NoTerminal,
-        (None, true) => PromptTools::Terminal(tool_place(context)),
-    };
     let system = tools::system_prompt(&PromptContext {
         model: PromptModel {
             id: &context.model_id,
@@ -187,7 +180,7 @@ pub(super) fn prompt(
             provider: provider.map_or("", |p| p.name.as_str()),
         },
         memory: memory::on(v),
-        tools: offered,
+        tools: fallback.unwrap_or(PromptTools::All),
     });
     let defs = if fallback.is_none() {
         builtin_tools(v, context)
@@ -199,10 +192,8 @@ pub(super) fn prompt(
 
 pub(super) fn builtin_tools(v: &Vault, context: &AiTurnContext) -> Vec<ToolDef> {
     tools::builtin_tools(&ToolSet {
-        terminal: context.tab,
         web_search: web_search_for(v, &context.provider_id, &context.model_id).is_some(),
         memory: memory::on(v),
-        place: tool_place(context),
     })
 }
 
@@ -211,19 +202,6 @@ pub(super) fn local_tab(context: &AiTurnContext) -> Option<&AiLocalTab> {
         .local
         .as_ref()
         .filter(|_| context.host_id.is_none() && context.target.is_none())
-}
-
-fn tool_place(context: &AiTurnContext) -> ToolPlace {
-    if context.device.is_some() {
-        return ToolPlace::Device;
-    }
-    match local_tab(context).and_then(|l| l.kind) {
-        None => ToolPlace::Ssh,
-        Some(LocalShellKind::Unix | LocalShellKind::Wsl) => ToolPlace::Local,
-        Some(LocalShellKind::Powershell | LocalShellKind::Cmd | LocalShellKind::GitBash) => {
-            ToolPlace::LocalWindows
-        }
-    }
 }
 
 /// At most the first `max` bytes of `s`, cut at a character. Saving refuses longer text; text

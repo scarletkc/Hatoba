@@ -112,20 +112,21 @@ pub fn host_change_block(from: &str, to: &str) -> String {
     )
 }
 
+/// The `environment` note says whether there is a terminal now, so this one tells only what came
+/// before, and so does [`shell_change_block`] of the shell.
 #[must_use]
 pub fn terminal_change_block(attached: bool) -> String {
     let (to, body) = if attached {
         (
             "attached",
-            "A terminal is attached from this message on. Before this message none was, so \
-             replies that said they could not read a screen or run commands were right at the \
-             time.",
+            "Before this message no terminal was available, so replies that said they could not \
+             read a screen or run commands were right at the time.",
         )
     } else {
         (
             "detached",
-            "No terminal is attached from this message on. Screens and command output before \
-             this message came from the terminal that was attached then.",
+            "Screens and command output before this message came from the terminal that was \
+             available then.",
         )
     };
     format!("<{TERMINAL_CHANGE_TAG} to=\"{to}\">\n{body}\n</{TERMINAL_CHANGE_TAG}>\n\n")
@@ -135,9 +136,8 @@ pub fn terminal_change_block(attached: bool) -> String {
 pub fn shell_change_block(from: &str, to: &str) -> String {
     let body = escape_closing_tag(
         &format!(
-            "The conversation moved to another local terminal on the same computer, which runs \
-             \"{}\". Screens and command output before this message came from \"{}\".",
-            one_line(to),
+            "The conversation moved to another local terminal on the same computer. Screens and \
+             command output before this message came from \"{}\".",
             one_line(from)
         ),
         SHELL_CHANGE_TAG,
@@ -557,15 +557,15 @@ mod tests {
         );
         assert_eq!(
             terminal_change_block(true),
-            "<terminal_change to=\"attached\">\nA terminal is attached from this message on. \
-             Before this message none was, so replies that said they could not read a screen or \
-             run commands were right at the time.\n</terminal_change>\n\n"
+            "<terminal_change to=\"attached\">\nBefore this message no terminal was available, so \
+             replies that said they could not read a screen or run commands were right at the \
+             time.\n</terminal_change>\n\n"
         );
         assert_eq!(
             shell_change_block("Ubuntu", "PowerShell"),
             "<shell_change from=\"Ubuntu\" to=\"PowerShell\">\nThe conversation moved to another \
-             local terminal on the same computer, which runs \"PowerShell\". Screens and command \
-             output before this message came from \"Ubuntu\".\n</shell_change>\n\n"
+             local terminal on the same computer. Screens and command output before this message \
+             came from \"Ubuntu\".\n</shell_change>\n\n"
         );
         assert_eq!(
             file_revert_block("/etc/nginx/nginx.conf", "toolu_01", "edit_file", false),
@@ -583,9 +583,8 @@ mod tests {
         assert_eq!(created.matches("</file_revert>").count(), 1);
         assert_eq!(
             terminal_change_block(false),
-            "<terminal_change to=\"detached\">\nNo terminal is attached from this message on. \
-             Screens and command output before this message came from the terminal that was \
-             attached then.\n</terminal_change>\n\n"
+            "<terminal_change to=\"detached\">\nScreens and command output before this message came \
+             from the terminal that was available then.\n</terminal_change>\n\n"
         );
     }
 

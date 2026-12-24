@@ -1,20 +1,29 @@
 use hatoba_ai::tools::blocks::{ENVIRONMENT, HOST_NOTES, USER_INSTRUCTIONS, note_block};
-use hatoba_ai::tools::{host_change_block, host_notes_block, user_instructions_block};
+use hatoba_ai::tools::{
+    Environment, Session, SessionKind, environment_block, host_change_block, host_notes_block,
+    terminal_change_block, user_instructions_block,
+};
 
 use super::*;
 
 const TAGS: [&str; 3] = [ENVIRONMENT, USER_INSTRUCTIONS, HOST_NOTES];
 
-fn environment(lines: &str) -> String {
-    let date = chrono::Local::now().format("%Y-%m-%d");
-    format!("<environment>\nToday's date is {date}.\n{lines}\n</environment>\n\n")
+fn environment(host: &str, session: Option<Session<'_>>) -> String {
+    environment_block(&Environment {
+        date: &chrono::Local::now().format("%Y-%m-%d").to_string(),
+        host_name: Some(host),
+        host_user: Some("ops"),
+        session,
+    })
+}
+
+fn over_ssh(host: &str, server_id: Option<&str>, connected: bool) -> String {
+    let kind = SessionKind::Ssh { server_id };
+    environment(host, Some(Session { kind, connected }))
 }
 
 fn connected_to(host: &str) -> String {
-    environment(&format!(
-        "The session is connected to the host \"{host}\" as the user \"ops\".\nThe SSH server \
-         identifies itself as \"{SERVER_ID}\"."
-    ))
+    over_ssh(host, Some(SERVER_ID), true)
 }
 
 /// The messages as they went out, with the notes other tests leave out.
@@ -144,10 +153,12 @@ async fn what_changes_in_a_conversation_only_adds_the_note_that_says_so() {
     f.exchange(Some(&conv), "nothing new", f.on_host(&web))
         .await;
 
-    let disconnected = environment(
-        "The session is for the host \"prod-db\" as the user \"ops\".\nIt is not connected now, so \
-         tool calls that use it fail until the user reconnects it.",
+    let dropped = format!(
+        "{}{}",
+        terminal_change_block(false),
+        over_ssh("prod-db", None, false)
     );
+    let back = format!("{}{}", terminal_change_block(true), connected_to("prod-db"));
     let moved = [
         host_change_block("prod-db", "web-1"),
         connected_to("web-1"),
@@ -160,9 +171,9 @@ async fn what_changes_in_a_conversation_only_adds_the_note_that_says_so() {
         [
             yesterday,
             format!("{}a new day", connected_to("prod-db")),
-            format!("{disconnected}disconnected"),
+            format!("{dropped}disconnected"),
             "still so".to_owned(),
-            format!("{}reconnected", connected_to("prod-db")),
+            format!("{back}reconnected"),
             format!("{}new instructions", user_instructions_block("Be brief.")),
             format!(
                 "{}new notes",
@@ -182,38 +193,87 @@ async fn what_changes_in_a_conversation_only_adds_the_note_that_says_so() {
     assert!(tool_names(&requests[2]).contains(&"run_command".to_owned()));
 }
 
+/// So a conversation that moves between them keeps the prompt cache and Claude's signed thinking.
 #[tokio::test]
-async fn sessions_with_the_same_tools_have_the_same_system_prompt() {
+async fn every_place_gets_the_same_system_prompt_and_tools() {
     use crate::dto::{AiDeviceLink, LocalShellKind};
 
-    let f = Fixture::new((0..4).map(|_| answer("Hi.")).collect()).await;
+    let f = Fixture::new((0..10).map(|_| answer("Hi.")).collect()).await;
+    let host = f.add_host("prod-db", "PostgreSQL 16.");
+    let switch = f.add_host("core-sw", "");
+    let ssh = f.on_host(&host);
     let device = |link| AiTurnContext {
         device: Some(link),
-        ..f.context()
+        ..f.on_host(&switch)
     };
-    for context in [
-        device(AiDeviceLink::Telnet),
-        device(AiDeviceLink::Serial),
-        f.local("pc", "zsh", LocalShellKind::Unix),
-        f.local("pc", "Ubuntu", LocalShellKind::Wsl),
-    ] {
-        f.exchange(None, "hello", context).await;
+    let places = [
+        (ssh.clone(), "open over SSH to the host \"prod-db\""),
+        (
+            AiTurnContext {
+                session_id: None,
+                ..ssh.clone()
+            },
+            "it is not connected now",
+        ),
+        (
+            AiTurnContext {
+                tab: false,
+                session_id: None,
+                ..ssh.clone()
+            },
+            "No session is open",
+        ),
+        (
+            device(AiDeviceLink::Telnet),
+            "open over Telnet to the host \"core-sw\"",
+        ),
+        (
+            device(AiDeviceLink::Serial),
+            "open over a serial port to the host \"core-sw\"",
+        ),
+        (f.local("pc", "zsh", LocalShellKind::Unix), "which runs zsh"),
+        (
+            f.local("pc", "Ubuntu", LocalShellKind::Wsl),
+            "Ubuntu is a WSL distribution",
+        ),
+        (
+            f.local("pc", "PowerShell", LocalShellKind::Powershell),
+            "take Windows paths",
+        ),
+        (
+            f.local("pc", "Command Prompt", LocalShellKind::Cmd),
+            "take Windows paths",
+        ),
+        (ssh, "open over SSH to the host \"prod-db\""),
+    ];
+    let mut conv: Option<String> = None;
+    for (context, _) in &places {
+        let (id, _) = f.exchange(conv.as_deref(), "hello", context.clone()).await;
+        conv = Some(id);
     }
     let requests = f.requests().await;
-    let [telnet, serial, unix, wsl] = &requests[..] else {
-        panic!("{} requests", requests.len());
-    };
-    assert_eq!(without_messages(telnet), without_messages(serial));
-    assert_eq!(system_of(telnet), system_of(serial));
-    assert_eq!(without_messages(unix), without_messages(wsl));
-    assert_eq!(system_of(unix), system_of(wsl));
-    for (request, says) in [
-        (telnet, "The session connects over Telnet."),
-        (serial, "The session connects over a serial port."),
-        (unix, "It runs zsh"),
-        (wsl, "Ubuntu is a WSL distribution"),
+    assert_eq!(requests.len(), places.len());
+    for (request, (_, says)) in requests.iter().zip(&places) {
+        assert_eq!(without_messages(request), without_messages(&requests[0]));
+        assert_eq!(system_of(request), system_of(&requests[0]));
+        let note = shown(request)[0].unwrap();
+        assert!(note.contains(says), "{says:?} in {note}");
+    }
+    for tool in [
+        "read_terminal",
+        "run_command",
+        "send_input",
+        "read_file",
+        "edit_file",
+        "write_file",
+        "grep",
+        "glob",
     ] {
-        assert!(sent(request)[0].contains(says), "{says:?}");
+        assert!(tool_names(&requests[0]).contains(&tool.to_owned()));
+    }
+    for pair in requests.windows(2) {
+        let before = messages(&pair[0]);
+        assert_eq!(before[..], messages(&pair[1])[..before.len()]);
     }
 }
 

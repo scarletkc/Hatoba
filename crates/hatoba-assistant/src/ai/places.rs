@@ -26,7 +26,8 @@ pub(super) fn tab_local(context: &AiTurnContext) -> Option<String> {
         .map(|l| l.device.clone())
 }
 
-/// Which a reply records so that the next message on another shell is noted.
+/// Which a reply records so that the next message on another shell is noted. Also while the tab is
+/// disconnected, since the `environment` note names it then too.
 pub(super) fn tab_shell(context: &AiTurnContext) -> Option<String> {
     context
         .local

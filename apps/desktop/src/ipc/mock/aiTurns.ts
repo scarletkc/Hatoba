@@ -22,6 +22,7 @@ import type {
 } from "../types";
 import {
   chunks,
+  connected,
   lastUser,
   type AiMockCtx,
   type Assistant,
@@ -32,6 +33,8 @@ import {
   type ToolEntry,
   type Turn,
 } from "./aiShared";
+
+const TERMINAL_TOOLS = "read_terminal, send_input, run_command, read_file, edit_file, write_file, grep and glob";
 
 export interface AiTurnsDeps {
   plan(c: Conv, turn: Turn): Promise<Plan>;
@@ -106,7 +109,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
         finish: part.calls.length > 0 ? "tool_calls" : "stop",
         usage: null,
       };
-      replyTerminal.set(entry.entry_id, turn.context.tab);
+      replyTerminal.set(entry.entry_id, connected(turn.context));
       recordShell(entry.entry_id, turn.context);
       interrupted.add(entry.entry_id);
       store(c, entry);
@@ -267,7 +270,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
       usage,
     };
     // Like Rust's `AssistantEntry.terminal` and `shell`, which the view does not carry.
-    replyTerminal.set(entry.entry_id, turn.context.tab);
+    replyTerminal.set(entry.entry_id, connected(turn.context));
     recordShell(entry.entry_id, turn.context);
     turn.streamed = null;
     store(c, entry);
@@ -388,8 +391,8 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
       (place.quick_target ? formatTarget(place.quick_target) : place.local ? localName(place.local) : undefined);
     const moved = cameFrom !== null && to !== undefined && cameFrom !== to;
     if (moved) notes.push({ kind: "host_change", from: cameFrom, to });
-    if (terminalBefore(earlier) === !context.tab)
-      notes.push({ kind: "terminal_change", to: context.tab ? "attached" : "detached" });
+    if (terminalBefore(earlier) === !connected(context))
+      notes.push({ kind: "terminal_change", to: connected(context) ? "attached" : "detached" });
     const shellFrom = shellBefore(earlier);
     const shellTo = tabShell(context);
     if (!moved && shellFrom && shellTo && shellFrom !== shellTo)
@@ -416,7 +419,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
 
   /** Like Rust's `screen_note`. */
   async function screenNote(c: Conv, move: Move | null, context: AiTurnContext): Promise<string> {
-    if (!context.tab || !context.screen) return "";
+    if (!connected(context) || !context.screen) return "";
     const hosts = (await deps.hosts?.()) ?? [];
     const place = move ?? c.view;
     const host =
@@ -436,11 +439,16 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     const host = ((await deps.hosts?.()) ?? []).find((h) => h.id === context.host_id);
     const name = host?.name ?? (context.target ? formatTarget(context.target) : (context.local?.device ?? null));
     const lines = [`Today's date is ${new Date().toLocaleDateString("sv")}.`];
-    if (name && !context.tab) lines.push(`This conversation is about the host "${name}".`);
-    else if (name && context.session_id) lines.push(`The session is connected to the host "${name}".`);
-    else if (name) lines.push(`The session is for the host "${name}".`);
-    if (context.tab && !context.session_id)
-      lines.push("It is not connected now, so tool calls that use it fail until the user reconnects it.");
+    if (!context.tab)
+      lines.push(
+        ...(name ? [`This conversation is about the host "${name}".`] : []),
+        `No session is open in this conversation, so ${TERMINAL_TOOLS} fail. Ask the user to open a session when an answer needs one of them.`,
+      );
+    else if (connected(context)) lines.push(`A session is open${name ? ` on the host "${name}"` : ""}.`);
+    else
+      lines.push(
+        `This conversation's session${name ? ` on the host "${name}"` : ""} is not connected now, so ${TERMINAL_TOOLS} fail until the user reconnects it.`,
+      );
     const instructions = (await deps.settings()).custom_instructions?.trim() || NO_INSTRUCTIONS;
     const noHostNotes = "There are no host notes from this message on. Earlier ones no longer apply.";
     const notes = host?.ai_notes.trim();
@@ -525,8 +533,8 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     for (const e of [...earlier].reverse()) {
       if (e.role === "assistant") {
         const terminal = replyTerminal.get(e.entry_id);
-        if (terminal === undefined) return null;
-        if (terminal) return replyShell.get(e.entry_id) ?? null;
+        const shell = replyShell.get(e.entry_id);
+        if (shell || terminal !== false) return shell ?? null;
         continue;
       }
       if (e.role === "summary") return null;

@@ -1,6 +1,6 @@
 use hatoba_ai::tools::{
-    DeviceLink, Environment, LocalSession, MemoryEntry, PermissionMode, PromptContext, PromptModel,
-    PromptTools, Session, SessionKind, ToolPlace, ToolSet, builtin_tools, environment_block,
+    DeviceLink, Environment, LocalSession, LocalSystem, MemoryEntry, PermissionMode, PromptContext,
+    PromptModel, PromptTools, Session, SessionKind, ToolSet, builtin_tools, environment_block,
     file_revert_block, host_change_block, host_notes_block, interrupted_block, memory_block,
     model_change_block, permission_mode_block, shell_change_block, system_prompt,
     terminal_change_block, terminal_state_block, user_instructions_block,
@@ -9,73 +9,13 @@ use insta::{assert_json_snapshot, assert_snapshot};
 
 #[test]
 fn builtin_tools_snapshots() {
-    let no_terminal_none = ToolSet::default();
-    assert_json_snapshot!(
-        "builtin_tools_no_terminal_none",
-        builtin_tools(&no_terminal_none)
-    );
-
-    let no_terminal_all = ToolSet {
-        terminal: false,
+    assert_json_snapshot!("builtin_tools_least", builtin_tools(&ToolSet::default()));
+    let all = ToolSet {
         web_search: true,
         memory: true,
-        place: ToolPlace::Ssh,
     };
-    assert_json_snapshot!(
-        "builtin_tools_no_terminal_all",
-        builtin_tools(&no_terminal_all)
-    );
-
-    for place in [
-        ToolPlace::Ssh,
-        ToolPlace::Local,
-        ToolPlace::LocalWindows,
-        ToolPlace::Device,
-    ] {
-        assert_eq!(
-            builtin_tools(&ToolSet {
-                place,
-                ..no_terminal_none
-            }),
-            builtin_tools(&no_terminal_none)
-        );
-        assert_eq!(
-            builtin_tools(&ToolSet {
-                place,
-                ..no_terminal_all
-            }),
-            builtin_tools(&no_terminal_all)
-        );
-    }
-
-    for (label, place) in PLACES {
-        let terminal_only = ToolSet {
-            terminal: true,
-            web_search: false,
-            memory: false,
-            place,
-        };
-        assert_json_snapshot!(
-            format!("builtin_tools_{label}_terminal_only"),
-            builtin_tools(&terminal_only)
-        );
-
-        let all = ToolSet {
-            terminal: true,
-            web_search: true,
-            memory: true,
-            place,
-        };
-        assert_json_snapshot!(format!("builtin_tools_{label}_all"), builtin_tools(&all));
-    }
+    assert_json_snapshot!("builtin_tools_all", builtin_tools(&all));
 }
-
-const PLACES: [(&str, ToolPlace); 4] = [
-    ("ssh", ToolPlace::Ssh),
-    ("local", ToolPlace::Local),
-    ("local_windows", ToolPlace::LocalWindows),
-    ("device", ToolPlace::Device),
-];
 
 fn prompt(tools: PromptTools, memory: bool) -> String {
     system_prompt(&PromptContext {
@@ -92,34 +32,28 @@ fn prompt(tools: PromptTools, memory: bool) -> String {
 #[test]
 fn system_prompt_snapshots() {
     for (label, tools) in [
-        ("none", PromptTools::None),
+        ("compact", PromptTools::Compact),
         ("side_question", PromptTools::SideQuestion),
     ] {
         assert_snapshot!(format!("system_prompt_{label}"), prompt(tools, false));
         assert_eq!(prompt(tools, true), prompt(tools, false));
     }
-    for (memory_label, memory) in [("memory_off", false), ("memory_on", true)] {
+    for (label, memory) in [("memory_off", false), ("memory_on", true)] {
         assert_snapshot!(
-            format!("system_prompt_no_terminal_{memory_label}"),
-            prompt(PromptTools::NoTerminal, memory)
+            format!("system_prompt_{label}"),
+            prompt(PromptTools::All, memory)
         );
-        for (place_label, place) in PLACES {
-            assert_snapshot!(
-                format!("system_prompt_terminal_{place_label}_{memory_label}"),
-                prompt(PromptTools::Terminal(place), memory)
-            );
-        }
     }
 }
 
 #[test]
 fn environment_block_snapshots() {
-    let local = |shell, os, wsl| {
+    let local = |shell, os, system| {
         SessionKind::Local(LocalSession {
             device: "workstation",
             os,
             shell,
-            wsl,
+            system,
         })
     };
     let ssh = SessionKind::Ssh {
@@ -143,11 +77,17 @@ fn environment_block_snapshots() {
         ),
         ("telnet", connected(SessionKind::Device(DeviceLink::Telnet))),
         ("serial", connected(SessionKind::Device(DeviceLink::Serial))),
-        ("local_unix", connected(local("zsh", "macOS", false))),
-        ("local_wsl", connected(local("Ubuntu", "Windows", true))),
+        (
+            "local_unix",
+            connected(local("zsh", "macOS", LocalSystem::Unix)),
+        ),
+        (
+            "local_wsl",
+            connected(local("Ubuntu", "Windows", LocalSystem::Wsl)),
+        ),
         (
             "local_windows",
-            connected(local("PowerShell", "Windows", false)),
+            connected(local("PowerShell", "Windows", LocalSystem::Windows)),
         ),
     ] {
         assert_snapshot!(

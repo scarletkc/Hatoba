@@ -364,6 +364,14 @@ async fn a_call_left_without_a_result_is_cancelled_before_the_next_request() {
     assert_eq!(
         tool_names(&requests[0]),
         [
+            "read_terminal",
+            "run_command",
+            "send_input",
+            "read_file",
+            "edit_file",
+            "write_file",
+            "grep",
+            "glob",
             "fetch_url",
             "read_skill",
             "memory",
@@ -371,9 +379,6 @@ async fn a_call_left_without_a_result_is_cancelled_before_the_next_request() {
             "call_mcp_tool"
         ]
     );
-    let system = messages(&requests[0])[0]["content"].as_str().unwrap();
-    assert!(system.contains("No terminal is attached"), "{system}");
-    // The call of a tool this request does not offer still goes with its cancelled result.
     let cancelled = tool_message(&requests[0], "call_9")["content"]
         .as_str()
         .unwrap();
@@ -561,7 +566,7 @@ async fn tools_that_run_in_rust_report_failures_as_error_results() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn without_a_tab_every_tool_but_the_terminal_ones_is_offered_and_runs() {
+async fn without_a_tab_the_terminal_tools_fail_and_the_others_run() {
     use crate::mcp::tests::{put_server, set_enabled, stdio_server};
 
     let f = Fixture::new(vec![
@@ -627,6 +632,14 @@ async fn without_a_tab_every_tool_but_the_terminal_ones_is_offered_and_runs() {
     assert_eq!(
         tool_names(&requests[0]),
         [
+            "read_terminal",
+            "run_command",
+            "send_input",
+            "read_file",
+            "edit_file",
+            "write_file",
+            "grep",
+            "glob",
             "web_search",
             "fetch_url",
             "read_skill",
@@ -635,9 +648,11 @@ async fn without_a_tab_every_tool_but_the_terminal_ones_is_offered_and_runs() {
             "call_mcp_tool"
         ]
     );
-    let system = messages(&requests[0])[0]["content"].as_str().unwrap();
-    assert!(system.contains("No terminal is attached"), "{system}");
-    assert!(!system.contains("run_command"), "{system}");
+    let sent = f.environment_sent(0).await;
+    assert!(
+        sent.contains("No session is open in this conversation"),
+        "{sent}"
+    );
 
     let c1 = f.run(&conv, "c1", None, None).await.unwrap();
     assert_eq!(view_content(&c1).1, AiToolStatus::Ok);

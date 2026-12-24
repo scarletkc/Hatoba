@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use hatoba_ai::entry::AiEntry;
 use hatoba_ai::tools::blocks::{ENVIRONMENT, HOST_NOTES, USER_INSTRUCTIONS};
-use hatoba_ai::tools::{self, Environment, LocalSession, Session, SessionKind};
+use hatoba_ai::tools::{self, Environment, LocalSession, LocalSystem, Session, SessionKind};
 use hatoba_core::Vault;
 use hatoba_core::model::{MAX_CUSTOM_INSTRUCTIONS_BYTES, MAX_HOST_AI_NOTES_BYTES};
 
@@ -77,7 +77,13 @@ fn environment_note(v: &Vault, context: &AiTurnContext, server_id: Option<&str>)
             device: &l.device,
             os: &os,
             shell: l.shell.as_deref()?,
-            wsl: l.kind == Some(LocalShellKind::Wsl),
+            system: match l.kind {
+                Some(LocalShellKind::Wsl) => LocalSystem::Wsl,
+                Some(
+                    LocalShellKind::Powershell | LocalShellKind::Cmd | LocalShellKind::GitBash,
+                ) => LocalSystem::Windows,
+                Some(LocalShellKind::Unix) | None => LocalSystem::Unix,
+            },
         })
     });
     let kind = match (local_session, context.device) {
@@ -99,7 +105,7 @@ fn environment_note(v: &Vault, context: &AiTurnContext, server_id: Option<&str>)
             .or(local_user.as_deref()),
         session: context.tab.then_some(Session {
             kind,
-            connected: context.session_id.is_some(),
+            connected: context.connected(),
         }),
     })
 }

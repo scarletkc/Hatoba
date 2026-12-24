@@ -1,6 +1,7 @@
 import { parseMessage } from "@/lib/ai/attachments";
 import type { AiEntryView, AiSideQuestionInput, AiToolCall } from "../types";
 import {
+  connected,
   CUT_SHORT,
   DISK_COMMAND,
   lastUser,
@@ -301,7 +302,7 @@ export function createAiModel(ctx: AiMockCtx) {
     const words = typed.toLowerCase();
     const want = (...w: string[]) => w.some((x) => words.includes(x));
     const review = (...w: string[]) => !VISITOR && want(...w);
-    const terminal = turn.context.tab;
+    const terminal = connected(turn.context);
 
     if (flags.has("refused"))
       return {

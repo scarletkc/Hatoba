@@ -955,7 +955,7 @@ impl AiManager {
     ) -> Result<(String, bool), Halt> {
         // The next message is noted when a terminal came or went, or it has another local shell.
         let response = AssistantEntry {
-            terminal: Some(turn.context.tab),
+            terminal: Some(turn.context.connected()),
             shell: tab_shell(&turn.context),
             ..response
         };

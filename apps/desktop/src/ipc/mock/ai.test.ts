@@ -132,7 +132,8 @@ describe("the lists of MCP tools and skills", () => {
       const stored = (await last).user_entry;
       const text = stored.role === "user" ? stored.text : "";
       expect(parseMessage(text).notes).toEqual([
-        { kind: "environment", body: expect.stringContaining("It is not connected now") },
+        { kind: "terminal_change", to: "detached" },
+        { kind: "environment", body: expect.stringContaining("is not connected now") },
       ]);
       expect(parseMessage(text).typed).toBe("still there?");
     } finally {

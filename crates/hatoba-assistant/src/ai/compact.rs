@@ -368,11 +368,11 @@ impl AiManager {
 }
 
 /// The request offers the conversation's tools, so it first asks for text only. The summary
-/// leaves out what the assistant can use: every request offers its tools and states the rest
-/// in its system prompt or in a note, and a summary written by the fallback without tools would
-/// otherwise tell the requests after it that there are none. It leaves out what the notes of the
-/// memories, the environment, the instructions and the host say too: the summary is stored with
-/// them as they are then, and a copy in the summary would outlive a change of one.
+/// leaves out what the assistant can use: every request offers its tools and a note says the
+/// rest, and a summary written by the fallback without tools would otherwise tell the requests
+/// after it that there are none. It leaves out what the notes of the memories, the environment,
+/// the instructions and the host say too: the summary is stored with them as they are then, and
+/// a copy in the summary would outlive a change of one.
 pub(super) const COMPACT_INSTRUCTION: &str = "Respond with text only. Do not call any tools.\n\n\
      Summarize the conversation so far so that the summary can replace it as the context of the \
      rest of this conversation. Keep everything later work needs: the user's goals and requests, \
