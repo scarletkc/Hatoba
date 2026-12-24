@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AiEntryView } from "@/ipc/types";
 import { noteBlock } from "./attachments";
-import { MIN_COMPACT_TOKENS, worthCompacting } from "./compaction";
+import { compactable, MIN_COMPACT_TOKENS, worthCompacting } from "./compaction";
 
 const user = (id: string, text: string): AiEntryView => ({ role: "user", entry_id: id, created_at: 0, text });
 const summary = (id: string, text: string): AiEntryView => ({ role: "summary", entry_id: id, created_at: 0, text });
@@ -27,6 +27,16 @@ const assistant = (id: string, input_tokens: number): AiEntryView => ({
   usage: { input_tokens, output_tokens: 10, estimated: false, cache_read_tokens: 0, cache_write_tokens: 0 },
 });
 const enough = "x".repeat(MIN_COMPACT_TOKENS * 4);
+
+describe("whether there is anything to compact", () => {
+  it("needs a message after the last summary", () => {
+    expect(compactable([], null)).toBe(false);
+    expect(compactable([user("1", "hi")], null)).toBe(true);
+    const compacted = [user("1", "hi"), summary("2", "They said hi.")];
+    expect(compactable(compacted, "2")).toBe(false);
+    expect(compactable([...compacted, user("3", "and now?")], "2")).toBe(true);
+  });
+});
 
 describe("whether compacting is worth it", () => {
   it("needs enough messages, however much the system prompt and tools take", () => {

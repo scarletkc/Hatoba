@@ -46,6 +46,12 @@ export interface RequestError {
   status: number | null;
   message: string;
   cause: AiErrorCause;
+  /** The conversation was too long, and was compacted since. */
+  compacted?: boolean;
+}
+
+export function afterCompaction<E extends RequestError>(error: E): E {
+  return error.cause === "context_too_long" ? { ...error, compacted: true } : error;
 }
 
 export interface TurnState {
@@ -56,9 +62,7 @@ export interface TurnState {
   error: RequestError | null;
 }
 
-/** `unanswered`: the request failed because the conversation was too long, and it was compacted since. */
-export type TurnOutcome =
-  { reason: "stopped" | "length" | "refused" | "empty" | "unanswered" } | ({ reason: "error" } & RequestError);
+export type TurnOutcome = { reason: "stopped" | "length" | "refused" | "empty" } | ({ reason: "error" } & RequestError);
 
 export interface TurnSnapshot {
   entries: AiEntryView[];

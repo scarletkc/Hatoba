@@ -1,4 +1,5 @@
 import { noteBlock, parseMessage, splitPermissionNote } from "@/lib/ai/attachments";
+import { compactable } from "@/lib/ai/compaction";
 import { forkCopies } from "@/lib/ai/fork";
 import { recordedTarget } from "@/lib/ai/place";
 import { parseQuickConnect } from "@/session/quickConnect";
@@ -325,6 +326,7 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
     ai_compact: async (id, context, _instructions, onRetry) => {
       const c = need(id);
       if (turns.has(id)) fail("invalid_input", "a turn is running");
+      if (!compactable(contextOf(c), null)) fail("invalid_input", "nothing to compact");
       compacting.add(id);
       for (const retry of failures()) {
         onRetry(retry);

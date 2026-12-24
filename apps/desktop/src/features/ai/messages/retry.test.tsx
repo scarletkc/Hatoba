@@ -52,6 +52,8 @@ const overloaded: AiRetry = {
   attempt: 2,
   attempts: 10,
 };
+const asked = { role: "user" as const, entry_id: "u1", created_at: 0, text: "check the disk" };
+const summary = { role: "summary" as const, entry_id: "s1", created_at: 1, text: "They checked the disk." };
 const catalog = useAi.getState().catalog;
 
 let unmount: (() => void) | null = null;
@@ -72,7 +74,15 @@ function mount(patch: Partial<Slot>): HTMLDivElement {
   document.body.appendChild(host);
   const root = createRoot(host);
   useAi.setState({
-    slots: { home: { ...blankSlot(), conversationId: "c1", model: { provider_id: "p1", model_id: "m1" }, ...patch } },
+    slots: {
+      home: {
+        ...blankSlot(),
+        conversationId: "c1",
+        entries: [asked],
+        model: { provider_id: "p1", model_id: "m1" },
+        ...patch,
+      },
+    },
     catalog: { providers: [provider], settings: null, loaded: true },
   });
   act(() =>
@@ -191,12 +201,13 @@ describe("a request that failed", () => {
     expect(useAi.getState().modelMenu).toBeNull();
   });
 
+  const side = (cause: AiErrorCause) => ({
+    ...newSideQuestion(1, "c1", "why?", "why?"),
+    phase: "error" as const,
+    error: { status: null, message: "Their words.", cause },
+  });
+
   it("offers a side question of a running turn only what helps it", () => {
-    const side = (cause: AiErrorCause) => ({
-      ...newSideQuestion(1, "c1", "why?", "why?"),
-      phase: "error" as const,
-      error: { status: null, message: "Their words.", cause },
-    });
     for (const [cause, label] of [
       ["context_too_long", "Compact and Retry"],
       ["unknown_model", "Choose Model"],
@@ -217,8 +228,6 @@ describe("a request that failed", () => {
     act(() => button(host, "Open Settings → AI")!.click());
     expect(useApp.getState()).toMatchObject({ settingsOpen: true, settingsTab: "ai", settingsSection: null });
   });
-
-  const summary = { role: "summary", entry_id: "s1", created_at: 1, text: "They checked the disk." };
 
   it("compacts a conversation that is too long, then asks again where the conversation is by then", async () => {
     let compacted!: (entry: typeof summary) => void;
@@ -251,9 +260,12 @@ describe("a request that failed", () => {
       ["quota", "The account’s quota is used upTheir words."],
     ] as const) {
       ipc.compact.mockResolvedValueOnce(summary);
-      const host = failed(cause);
+      const host = mount({
+        outcome: { reason: "error", status: null, message: "Their words.", cause },
+        side: side(cause),
+      });
       await act(async () => void (await compactConversation("home")));
-      expect(host.textContent).toContain(says);
+      expect(host.textContent!.split(says)).toHaveLength(3);
       expect(host.textContent).not.toContain("no longer fits");
       expect(button(host, "Compact and Retry")).toBeUndefined();
       expect(ipc.retry).not.toHaveBeenCalled();
@@ -263,5 +275,17 @@ describe("a request that failed", () => {
       act(() => unmount?.());
       unmount = null;
     }
+  });
+
+  it("does not offer to compact a conversation that is only a summary", () => {
+    const host = mount({
+      entries: [asked, summary],
+      conversation: { context_start: "s1" } as Slot["conversation"],
+      outcome: { reason: "error", status: 400, message: "Their words.", cause: "context_too_long" },
+      side: side("context_too_long"),
+    });
+    expect(host.textContent!.split("no longer fits")).toHaveLength(3);
+    expect(button(host, "Retry")).toBeDefined();
+    expect(button(host, "Compact and Retry")).toBeUndefined();
   });
 });

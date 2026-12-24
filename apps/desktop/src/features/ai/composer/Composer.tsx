@@ -30,7 +30,7 @@ import { useCommandMenu } from "./CommandMenu";
 import { commandDraft, findBuiltin, leadingCommand, type BuiltinCommand } from "./commands";
 import { ComposerAttachments, QueuedAttachments, usePendingAttachments, useTerminalSelection } from "./AttachmentChips";
 import { composeMessage, isLongPaste } from "@/lib/ai/attachments";
-import { worthCompacting } from "@/lib/ai/compaction";
+import { compactable, worthCompacting } from "@/lib/ai/compaction";
 import { chosenEffort, effectiveEffort, effortKey, modelEfforts, type EffortPick } from "@/lib/ai/effort";
 import {
   AUTO_COMPACT_RATIO,
@@ -260,7 +260,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
         if (rest) patchSlot(slotId, (cur) => ({ draft: cur.draft ? `${rest}\n\n${cur.draft}` : rest }));
         return;
       case "compact":
-        if (!s.conversationId || s.entries.length === 0) {
+        if (!s.conversationId || !compactable(s.entries, s.conversation?.context_start ?? null)) {
           toast(t("ai.cmd.compact.nothing"), "error");
           return;
         }
