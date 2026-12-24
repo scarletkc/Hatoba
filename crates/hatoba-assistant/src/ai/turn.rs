@@ -954,7 +954,8 @@ impl AiManager {
     }
 
     /// Stores what the user saw of a reply whose request failed as a stop does: `interrupted`,
-    /// with a cancelled result for each of its calls, none of which ran.
+    /// with a cancelled result for each of its calls, none of which ran. Its `finish` tells it
+    /// from a stop.
     fn store_broken_off(
         &self,
         vault: &SharedVault,
@@ -969,10 +970,13 @@ impl AiManager {
                 return Err(Halt::Stopped);
             }
             let streamed = guard(&turn.streamed).take();
-            let Some(streamed) = streamed.filter(|streamed| !streamed.is_blank()) else {
+            let Some(streamed) = streamed.filter(|s| !s.is_blank()) else {
                 return Ok(());
             };
-            let response = streamed.into_entry(turn.context.tab);
+            let response = AssistantEntry {
+                finish: Finish::Length,
+                ..streamed.into_entry(turn.context.tab)
+            };
             turn.replace_cut_off(&mut v, conversation_id)?;
             let mut cached = turn.synced_entries(&v, conversation_id)?;
             let entry = AiEntry::assistant(now_ms(), response);

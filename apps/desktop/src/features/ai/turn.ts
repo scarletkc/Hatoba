@@ -223,14 +223,15 @@ export function blankStop(entry: AiEntryView): boolean {
   return entry.role === "assistant" && entry.interrupted && !entry.text.trim() && entry.tool_calls.length === 0;
 }
 
-/** Whether the user stopped the last turn, as its entries tell once its outcome is gone. */
+/**
+ * Whether the user stopped the last turn, as its entries tell once its outcome is gone. A reply that a failed
+ * request cut off is `interrupted` too and its calls are cancelled, but its `finish` is `length`.
+ */
 export function endsStopped(entries: AiEntryView[]): boolean {
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const e = entries[i];
-    if (e.role === "tool" && e.status !== "cancelled") continue;
-    return e.role === "tool" || (e.role === "assistant" && e.interrupted);
-  }
-  return false;
+  const i = entries.findLastIndex((e) => e.role !== "tool");
+  const last = entries[i];
+  if (last?.role !== "assistant" || last.finish === "length") return false;
+  return last.interrupted || entries.slice(i + 1).some((e) => e.role === "tool" && e.status === "cancelled");
 }
 
 export function entriesBefore(entries: AiEntryView[], entryId: string): AiEntryView[] {

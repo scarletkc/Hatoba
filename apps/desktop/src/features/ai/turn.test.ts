@@ -293,6 +293,9 @@ describe("a stopped turn", () => {
     expect(endsStopped([])).toBe(false);
     expect(endsStopped([user, blank, { ...user, entry_id: "u2" }])).toBe(false);
     expect(endsStopped([user, assistant, result("c1", "ok"), result("c2", "ok")])).toBe(false);
+    const brokenOff: AiEntryView = { ...assistant, finish: "length", interrupted: true };
+    expect(endsStopped([user, { ...brokenOff, tool_calls: [] }])).toBe(false);
+    expect(endsStopped([user, brokenOff, result("c1", "cancelled"), result("c2", "cancelled")])).toBe(false);
     expect(endsStopped([user, assistant, result("c1", "cancelled"), { ...assistant, entry_id: "e3" }])).toBe(false);
   });
 });

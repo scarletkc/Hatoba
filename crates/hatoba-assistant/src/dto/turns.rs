@@ -97,8 +97,8 @@ pub enum AiEntryView {
         tool_calls: Vec<AiToolCall>,
         finish: AiFinish,
         usage: Option<AiUsage>,
-        /// The user stopped it while it streamed, or its request failed; it has neither text nor
-        /// calls when it was stopped before any had arrived.
+        /// The user stopped it while it streamed, or its request failed, which has the finish
+        /// `length`. A stopped one has neither text nor calls when none had arrived.
         interrupted: bool,
     },
     Tool {
