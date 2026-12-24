@@ -147,13 +147,109 @@ pub enum ConflictResolution {
     ModifiedWon,
 }
 
-#[derive(Debug, Clone, Serialize, Type)]
+/// A row of the review, which the interface labels.
+#[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ConflictFieldName {
+    /// Whether that version is an edit or a deletion.
+    State,
+    Name,
+    Address,
+    Port,
+    Username,
+    Password,
+    Auth,
+    Key,
+    JumpHost,
+    Proxy,
+    Group,
+    Tags,
+    Favorite,
+    Note,
+    AiNotes,
+    Env,
+    BaudRate,
+    DataBits,
+    Parity,
+    StopBits,
+    FlowControl,
+    Fingerprint,
+    /// The host of a forward.
+    Host,
+    ForwardKind,
+    /// Where a local or a dynamic forward listens.
+    LocalAddress,
+    /// Where a remote forward listens.
+    ServerAddress,
+    Destination,
+    AutoStart,
+    Command,
+    ProxyKind,
+    BaseUrl,
+    Protocol,
+    ApiKey,
+    AuthHeader,
+    Models,
+    ChatgptAccount,
+    InstanceUrl,
+    Title,
+    Pinned,
+    Effort,
+    Description,
+    Enabled,
+    Path,
+    Content,
+    Transport,
+    Arguments,
+    Url,
+    Headers,
+    AlwaysAsk,
+    /// What a memory applies to.
+    Scope,
+    FontFamily,
+    FontSize,
+    TerminalColors,
+    DarkScheme,
+    LightScheme,
+    CursorStyle,
+    Scrollback,
+    RightClick,
+    ConfirmMultilinePaste,
+    SuggestCommands,
+    DefaultModel,
+    DefaultEffort,
+    SearchProvider,
+    BuiltinSkill,
+    CustomInstructions,
+    SendTerminalScreen,
+    JudgeModel,
+    Memory,
+    AiTextSize,
+    AutoCompactLimit,
+    /// The versions differ, but only in what no other row shows.
+    Other,
+}
+
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+pub enum ConflictValue {
+    /// Shown as it is.
+    Text(String),
+    /// One of the field's own values, which the interface names.
+    Choice(String),
+    Flag(bool),
+    /// The item the field points at no longer exists.
+    Deleted,
+}
+
+/// A field that differs. Both sides can still read the same, as two proxies of one name do, and both
+/// are `None` for a secret.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 pub struct ConflictField {
-    /// A field key the interface translates, such as `port`, `jump_host`, `tags`, `name` or
-    /// `state`.
-    pub field: String,
-    pub local: Option<String>,
-    pub remote: Option<String>,
+    pub field: ConflictFieldName,
+    /// `None` where that version holds nothing.
+    pub local: Option<ConflictValue>,
+    pub remote: Option<ConflictValue>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
@@ -190,7 +286,7 @@ pub struct ConflictView {
     pub remote_updated_at: Option<i64>,
     pub local_deleted: bool,
     pub remote_deleted: bool,
-    /// Only the fields that differ; secrets are never included.
+    /// Never empty. Secrets are never included.
     pub fields: Vec<ConflictField>,
     pub created_at: i64,
 }

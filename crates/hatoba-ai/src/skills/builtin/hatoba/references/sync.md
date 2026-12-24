@@ -42,7 +42,7 @@ On a new device's first launch choose **Restore from Cloud**: pick the method (*
 
 The header shows the state ("Synced", "Syncing…", "Offline", "Signed out", "Can’t use the API token", "Sync error", or a paused state) with the last sync time and counts of hosts, keys and groups, and the **Sync Now** button.
 
-- **Connection** lists the **Method**, **Endpoint** (the Worker or server URL), **Worker Version** (**Server Version** for a self-hosted server) and **Database**, and the **Sync automatically** switch. With it off, sync runs only on **Sync Now**.
+- **Connection** lists the **Method**, **Endpoint** (the Worker or server URL), **Worker Version** (**Server Version** for a self-hosted server) and **Database**, and the **Sync automatically** switch. With it off, sync runs only on **Sync Now**. The switch belongs to this device and keeps its position until sync is disconnected.
 - **Offline**: the network or the service is unreachable. Local changes are kept and uploaded automatically later. See `references/troubleshooting-sync.md`.
 - **Signed out**: the session expired or was revoked, or the master password or the recovery code was changed on another device. A master password field with **Sign In Again** appears on the page; it takes the current master password, so the new one if it was changed. Local work goes on and uploads after signing in.
 - **Can’t use the API token** (direct D1 only): Cloudflare refuses the API token, it lacks the D1 permission, or this device no longer has it. See `references/troubleshooting-sync.md`.
@@ -59,7 +59,7 @@ Other messages:
 - "Kept both versions; one is marked “(conflict copy)”"
 - "No conflicts to review."
 
-The review page lists each item with **This Device** and **Cloud** versions. **Keep Current Result** accepts what Hatoba chose; **Restore Other Version** switches to the other side.
+The review page lists each item with the fields that differ, in **This Device** and **Cloud** versions. For a password, an API key or another secret it only says that the two versions differ. **Keep Current Result** accepts what Hatoba chose; **Restore Other Version** switches to the other side.
 
 ## Security actions and disconnecting
 

@@ -31,6 +31,8 @@ pub mod meta {
     pub const WORKER_UPDATE_DISMISSED: &str = "worker_update_dismissed";
     /// `"1"` once the configured sync server reported itself as self-hosted.
     pub const SYNC_SELF_HOSTED: &str = "sync_self_hosted";
+    /// `"1"` while this device syncs only when asked to. Device-local, never synced.
+    pub const SYNC_AUTO_OFF: &str = "sync_auto_off";
     pub const UNLOCK_FAILURES: &str = "unlock_failures";
     pub const UNLOCK_LAST_FAILURE_AT: &str = "unlock_last_failure_at";
     pub const LOCAL_PREFS: &str = "local_prefs";

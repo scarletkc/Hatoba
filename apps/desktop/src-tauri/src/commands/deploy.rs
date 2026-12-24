@@ -21,7 +21,7 @@ use crate::dto::{
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::sign_in_page;
 use crate::state::AppState;
-use crate::sync::{self, Trigger, device_info};
+use crate::sync::{self, device_info};
 
 fn deploy_error(e: hatoba_core::Error) -> AppError {
     match e {
@@ -342,8 +342,7 @@ pub async fn deploy_setup(
     state.sync.set_backend(Some(Arc::new(backend)));
     drop(deployment);
     state.deploy.end(&handle);
-    sync::emit_status(&app);
-    sync::trigger(&app, Trigger::Manual);
+    sync::set_up(&app);
     Ok(())
 }
 

@@ -4,6 +4,7 @@ mod app_menu;
 mod app_proxy;
 mod cli_access;
 mod commands;
+mod conflict_view;
 mod connection;
 mod convert;
 mod dashboard;

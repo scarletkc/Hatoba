@@ -179,9 +179,9 @@ impl Vault {
         }
     }
 
-    /// Clearing also resets the pull cursor, and keeps the revisions and which remote they came
-    /// from, for a join back into that remote. Either way the server is no longer known to be
-    /// self-hosted until it answers again.
+    /// Clearing also resets the pull cursor and turns automatic sync back on, and keeps the
+    /// revisions and which remote they came from, for a join back into that remote. Either way the
+    /// server is no longer known to be self-hosted until it answers again.
     pub fn set_sync_config(&mut self, config: Option<&SyncConfig>) -> Result<()> {
         match config {
             Some(c) => {
@@ -195,6 +195,7 @@ impl Vault {
                 tx.delete_meta(meta::SYNC_BACKEND)?;
                 tx.delete_meta(meta::SYNC_CURSOR)?;
                 tx.delete_meta(meta::SYNC_LAST_AT)?;
+                tx.delete_meta(meta::SYNC_AUTO_OFF)?;
                 tx.delete_meta(meta::SYNC_SELF_HOSTED)
             }),
         }
@@ -216,6 +217,24 @@ impl Vault {
             self.store.set_meta(meta::SYNC_SELF_HOSTED, "1")
         } else {
             self.store.delete_meta(meta::SYNC_SELF_HOSTED)
+        }
+    }
+
+    /// Whether this device syncs by itself, and not only when asked to.
+    #[must_use]
+    pub fn sync_auto(&self) -> bool {
+        self.store
+            .get_meta(meta::SYNC_AUTO_OFF)
+            .ok()
+            .flatten()
+            .is_none()
+    }
+
+    pub fn set_sync_auto(&mut self, auto: bool) -> Result<()> {
+        if auto {
+            self.store.delete_meta(meta::SYNC_AUTO_OFF)
+        } else {
+            self.store.set_meta(meta::SYNC_AUTO_OFF, "1")
         }
     }
 
@@ -622,6 +641,33 @@ mod tests {
         vault.set_sync_self_hosted(true).unwrap();
         vault.set_sync_config(None).unwrap();
         assert!(!vault.sync_self_hosted());
+    }
+
+    #[test]
+    fn automatic_sync_stays_off_after_a_restart_until_sync_is_disconnected() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vault.db");
+        let cfg = SyncConfig::Worker {
+            url: "https://sync.example.workers.dev".into(),
+            deployment: None,
+        };
+        let mut vault = Vault::open(&path).unwrap();
+        vault.set_sync_config(Some(&cfg)).unwrap();
+        assert!(vault.sync_auto());
+        vault.set_sync_auto(false).unwrap();
+        drop(vault);
+
+        let mut vault = Vault::open(&path).unwrap();
+        assert!(!vault.sync_auto());
+        // As when a new token replaces one that expired.
+        vault.set_sync_config(Some(&cfg)).unwrap();
+        assert!(!vault.sync_auto());
+        vault.set_sync_auto(true).unwrap();
+        assert!(vault.sync_auto());
+
+        vault.set_sync_auto(false).unwrap();
+        vault.set_sync_config(None).unwrap();
+        assert!(vault.sync_auto());
     }
 
     #[test]
