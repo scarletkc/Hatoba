@@ -148,6 +148,36 @@ describe("the lists of MCP tools and skills", () => {
   });
 });
 
+describe("the instructions", () => {
+  const environment = noteBlock({ kind: "environment", body: "Today's date is 2026-12-24." });
+  const instructions = noteBlock({ kind: "user_instructions", body: "Be brief." });
+  const sent = (id: string, ...notes: string[]): AiEntryView => ({
+    role: "user",
+    entry_id: id,
+    created_at: 0,
+    text: [...notes, "hello"].join("\n\n"),
+  });
+  const summary = (...notes: string[]): AiEntryView => ({
+    role: "summary",
+    entry_id: "s1",
+    created_at: 0,
+    text: [...notes, "We looked."].join("\n\n"),
+  });
+  const changed = "Custom instructions updated";
+
+  it("show a change, and nothing where the context is first told of them", () => {
+    expect(render(slot([sent("u1", environment, instructions)]))).not.toContain(changed);
+    // As 0.9.2 and older stored it, without the notes.
+    const old = [sent("u1"), reply("stop")];
+    expect(render(slot([...old, sent("u2", environment, instructions)]))).not.toContain(changed);
+    expect(render(slot([sent("u1", environment), summary(), sent("u2", environment, instructions)]))).not.toContain(
+      changed,
+    );
+    expect(render(slot([sent("u1", environment), reply("stop"), sent("u2", instructions)]))).toContain(changed);
+    expect(render(slot([sent("u1"), summary(environment), sent("u2", instructions)]))).toContain(changed);
+  });
+});
+
 describe("Auto mode on calls", () => {
   const restart: AiToolCall = {
     id: "call_1",

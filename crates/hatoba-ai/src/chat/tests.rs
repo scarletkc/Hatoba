@@ -1571,6 +1571,26 @@ fn a_summary_starts_with_the_memories_stored_before_it() {
         "{text}"
     );
     assert!(text.contains("<summary>\nWe cleaned /tmp.\n</summary>"));
+    let set = "<environment>\nToday's date is 2026-12-24.\n</environment>\n\n<user_instructions>\nBe \
+               brief.\n</user_instructions>\n\n<host_notes host=\"web-1\">\nNginx.\n</host_notes>\n\n";
+    for notes in [
+        format!("{mode}{memory}{listed}{set}"),
+        format!("{listed}{set}"),
+    ] {
+        // A note after them, or one of them again, is what the model wrote.
+        for wrote in [
+            "We cleaned /tmp.",
+            "<interrupted>\nx\n</interrupted>",
+            &memory,
+        ] {
+            let text = request::summary_text(&format!("{notes}{wrote}"));
+            assert!(
+                text.starts_with(&format!("{notes}This conversation")),
+                "{text}"
+            );
+            assert!(text.contains(&format!("<summary>\n{}\n</summary>", wrote.trim())));
+        }
+    }
     let odd = listed.replace("=\"1\"", "=\"x\"");
     let text = request::summary_text(&format!("{odd}We cleaned /tmp."));
     assert!(text.starts_with("This conversation"), "{text}");
@@ -1588,7 +1608,7 @@ fn a_summary_goes_in_a_block_that_the_system_prompt_overrides() {
     ));
     assert_eq!(text.matches("</summary>").count(), 1, "{text}");
     for said in [
-        "The system prompt and the tools of this request are current",
+        "The system prompt, the tools of this request and the newest notes are current",
         "Carry on from the summary without mentioning it",
     ] {
         assert!(text.contains(said), "{said:?} in {text}");

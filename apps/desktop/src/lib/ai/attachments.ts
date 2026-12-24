@@ -14,9 +14,9 @@
  *
  * Before them, Rust stores the notes Hatoba writes itself (`interrupted`, `host_change`,
  * `terminal_change`, `shell_change`, `model_change`, `permission_mode`, `memory`,
- * `file_revert`, `terminal_state`, `mcp_tools`, `skills`); the panel shows the terminal's
- * screen as a collapsed block, hides the memories, and shows the others as dividers. The block
- * format and its escaping are specified once, in docs/ai-assistant.md §13.3 ("Attachment
+ * `file_revert`, `terminal_state`, `mcp_tools`, `skills`, `environment`, `user_instructions`,
+ * `host_notes`); the panel shows the terminal's screen as a collapsed block, hides the memories
+ * and the environment, and shows the others as dividers. The block format and its escaping are specified once, in docs/ai-assistant.md §13.3 ("Attachment
  * blocks"); Rust's `title_of` (crates/hatoba-assistant/src/ai/entries.rs) reads the same
  * blocks to title a conversation.
  */
@@ -258,7 +258,7 @@ export function blockTitle(a: Attachment): string {
  * `Name (id)`, or by its ID alone. A revert's `path` is the file's path as the call resolved
  * it, and `body` its text for the model; the screen counts its lines, and `alternate` says a
  * full-screen program showed it; the MCP tool list counts its servers and tools, the skill list
- * its skills, and `body` lists them.
+ * its skills, and `body` lists them. Host notes without a `host` say that there are none.
  */
 export type Note =
   | { kind: "interrupted" }
@@ -269,7 +269,10 @@ export type Note =
   | { kind: "file_revert"; path: string; toolCallId: string; body: string }
   | { kind: "terminal_state"; host: string; alternate: boolean; lines: number; body: string }
   | { kind: "mcp_tools"; servers: number; tools: number; body: string }
-  | { kind: "skills"; count: number; body: string };
+  | { kind: "skills"; count: number; body: string }
+  | { kind: "environment"; body: string }
+  | { kind: "user_instructions"; body: string }
+  | { kind: "host_notes"; host?: string; body: string };
 
 const NOTE_ORDER = [
   "interrupted",
@@ -283,7 +286,23 @@ const NOTE_ORDER = [
   "terminal_state",
   "mcp_tools",
   "skills",
+  "environment",
+  "user_instructions",
+  "host_notes",
 ] as const satisfies readonly Note["kind"][];
+
+/** What a summary starts with after the permission mode, in this order, as it is when the summary is stored. */
+export const SUMMARY_NOTES: readonly Note["kind"][] = [
+  "memory",
+  "mcp_tools",
+  "skills",
+  "environment",
+  "user_instructions",
+  "host_notes",
+];
+
+/** The body of the note that says the user cleared their instructions. */
+export const NO_INSTRUCTIONS = "The user has no instructions from this message on. Earlier ones no longer apply.";
 
 const attr = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -395,9 +414,10 @@ const INTERRUPTED_BODY =
 /**
  * As Rust writes it (`interrupted_block`, `host_change_block`, `terminal_change_block`,
  * `shell_change_block`, `model_change_block`, `permission_mode_block`, `memory_block`,
- * `file_revert_block`, `terminal_state_block`, `deferred::list_block` and `skills_block` in
- * crates/hatoba-ai). The panel never sends one; Rust adds them when it stores a message, and
- * the mock does the same.
+ * `file_revert_block`, `terminal_state_block`, `deferred::list_block`, `skills_block`,
+ * `environment_block`, `user_instructions_block` and `host_notes_block` in crates/hatoba-ai).
+ * The panel never sends one; Rust adds them when it stores a message, and the mock does the
+ * same.
  */
 export function noteBlock(n: Note): string {
   if (n.kind === "mcp_tools")
@@ -410,6 +430,9 @@ export function noteBlock(n: Note): string {
       n.body,
     );
   if (n.kind === "skills") return writeBlock(n.kind, [["count", String(n.count)]], n.body);
+  if (n.kind === "environment" || n.kind === "user_instructions") return writeBlock(n.kind, [], n.body);
+  if (n.kind === "host_notes")
+    return writeBlock(n.kind, n.host === undefined ? [] : [["host", noteText(n.host)]], n.body);
   if (n.kind === "memory")
     return writeBlock(
       n.kind,
@@ -522,7 +545,7 @@ export interface MessageParts {
 }
 
 const OPEN =
-  /^<(interrupted|host_change|terminal_change|shell_change|model_change|permission_mode|memory|file_revert|terminal_state|mcp_tools|mcp_change|skills|terminal_selection|connection_diagnostics|pasted_text|file|host_file|host_directory|mcp_resource|skill|mcp_prompt)((?: [a-z_]+="[^"]*")*)>\n/;
+  /^<(interrupted|host_change|terminal_change|shell_change|model_change|permission_mode|memory|file_revert|terminal_state|mcp_tools|mcp_change|skills|environment|user_instructions|host_notes|terminal_selection|connection_diagnostics|pasted_text|file|host_file|host_directory|mcp_resource|skill|mcp_prompt)((?: [a-z_]+="[^"]*")*)>\n/;
 const DIGITS = /^\d+$/;
 
 /** `note` is null for a note that only older versions wrote, which nothing shows. */
@@ -577,6 +600,12 @@ function blockOf(tag: string, attrs: [string, string][], body: string): Block | 
       return names === "count" && DIGITS.test(value(0))
         ? { kind: "note", note: { kind: tag, count: Number(value(0)), body } }
         : null;
+    case "environment":
+    case "user_instructions":
+      return names === "" ? { kind: "note", note: { kind: tag, body } } : null;
+    case "host_notes":
+      if (names === "host") return { kind: "note", note: { kind: tag, host: value(0), body } };
+      return names === "" ? { kind: "note", note: { kind: tag, body } } : null;
     case "mcp_change":
       return names === "available,unavailable" && DIGITS.test(value(0)) && DIGITS.test(value(1))
         ? { kind: "note", note: null }
@@ -709,7 +738,7 @@ export function splitPermissionNote(text: string): { mode: AiPermissionMode | nu
       break;
     }
   }
-  for (const kind of ["memory", "mcp_tools", "skills"]) {
+  for (const kind of SUMMARY_NOTES) {
     const first = leadingBlock(rest);
     if (first?.block.kind === "note" && first.block.note?.kind === kind) rest = first.rest;
   }

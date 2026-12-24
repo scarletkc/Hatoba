@@ -571,7 +571,9 @@ async fn sending_while_a_turn_runs_stops_it_first() {
 
     let entries = f.entries(&conv);
     assert_eq!(entries.len(), 3);
-    assert!(matches!(&entries[0].body, EntryBody::User { text, .. } if *text == manual("one")));
+    assert!(
+        matches!(&entries[0].body, EntryBody::User { text, .. } if without_environment(text) == manual("one"))
+    );
     assert!(matches!(&entries[1].body, EntryBody::User { text, .. } if text == "two"));
     assert!(matches!(&entries[2].body, EntryBody::Assistant(a) if a.text == "fast"));
     assert!(

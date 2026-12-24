@@ -10,9 +10,7 @@ async fn a_tool_call_waits_for_its_result_and_the_next_request_carries_it() {
     let (started, sink) = f.send(None, "  check the disk\nplease").await;
     let conv = started.conversation.id.clone();
     assert_eq!(started.conversation.title, "check the disk");
-    assert!(
-        matches!(&started.user_entry, AiEntryView::User { text, .. } if *text == manual("  check the disk\nplease"))
-    );
+    assert_eq!(f.user_texts(&conv), [manual("  check the disk\nplease")]);
 
     sink.done_with(AiFinish::ToolCalls).await;
     assert!(f.manager.is_running(&conv));

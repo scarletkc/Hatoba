@@ -1,0 +1,367 @@
+use hatoba_ai::tools::blocks::{ENVIRONMENT, HOST_NOTES, USER_INSTRUCTIONS, note_block};
+use hatoba_ai::tools::{host_change_block, host_notes_block, user_instructions_block};
+
+use super::*;
+
+const TAGS: [&str; 3] = [ENVIRONMENT, USER_INSTRUCTIONS, HOST_NOTES];
+
+fn environment(lines: &str) -> String {
+    let date = chrono::Local::now().format("%Y-%m-%d");
+    format!("<environment>\nToday's date is {date}.\n{lines}\n</environment>\n\n")
+}
+
+fn connected_to(host: &str) -> String {
+    environment(&format!(
+        "The session is connected to the host \"{host}\" as the user \"ops\".\nThe SSH server \
+         identifies itself as \"{SERVER_ID}\"."
+    ))
+}
+
+/// The messages as they went out, with the notes other tests leave out.
+fn sent(body: &Value) -> Vec<&str> {
+    messages(body)
+        .iter()
+        .filter(|m| m["role"] == "user")
+        .map(|m| m["content"].as_str().unwrap())
+        .collect()
+}
+
+/// The newest note of each kind that a request shows.
+fn shown(body: &Value) -> [Option<&str>; 3] {
+    TAGS.map(|tag| {
+        sent(body)
+            .into_iter()
+            .rev()
+            .find_map(|text| note_block(text, tag))
+            .map(str::trim_end)
+    })
+}
+
+impl Fixture {
+    fn on_host(&self, host: &str) -> AiTurnContext {
+        AiTurnContext {
+            host_id: Some(host.to_owned()),
+            session_id: Some(LIVE_SESSION.into()),
+            ..self.context()
+        }
+    }
+
+    fn raw_user_texts(&self, conversation_id: &str) -> Vec<String> {
+        self.entries(conversation_id)
+            .into_iter()
+            .filter_map(|e| match e.body {
+                EntryBody::User { text, .. } => Some(text),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn set_host_notes(&self, host: &str, notes: &str) {
+        let mut v = lock(&self.vault);
+        let mut item = v.get(host).and_then(Item::as_host).cloned().unwrap();
+        item.ai_notes = notes.into();
+        v.put(Some(host), Item::Host(item)).unwrap();
+    }
+
+    /// As 0.9.2 stored it: the system prompt told the model the rest.
+    fn old_conversation(&self, host: &str, last: Option<&str>) -> String {
+        let mut entries = vec![
+            AiEntry::user(1, manual("uptime?")),
+            self.response("3 days.", &[]),
+        ];
+        entries.extend(last.map(|text| AiEntry::user(3, text)));
+        let item = AiConversation {
+            host_id: Some(host.to_owned()),
+            ..AiConversation::default()
+        };
+        self.conversation_of(item, &entries).0
+    }
+}
+
+#[tokio::test]
+async fn a_first_message_ends_its_notes_with_the_environment_the_instructions_and_the_host_notes() {
+    let f = Fixture::new(vec![answer("One.")]).await;
+    let host = f.add_host("prod-db", "Ask before <restarting> it.");
+    f.set_instructions("Answer in English.");
+    f.add_skill("nginx", "Debug nginx", &[]);
+    let (conv, _) = f.exchange(None, "status?", f.on_host(&host)).await;
+    let skills = hatoba_ai::tools::skills_block([("nginx", "Debug nginx")]);
+    let text = manual(&format!(
+        "{skills}{}<user_instructions>\nAnswer in English.\n</user_instructions>\n\n\
+         <host_notes host=\"prod-db\">\nAsk before <restarting> it.\n</host_notes>\n\nstatus?",
+        connected_to("prod-db")
+    ));
+    assert_eq!(f.raw_user_texts(&conv), [text.as_str()]);
+    // Nobody typed them, and the panel does not show them.
+    assert_eq!(crate::ai::judge::typed_text(&text), "status?");
+    for hidden in ["Today's date", "Answer in English", "restarting"] {
+        let hits = crate::ai::search(&f.vault, hidden).unwrap();
+        assert!(hits.is_empty(), "{hits:?}");
+    }
+    let system = system_of(&f.requests().await[0]);
+    assert!(system.contains(
+        "You are the model \"Model 1\" (m1), which this request asks for through the provider \
+         \"Mock\".\n</context>"
+    ));
+    for told in ["prod-db", SERVER_ID, "Answer in English.", "restarting>"] {
+        assert!(!system.contains(told), "{told:?} in {system}");
+    }
+}
+
+/// The prompt cache and Claude's signed thinking hold only while nothing before the new message
+/// changes.
+#[tokio::test]
+async fn what_changes_in_a_conversation_only_adds_the_note_that_says_so() {
+    let f = Fixture::new((0..9).map(|i| answer(&format!("Answer {i}."))).collect()).await;
+    let db = f.add_host("prod-db", "PostgreSQL 16.");
+    let web = f.add_host("web-1", "");
+    f.set_instructions("Answer in English.");
+    let on_db = f.on_host(&db);
+    let off = |context: &AiTurnContext| AiTurnContext {
+        session_id: None,
+        ..context.clone()
+    };
+
+    let (today, _) = f.exchange(None, "first", on_db.clone()).await;
+    let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let yesterday = f.raw_user_texts(&today)[0].replace(&date, "2020-01-01");
+    let item = super::super::find_conversation(&lock(&f.vault), &today).unwrap();
+    let entries = [AiEntry::user(1, &yesterday), f.response("Answer.", &[])];
+    let (conv, _) = f.conversation_of(item, &entries);
+
+    f.exchange(Some(&conv), "a new day", on_db.clone()).await;
+    f.exchange(Some(&conv), "disconnected", off(&on_db)).await;
+    f.exchange(Some(&conv), "still so", off(&on_db)).await;
+    f.exchange(Some(&conv), "reconnected", on_db.clone()).await;
+    f.set_instructions("Be brief.");
+    f.exchange(Some(&conv), "new instructions", on_db.clone())
+        .await;
+    f.set_host_notes(&db, "PostgreSQL 17.");
+    f.exchange(Some(&conv), "new notes", on_db).await;
+    f.set_instructions("");
+    f.exchange(Some(&conv), "moved, no instructions", f.on_host(&web))
+        .await;
+    f.exchange(Some(&conv), "nothing new", f.on_host(&web))
+        .await;
+
+    let disconnected = environment(
+        "The session is for the host \"prod-db\" as the user \"ops\".\nIt is not connected now, so \
+         tool calls that use it fail until the user reconnects it.",
+    );
+    let moved = [
+        host_change_block("prod-db", "web-1"),
+        connected_to("web-1"),
+        user_instructions_block(""),
+        host_notes_block(None, ""),
+    ]
+    .concat();
+    assert_eq!(
+        f.raw_user_texts(&conv),
+        [
+            yesterday,
+            format!("{}a new day", connected_to("prod-db")),
+            format!("{disconnected}disconnected"),
+            "still so".to_owned(),
+            format!("{}reconnected", connected_to("prod-db")),
+            format!("{}new instructions", user_instructions_block("Be brief.")),
+            format!(
+                "{}new notes",
+                host_notes_block(Some("prod-db"), "PostgreSQL 17.")
+            ),
+            format!("{moved}moved, no instructions"),
+            "nothing new".to_owned(),
+        ]
+    );
+
+    let requests = f.requests().await;
+    for pair in requests[1..].windows(2) {
+        assert_eq!(without_messages(&pair[0]), without_messages(&pair[1]));
+        let before = messages(&pair[0]);
+        assert_eq!(before[..], messages(&pair[1])[..before.len()]);
+    }
+    assert!(tool_names(&requests[2]).contains(&"run_command".to_owned()));
+}
+
+#[tokio::test]
+async fn sessions_with_the_same_tools_have_the_same_system_prompt() {
+    use crate::dto::{AiDeviceLink, LocalShellKind};
+
+    let f = Fixture::new((0..4).map(|_| answer("Hi.")).collect()).await;
+    let device = |link| AiTurnContext {
+        device: Some(link),
+        ..f.context()
+    };
+    for context in [
+        device(AiDeviceLink::Telnet),
+        device(AiDeviceLink::Serial),
+        f.local("pc", "zsh", LocalShellKind::Unix),
+        f.local("pc", "Ubuntu", LocalShellKind::Wsl),
+    ] {
+        f.exchange(None, "hello", context).await;
+    }
+    let requests = f.requests().await;
+    let [telnet, serial, unix, wsl] = &requests[..] else {
+        panic!("{} requests", requests.len());
+    };
+    assert_eq!(without_messages(telnet), without_messages(serial));
+    assert_eq!(system_of(telnet), system_of(serial));
+    assert_eq!(without_messages(unix), without_messages(wsl));
+    assert_eq!(system_of(unix), system_of(wsl));
+    for (request, says) in [
+        (telnet, "The session connects over Telnet."),
+        (serial, "The session connects over a serial port."),
+        (unix, "It runs zsh"),
+        (wsl, "Ubuntu is a WSL distribution"),
+    ] {
+        assert!(sent(request)[0].contains(says), "{says:?}");
+    }
+}
+
+/// Conversations of 0.9.2 and older show none of the notes, which does not mean that the model knows
+/// what they say.
+#[tokio::test]
+async fn every_request_of_an_old_conversation_tells_what_its_messages_do_not() {
+    let f = Fixture::new(vec![
+        answer("Message."),
+        answer("Retry."),
+        answer("Side."),
+        calls(&[("x", "read_terminal", json!({}))]),
+        answer("SUMMARY"),
+        answer("After."),
+    ])
+    .await;
+    let host = f.add_host("prod-db", "PostgreSQL 16.");
+    f.set_instructions("Answer in English.");
+    let context = f.on_host(&host);
+    let notes = [
+        connected_to("prod-db"),
+        user_instructions_block("Answer in English."),
+        host_notes_block(Some("prod-db"), "PostgreSQL 16."),
+    ];
+
+    let conv = f.old_conversation(&host, None);
+    f.exchange(Some(&conv), "message", context.clone()).await;
+    assert_eq!(
+        f.raw_user_texts(&conv)[1],
+        format!("{}message", notes.concat())
+    );
+
+    let conv = f.old_conversation(&host, Some("no answer yet"));
+    let stored = f.raw_user_texts(&conv);
+    let sink = f.retry(&conv, context.clone()).unwrap();
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv).await;
+    assert_eq!(f.raw_user_texts(&conv), stored, "a retry stores no message");
+
+    let conv = f.old_conversation(&host, None);
+    let input = AiSideQuestionInput {
+        context: context.clone(),
+        ..side_input(&f, &conv, 0, "why?", None)
+    };
+    f.manager
+        .side_question(&f.vault, f.env.as_ref(), input, &|_: AiSideEvent| {})
+        .await
+        .unwrap();
+
+    // The first answer calls a tool, so the fallback without tools goes too.
+    let summary = f
+        .manager
+        .compact(&f.vault, f.env.as_ref(), &conv, &context, None)
+        .await
+        .unwrap();
+    let AiEntryView::Summary { text, .. } = &summary else {
+        panic!("expected a summary, got {summary:?}");
+    };
+    assert_eq!(text, &manual(&format!("{}SUMMARY", notes.concat())));
+    f.exchange(Some(&conv), "next", context).await;
+    assert_eq!(f.raw_user_texts(&conv).last().unwrap(), "next");
+
+    let requests = f.requests().await;
+    assert_eq!(requests.len(), 6);
+    assert_eq!(tool_names(&requests[4]), Vec::<String>::new());
+    let expected = [0, 1, 2].map(|i| Some(notes[i].trim_end()));
+    for (i, request) in requests.iter().enumerate() {
+        assert_eq!(shown(request), expected, "request {i}");
+    }
+}
+
+#[tokio::test]
+async fn a_suggestion_tells_what_changed_since_the_reply() {
+    let f = Fixture::new(vec![
+        answer("3 days."),
+        answer("<suggestion>and the load?</suggestion>"),
+    ])
+    .await;
+    let host = f.add_host("prod-db", "");
+    let (conv, _) = f.exchange(None, "uptime?", f.on_host(&host)).await;
+    f.set_instructions("Be brief.");
+    let reply = f
+        .detail(&conv)
+        .entries
+        .last()
+        .map(entry_id)
+        .unwrap()
+        .to_owned();
+    f.manager
+        .suggest_message(&f.vault, f.env.as_ref(), &conv, &reply, &f.on_host(&host))
+        .await
+        .unwrap();
+    let requests = f.requests().await;
+    assert_eq!(
+        *sent(&requests[1]).last().unwrap(),
+        format!(
+            "{}{SUGGEST_INSTRUCTION}",
+            user_instructions_block("Be brief.")
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_retry_after_a_reconnect_says_that_the_session_is_back() {
+    let refused =
+        ResponseTemplate::new(400).set_body_json(json!({"error": {"message": "refused"}}));
+    let f = Fixture::new(vec![refused, answer("Done."), answer("Again.")]).await;
+    let host = f.add_host("prod-db", "");
+    let off = AiTurnContext {
+        session_id: None,
+        ..f.on_host(&host)
+    };
+    let (conv, reason) = f.exchange(None, "status?", off).await;
+    assert_eq!(reason, AiTurnEndReason::Error);
+    let sink = f.retry(&conv, f.on_host(&host)).unwrap();
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv).await;
+    f.exchange(Some(&conv), "again", f.on_host(&host)).await;
+
+    let requests = f.requests().await;
+    let back = connected_to("prod-db");
+    assert_eq!(sent(&requests[1])[1], back.trim_end());
+    assert_eq!(
+        without_messages(&requests[0]),
+        without_messages(&requests[1])
+    );
+    assert_eq!(system_of(&requests[0]), system_of(&requests[1]));
+    assert_eq!(f.raw_user_texts(&conv)[1], format!("{back}again"));
+}
+
+#[tokio::test]
+async fn a_summary_does_not_say_that_there_are_no_instructions() {
+    let f = Fixture::new(vec![answer("One."), answer("Two."), answer("SUMMARY")]).await;
+    let host = f.add_host("prod-db", "");
+    f.set_instructions("Be brief.");
+    let (conv, _) = f.exchange(None, "first", f.on_host(&host)).await;
+    f.set_instructions("");
+    f.exchange(Some(&conv), "second", f.on_host(&host)).await;
+    assert!(f.raw_user_texts(&conv)[1].starts_with(&user_instructions_block("")));
+    f.manager
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.on_host(&host), None)
+        .await
+        .unwrap();
+    let EntryBody::Summary { text } = &f.entries(&conv).last().unwrap().body.clone() else {
+        panic!("no summary");
+    };
+    assert_eq!(
+        text,
+        &manual(&format!("{}SUMMARY", connected_to("prod-db")))
+    );
+}

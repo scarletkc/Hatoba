@@ -548,7 +548,12 @@ describe("the permission mode notes", () => {
     expect(splitPermissionNote("We cleaned /tmp.")).toEqual({ mode: null, summary: "We cleaned /tmp." });
     const list = noteBlock({ kind: "mcp_tools", servers: 1, tools: 1, body: "- web (1 tool): mcp__web__lookup" });
     const skills = noteBlock({ kind: "skills", count: 1, body: "- nginx: Nginx checks." });
-    expect(splitPermissionNote(`${bypass}\n\n${list}\n\n${skills}\n\nWe cleaned /tmp.`)).toEqual({
+    const setup = [
+      noteBlock({ kind: "environment", body: "Today's date is 2026-12-24." }),
+      noteBlock({ kind: "user_instructions", body: "Be brief." }),
+      noteBlock({ kind: "host_notes", host: "prod-db", body: "PostgreSQL 16." }),
+    ].join("\n\n");
+    expect(splitPermissionNote(`${bypass}\n\n${list}\n\n${skills}\n\n${setup}\n\nWe cleaned /tmp.`)).toEqual({
       mode: "bypass",
       summary: "We cleaned /tmp.",
     });

@@ -70,11 +70,9 @@ async fn a_first_message_lists_the_skills_and_so_does_a_summary() {
         [manual(&format!("{list}hello")), "again".to_owned()]
     );
     let summary = manual(&format!("{list}SUMMARY."));
-    assert!(
-        f.entries(&conv)
-            .iter()
-            .any(|e| matches!(&e.body, EntryBody::Summary { text } if *text == summary))
-    );
+    assert!(f.entries(&conv).iter().any(
+        |e| matches!(&e.body, EntryBody::Summary { text } if without_environment(text) == summary)
+    ));
 }
 
 #[tokio::test]

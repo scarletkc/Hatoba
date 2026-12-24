@@ -822,7 +822,10 @@ async fn in_auto_the_first_message_and_a_summary_name_the_mode() {
     let AiEntryView::Summary { text, .. } = &summary else {
         panic!("expected a summary, got {summary:?}");
     };
-    assert_eq!(text, &format!("{note}SUMMARY: nginx was restarted."));
+    assert_eq!(
+        without_environment(text),
+        format!("{note}SUMMARY: nginx was restarted.")
+    );
     f.exchange(Some(&conv), "third", auto(&f)).await;
     let bypass = AiTurnContext {
         permission_mode: AiPermissionMode::Bypass,

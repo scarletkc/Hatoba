@@ -52,6 +52,14 @@ const KEY: &str = "sk-test-turns-NEVER-SHOWN";
 const LIVE_SESSION: &str = "live";
 const SERVER_ID: &str = "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5";
 
+/// Most tests are not about the `environment` note, which every context shows, so the helpers that
+/// read messages leave it out ([`setup`] is about it).
+fn without_environment(text: &str) -> String {
+    use hatoba_ai::tools::blocks::{ENVIRONMENT, note_block};
+    let note = note_block(text, ENVIRONMENT).unwrap_or_default();
+    text.replacen(note, "", 1)
+}
+
 fn manual(text: &str) -> String {
     use hatoba_ai::tools::{PermissionMode, permission_mode_block};
     format!("{}{text}", permission_mode_block(PermissionMode::Manual))
@@ -290,11 +298,20 @@ impl Fixture {
             local: None,
             tab: true,
             device: None,
-            session_id: None,
+            session_id: Some("session".into()),
             disabled_mcp_servers: Vec::new(),
             permission_mode: AiPermissionMode::Manual,
             screen: None,
         }
+    }
+
+    /// The `environment` note in the last message of the request at `index`.
+    async fn environment_sent(&self, index: usize) -> String {
+        let requests = self.requests().await;
+        let text = last_sent(&requests[index]);
+        hatoba_ai::tools::blocks::note_block(&text, hatoba_ai::tools::blocks::ENVIRONMENT)
+            .unwrap_or_else(|| panic!("no environment in {text}"))
+            .to_owned()
     }
 
     fn env(&self) -> Arc<dyn AiEnv> {
@@ -755,7 +772,7 @@ impl Fixture {
         self.entries(conversation_id)
             .into_iter()
             .filter_map(|e| match e.body {
-                EntryBody::User { text, .. } => Some(text),
+                EntryBody::User { text, .. } => Some(without_environment(&text)),
                 _ => None,
             })
             .collect()
@@ -806,7 +823,8 @@ fn user_messages(body: &Value) -> Vec<String> {
     messages(body)
         .iter()
         .filter(|m| m["role"] == "user")
-        .map(|m| m["content"].as_str().unwrap().to_owned())
+        .map(|m| without_environment(m["content"].as_str().unwrap()))
+        .filter(|text| !text.is_empty())
         .collect()
 }
 
@@ -963,13 +981,17 @@ fn side_message(question: &str) -> String {
 }
 
 /// The text of the message a request ends with, whose notes went in a message of their own.
-fn last_user_message(body: &Value) -> String {
+fn last_sent(body: &Value) -> String {
     let messages = messages(body);
     let before = messages.iter().rposition(|m| m["role"] != "user");
     messages[before.map_or(0, |i| i + 1)..]
         .iter()
         .map(|m| m["content"].as_str().unwrap())
         .collect()
+}
+
+fn last_user_message(body: &Value) -> String {
+    without_environment(&last_sent(body))
 }
 
 /// Stored texts as the `user` messages of a request, each text's notes in one of their own.
@@ -1070,6 +1092,7 @@ mod memory;
 mod notes;
 mod prompt;
 mod reads;
+mod setup;
 mod side;
 mod skills;
 mod stop;

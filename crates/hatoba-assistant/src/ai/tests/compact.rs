@@ -24,7 +24,10 @@ async fn compaction_moves_the_context_start_to_the_summary() {
     let AiEntryView::Summary { entry_id, text, .. } = &summary else {
         panic!("expected a summary, got {summary:?}");
     };
-    assert_eq!(text, &manual("SUMMARY: the user checked the disk."));
+    assert_eq!(
+        without_environment(text),
+        manual("SUMMARY: the user checked the disk.")
+    );
     let detail = f.detail(&conv);
     assert_eq!(detail.conversation.context_start.as_ref(), Some(entry_id));
     assert_eq!(detail.entries.len(), 3);
@@ -236,7 +239,10 @@ async fn a_compact_answer_without_a_summary_is_asked_again_without_tools() {
     let AiEntryView::Summary { text, .. } = &summary else {
         panic!("expected a summary, got {summary:?}");
     };
-    assert_eq!(text, &manual("SUMMARY from the request without tools."));
+    assert_eq!(
+        without_environment(text),
+        manual("SUMMARY from the request without tools.")
+    );
     let requests = f.requests().await;
     assert_eq!(requests.len(), 5);
     for (with_tools, plain) in [(&requests[1], &requests[2]), (&requests[3], &requests[4])] {
@@ -348,7 +354,9 @@ async fn a_new_message_that_would_fill_the_context_is_sent_after_a_compaction() 
     let summary = manual(&format!(
         "{listed}SUMMARY: the user asked a first question."
     ));
-    assert!(matches!(&entries[2].body, EntryBody::Summary { text } if *text == summary));
+    assert!(
+        matches!(&entries[2].body, EntryBody::Summary { text } if without_environment(text) == summary)
+    );
     assert!(matches!(&entries[3].body, EntryBody::User { text, .. } if *text == long));
 }
 

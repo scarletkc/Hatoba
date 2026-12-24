@@ -5,6 +5,7 @@
 mod args;
 pub mod blocks;
 mod defs;
+mod environment;
 mod names;
 mod notes;
 mod prompt;
@@ -12,6 +13,7 @@ mod results;
 
 pub use args::*;
 pub use defs::*;
+pub use environment::*;
 pub use names::*;
 pub use notes::*;
 pub use prompt::*;

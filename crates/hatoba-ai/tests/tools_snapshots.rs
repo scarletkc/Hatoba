@@ -1,8 +1,9 @@
 use hatoba_ai::tools::{
-    DeviceLink, LocalPrompt, MemoryEntry, PermissionMode, PromptContext, PromptModel, PromptTools,
-    ToolPlace, ToolSet, builtin_tools, file_revert_block, host_change_block, interrupted_block,
-    memory_block, model_change_block, permission_mode_block, shell_change_block, system_prompt,
-    terminal_change_block, terminal_state_block,
+    DeviceLink, Environment, LocalSession, MemoryEntry, PermissionMode, PromptContext, PromptModel,
+    PromptTools, Session, SessionKind, ToolPlace, ToolSet, builtin_tools, environment_block,
+    file_revert_block, host_change_block, host_notes_block, interrupted_block, memory_block,
+    model_change_block, permission_mode_block, shell_change_block, system_prompt,
+    terminal_change_block, terminal_state_block, user_instructions_block,
 };
 use insta::{assert_json_snapshot, assert_snapshot};
 
@@ -47,13 +48,7 @@ fn builtin_tools_snapshots() {
         );
     }
 
-    let places = [
-        ("ssh", ToolPlace::Ssh),
-        ("local", ToolPlace::Local),
-        ("local_windows", ToolPlace::LocalWindows),
-        ("device", ToolPlace::Device),
-    ];
-    for (label, place) in places {
+    for (label, place) in PLACES {
         let terminal_only = ToolSet {
             terminal: true,
             web_search: false,
@@ -75,136 +70,95 @@ fn builtin_tools_snapshots() {
     }
 }
 
-fn base_prompt_context() -> PromptContext<'static> {
-    PromptContext {
+const PLACES: [(&str, ToolPlace); 4] = [
+    ("ssh", ToolPlace::Ssh),
+    ("local", ToolPlace::Local),
+    ("local_windows", ToolPlace::LocalWindows),
+    ("device", ToolPlace::Device),
+];
+
+fn prompt(tools: PromptTools, memory: bool) -> String {
+    system_prompt(&PromptContext {
         model: PromptModel {
             id: "claude-opus-5-5",
             name: "Claude Opus 5.5",
             provider: "Anthropic",
         },
-        host_name: Some("prod-db"),
-        host_user: Some("ops"),
-        server_id: Some("SSH-2.0-OpenSSH_9.6p1"),
-        local: None,
-        device: None,
-        date: "2026-10-09",
-        instructions: "Answer in English.",
-        host_notes: "PostgreSQL 16 primary.",
-        memory: false,
-        tools: PromptTools::Terminal,
-    }
+        memory,
+        tools,
+    })
 }
 
 #[test]
 fn system_prompt_snapshots() {
-    let base = base_prompt_context();
-    let local_unix = LocalPrompt {
-        device: "macbook",
-        os: "macOS",
-        shell: "zsh",
-        place: ToolPlace::Local,
-        wsl: false,
-    };
-    let local_wsl = LocalPrompt {
-        device: "workstation",
-        os: "Windows",
-        shell: "Ubuntu",
-        place: ToolPlace::Local,
-        wsl: true,
-    };
-    let local_windows = LocalPrompt {
-        device: "workstation",
-        os: "Windows",
-        shell: "PowerShell",
-        place: ToolPlace::LocalWindows,
-        wsl: false,
-    };
-
     for (label, tools) in [
         ("none", PromptTools::None),
         ("side_question", PromptTools::SideQuestion),
     ] {
-        let prompt = system_prompt(&PromptContext { tools, ..base });
-        assert_snapshot!(format!("system_prompt_{label}"), prompt);
-        for memory in [false, true] {
-            for device in [None, Some(DeviceLink::Telnet), Some(DeviceLink::Serial)] {
-                for local in [None, Some(local_unix), Some(local_windows)] {
-                    assert_eq!(
-                        system_prompt(&PromptContext {
-                            tools,
-                            memory,
-                            device,
-                            local,
-                            ..base
-                        }),
-                        prompt
-                    );
-                }
-            }
+        assert_snapshot!(format!("system_prompt_{label}"), prompt(tools, false));
+        assert_eq!(prompt(tools, true), prompt(tools, false));
+    }
+    for (memory_label, memory) in [("memory_off", false), ("memory_on", true)] {
+        assert_snapshot!(
+            format!("system_prompt_no_terminal_{memory_label}"),
+            prompt(PromptTools::NoTerminal, memory)
+        );
+        for (place_label, place) in PLACES {
+            assert_snapshot!(
+                format!("system_prompt_terminal_{place_label}_{memory_label}"),
+                prompt(PromptTools::Terminal(place), memory)
+            );
         }
     }
+}
 
-    for (mem_label, memory) in [("memory_off", false), ("memory_on", true)] {
-        let no_term = system_prompt(&PromptContext {
-            tools: PromptTools::NoTerminal,
-            memory,
-            ..base
-        });
-        assert_snapshot!(format!("system_prompt_no_terminal_{mem_label}"), no_term);
-        assert_eq!(
-            system_prompt(&PromptContext {
-                tools: PromptTools::NoTerminal,
-                memory,
-                local: Some(local_unix),
-                device: Some(DeviceLink::Serial),
-                ..base
+#[test]
+fn environment_block_snapshots() {
+    let local = |shell, os, wsl| {
+        SessionKind::Local(LocalSession {
+            device: "workstation",
+            os,
+            shell,
+            wsl,
+        })
+    };
+    let ssh = SessionKind::Ssh {
+        server_id: Some("SSH-2.0-OpenSSH_9.6p1"),
+    };
+    let connected = |kind| {
+        Some(Session {
+            kind,
+            connected: true,
+        })
+    };
+    for (label, session) in [
+        ("no_terminal", None),
+        ("ssh", connected(ssh)),
+        (
+            "ssh_disconnected",
+            Some(Session {
+                kind: SessionKind::Ssh { server_id: None },
+                connected: false,
             }),
-            no_term
+        ),
+        ("telnet", connected(SessionKind::Device(DeviceLink::Telnet))),
+        ("serial", connected(SessionKind::Device(DeviceLink::Serial))),
+        ("local_unix", connected(local("zsh", "macOS", false))),
+        ("local_wsl", connected(local("Ubuntu", "Windows", true))),
+        (
+            "local_windows",
+            connected(local("PowerShell", "Windows", false)),
+        ),
+    ] {
+        assert_snapshot!(
+            format!("block_environment_{label}"),
+            environment_block(&Environment {
+                date: "2026-12-24",
+                host_name: Some("prod-db"),
+                host_user: Some("ops"),
+                session,
+            })
         );
-
-        let ssh = system_prompt(&PromptContext {
-            tools: PromptTools::Terminal,
-            memory,
-            ..base
-        });
-        assert_snapshot!(format!("system_prompt_terminal_ssh_{mem_label}"), ssh);
-
-        for (link_label, link) in [
-            ("telnet", DeviceLink::Telnet),
-            ("serial", DeviceLink::Serial),
-        ] {
-            let p = system_prompt(&PromptContext {
-                tools: PromptTools::Terminal,
-                device: Some(link),
-                memory,
-                ..base
-            });
-            assert_snapshot!(
-                format!("system_prompt_terminal_{link_label}_{mem_label}"),
-                p
-            );
-        }
-
-        for (local_label, local) in [
-            ("local_unix", local_unix),
-            ("local_wsl", local_wsl),
-            ("local_windows", local_windows),
-        ] {
-            let p = system_prompt(&PromptContext {
-                tools: PromptTools::Terminal,
-                local: Some(local),
-                host_name: Some(local.device),
-                host_user: Some("alice"),
-                server_id: None,
-                host_notes: "",
-                memory,
-                ..base
-            });
-            assert_snapshot!(
-                format!("system_prompt_terminal_{local_label}_{mem_label}"),
-                p
-            );
-        }
     }
 }
 
@@ -294,5 +248,21 @@ fn note_block_snapshots() {
     assert_snapshot!(
         "block_terminal_state_alternate",
         terminal_state_block("prod-api", true, "  ~\n\"x.conf\" 3L")
+    );
+    assert_snapshot!(
+        "block_user_instructions",
+        user_instructions_block("Answer in English.\nI use zsh; write <placeholders> for values.")
+    );
+    assert_snapshot!("block_user_instructions_none", user_instructions_block(""));
+    assert_snapshot!(
+        "block_host_notes",
+        host_notes_block(
+            Some("prod-db"),
+            "PostgreSQL 16 primary. Never restart postgresql during business hours."
+        )
+    );
+    assert_snapshot!(
+        "block_host_notes_none",
+        host_notes_block(Some("prod-db"), "")
     );
 }

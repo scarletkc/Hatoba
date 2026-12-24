@@ -1,4 +1,4 @@
-import { noteBlock, parseMessage, splitPermissionNote } from "@/lib/ai/attachments";
+import { noteBlock, parseMessage, splitPermissionNote, SUMMARY_NOTES } from "@/lib/ai/attachments";
 import { forkCopies } from "@/lib/ai/fork";
 import { recordedTarget } from "@/lib/ai/place";
 import { parseQuickConnect } from "@/session/quickConnect";
@@ -415,7 +415,9 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
       // panel doesn't show.
       const withoutNotes = (text: string) =>
         parseMessage(text)
-          .notes.filter((n) => ["terminal_state", "permission_mode", "mcp_tools", "skills"].includes(n.kind))
+          .notes.filter(
+            (n) => n.kind === "terminal_state" || n.kind === "permission_mode" || SUMMARY_NOTES.includes(n.kind),
+          )
           .reduce((t, n) => t.replace(`${noteBlock(n)}\n\n`, ""), text);
       const textOf = (e: AiEntryView) =>
         e.role === "user"

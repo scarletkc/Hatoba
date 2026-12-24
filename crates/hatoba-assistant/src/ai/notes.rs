@@ -18,20 +18,25 @@ use super::places::{
     place_name, tab_local, tab_shell, tab_target,
 };
 use super::request::resolve_model;
+use super::setup::setup_notes;
 use super::skills::skill_commands;
 use super::{files, memory};
 use crate::dto::AiTurnContext;
 use crate::mcp::Offer;
 
-/// The lists of what the model can use that `entries`, the entries of the context, do not show:
-/// [`mcp_note`] and [`skills_note`], which a message has after the other notes.
-pub(super) fn list_notes(
+/// The notes that hold until a newer one of their kind, but those that `entries`, the entries of
+/// the context, show as they are now: [`mcp_note`], [`skills_note`] and [`setup_notes`], which a
+/// message has after the other notes.
+pub(super) fn current_notes(
     v: &Vault,
     context: &AiTurnContext,
+    server_id: Option<&str>,
     entries: &[Arc<AiEntry>],
     offer: &Offer,
 ) -> String {
-    mcp_note(v, context, entries, offer) + &skills_note(v, entries)
+    mcp_note(v, context, entries, offer)
+        + &skills_note(v, entries)
+        + &setup_notes(v, context, server_id, entries)
 }
 
 /// The list of the enabled skills, unless `entries`, the entries of the context, show it already.
@@ -78,9 +83,14 @@ fn shows_direct_tools(entries: &[Arc<AiEntry>]) -> bool {
     })
 }
 
-/// The newest note of a kind is the one that counts. No note counts as `none`, the note of an
-/// empty list, so a conversation that never had anything to list is told nothing.
-fn unless_shown(entries: &[Arc<AiEntry>], tag: &str, note: String, none: Option<&str>) -> String {
+/// The newest note of a kind is the one that counts. No note counts as `none`, the note that says
+/// there is nothing, so a conversation that never had anything of the kind is told nothing.
+pub(super) fn unless_shown(
+    entries: &[Arc<AiEntry>],
+    tag: &str,
+    note: String,
+    none: Option<&str>,
+) -> String {
     let shown = entries
         .iter()
         .rev()

@@ -1,0 +1,7 @@
+---
+source: crates/hatoba-ai/tests/tools_snapshots.rs
+expression: "user_instructions_block(\"\")"
+---
+<user_instructions>
+The user has no instructions from this message on. Earlier ones no longer apply.
+</user_instructions>

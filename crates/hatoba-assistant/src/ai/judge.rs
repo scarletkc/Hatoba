@@ -185,10 +185,10 @@ const MAX_SCREEN_TAIL_CHARS: usize = 2_000;
 /// What the judge reads about the call `index` of the response `at` in `entries`, every entry
 /// of the conversation:
 ///
-/// - `host`: the conversation's host, as the system prompt names it: its display name, or its
+/// - `host`: the conversation's host, as the `environment` note names it: its display name, or its
 ///   quick-connect target.
 /// - `user_rules`: the custom instructions and the host's AI notes, each cut to its limit as
-///   the system prompt cuts it, under a line that says which they are.
+///   the notes in the messages cut it, under a line that says which they are.
 /// - `messages`: every message the user sent, as [`typed_text`] gives it, and the text of
 ///   every response up to the call's own, without reasoning, in the order they were stored,
 ///   those before a compaction included; messages left empty are left out. Summaries stand

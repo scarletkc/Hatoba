@@ -15,6 +15,7 @@ use super::compact::compact_output_tokens;
 use super::entries::find_conversation;
 use super::notes::{mcp_note, next_message_notes, skills_note};
 use super::request::{next_request, prompt, turn_server_id};
+use super::setup::setup_notes;
 use super::view::error_kind;
 use super::{AiEnv, AiManager, Request, unlocked};
 use crate::dto::{AiSideAnswer, AiSideEvent, AiSideQuestionInput, AiTurnContext};
@@ -177,8 +178,8 @@ impl AiManager {
     }
 
     /// Its last user message is laid out like a message's: what `timing` adds (the notes), the
-    /// attachment blocks the input area put before the question, then the instruction and the
-    /// typed question. Nothing of it is stored.
+    /// [`setup_notes`], the attachment blocks the input area put before the question, then the
+    /// instruction and the typed question. Nothing of it is stored.
     fn side_request(
         &self,
         v: &Vault,
@@ -223,8 +224,9 @@ impl AiManager {
         if let SideTiming::DuringTurn { approval } = timing {
             side_results(&mut list, approval);
         }
-        let next = next_request(v, context, server_id, list, raw_from, last_entry_id)
+        let next = next_request(v, context, list, raw_from, last_entry_id)
             .map_err(|message| AppError::invalid("model_id", message))?;
+        let setup = setup_notes(v, context, server_id, &next.entries);
         let attachments = attachments.trim_end_matches('\n');
         let attachments = if attachments.is_empty() {
             String::new()
@@ -232,7 +234,7 @@ impl AiManager {
             format!("{attachments}\n\n")
         };
         let message = format!(
-            "{notes}{attachments}{SIDE_QUESTION_INSTRUCTION}\n\n<side_question>\n{}\n</side_question>",
+            "{notes}{setup}{attachments}{SIDE_QUESTION_INSTRUCTION}\n\n<side_question>\n{}\n</side_question>",
             escape_closing_tag(typed, "side_question")
         );
         Ok(SideRequest::new(
@@ -296,7 +298,7 @@ impl SideRequest {
     ) -> Self {
         next.entries
             .push(Arc::new(AiEntry::user(now_ms(), message)));
-        let (plain_system, _) = prompt(v, context, Some(plain), None);
+        let (plain_system, _) = prompt(v, context, Some(plain));
         Self {
             request: next,
             plain_system,
@@ -306,11 +308,14 @@ impl SideRequest {
     pub(super) fn compact(
         v: &Vault,
         context: &AiTurnContext,
+        server_id: Option<&str>,
         mut next: Request,
         instruction: &str,
     ) -> Self {
         next.model.max_output_tokens = Some(compact_output_tokens(&next.model));
-        Self::new(v, context, next, instruction, PromptTools::None)
+        let notes = setup_notes(v, context, server_id, &next.entries);
+        let message = format!("{notes}{instruction}");
+        Self::new(v, context, next, message, PromptTools::None)
     }
 }
 

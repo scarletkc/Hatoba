@@ -1,5 +1,12 @@
 import type { TabSource } from "@/app/tabs";
-import { noteBlock, notedPermission, parseMessage, screenStateNote, type Note } from "@/lib/ai/attachments";
+import {
+  NO_INSTRUCTIONS,
+  noteBlock,
+  notedPermission,
+  parseMessage,
+  screenStateNote,
+  type Note,
+} from "@/lib/ai/attachments";
 import { effectiveEffort, modelEfforts } from "@/lib/ai/effort";
 import { localName, movedFrom, moves, recordedTarget } from "@/lib/ai/place";
 import { formatTarget, sameTarget } from "@/session/quickConnect";
@@ -163,11 +170,11 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     return compactNow(c, turn);
   }
 
-  /** Like Rust's `store_summary`: a summary always starts with the lists, and a message after it has changes only. */
+  /** Like Rust's `store_summary`: a summary always starts with these notes, and a message after it has changes only. */
   async function summaryText(c: Conv, context: AiTurnContext, summary: string): Promise<string> {
-    const lists = await listNotes([], context);
+    const current = await currentNotes([], context);
     const mode = notedPermission(c.entries);
-    return (mode ? `${noteBlock({ kind: "permission_mode", mode })}\n\n` : "") + lists + summary;
+    return (mode ? `${noteBlock({ kind: "permission_mode", mode })}\n\n` : "") + current + summary;
   }
 
   async function compactNow(c: Conv, turn: Turn): Promise<boolean> {
@@ -323,7 +330,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     recorded: Recorded | null,
   ): Promise<AiEntryView> {
     const go = await compactBefore(c, turn, notes + typed);
-    const text = notes + (await listNotes(contextOf(c), context)) + typed;
+    const text = notes + (await currentNotes(contextOf(c), context)) + typed;
     if (!go || turn.ended) {
       if (turns.get(c.view.id) === turn) turns.delete(c.view.id);
       fail("cancelled", "the message was stopped before it was sent");
@@ -419,9 +426,33 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     return note ? `${noteBlock(note)}\n\n` : "";
   }
 
-  /** Like Rust's `list_notes`. */
-  async function listNotes(entries: AiEntryView[], context: AiTurnContext): Promise<string> {
-    return (await mcpNote(entries, context)) + (await skillsNote(entries));
+  /** Like Rust's `current_notes`. */
+  async function currentNotes(entries: AiEntryView[], context: AiTurnContext): Promise<string> {
+    return (await mcpNote(entries, context)) + (await skillsNote(entries)) + (await setupNotes(entries, context));
+  }
+
+  /** Like Rust's `setup_notes`, with a shorter environment. */
+  async function setupNotes(entries: AiEntryView[], context: AiTurnContext): Promise<string> {
+    const host = ((await deps.hosts?.()) ?? []).find((h) => h.id === context.host_id);
+    const name = host?.name ?? (context.target ? formatTarget(context.target) : (context.local?.device ?? null));
+    const lines = [`Today's date is ${new Date().toLocaleDateString("sv")}.`];
+    if (name && !context.tab) lines.push(`This conversation is about the host "${name}".`);
+    else if (name && context.session_id) lines.push(`The session is connected to the host "${name}".`);
+    else if (name) lines.push(`The session is for the host "${name}".`);
+    if (context.tab && !context.session_id)
+      lines.push("It is not connected now, so tool calls that use it fail until the user reconnects it.");
+    const instructions = (await deps.settings()).custom_instructions?.trim() || NO_INSTRUCTIONS;
+    const noHostNotes = "There are no host notes from this message on. Earlier ones no longer apply.";
+    const notes = host?.ai_notes.trim();
+    return (
+      unlessShown(entries, { kind: "environment", body: lines.join("\n") }, null) +
+      unlessShown(entries, { kind: "user_instructions", body: instructions }, NO_INSTRUCTIONS) +
+      unlessShown(
+        entries,
+        notes ? { kind: "host_notes", host: host?.name, body: notes } : { kind: "host_notes", body: noHostNotes },
+        noHostNotes,
+      )
+    );
   }
 
   /** Like Rust's `mcp_note`, with the servers started first, as `offer` does. */
@@ -468,8 +499,8 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
   /** Like Rust's `unless_shown`. */
   function unlessShown(
     entries: AiEntryView[],
-    note: Extract<Note, { kind: "mcp_tools" | "skills" }>,
-    none: string,
+    note: Extract<Note, { kind: "mcp_tools" | "skills" | "environment" | "user_instructions" | "host_notes" }>,
+    none: string | null,
   ): string {
     const shown = entries
       .flatMap((e) => (e.role === "user" || e.role === "summary" ? parseMessage(e.text).notes : []))
