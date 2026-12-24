@@ -716,8 +716,8 @@ impl AiManager {
         })
     }
 
-    /// Tells a retried turn which MCP tools and skills there are, when its context shows others: one
-    /// was turned on or off since the message that has no answer yet.
+    /// Tells a retried turn which MCP tools and skills there are, when its context shows others:
+    /// one was turned on or off since the message that has no answer yet.
     async fn relist(&self, vault: &SharedVault, conversation_id: &str, turn: &Turn) {
         let offer = self.0.mcp.offer(vault, &turn.context, &turn.cancel).await;
         let v = lock(vault);
@@ -779,10 +779,10 @@ impl AiManager {
                 }
             }
             // Calls map back through the names the model was told of: by the newest message's list,
-            // a retry's or the latest search, which record their own, so a name the model read keeps meaning
-            // that tool when servers change mid-turn. A retry after a restart or the lock, which
-            // forget them, records these, so names never resolve through every server running on
-            // the device.
+            // a retry's or the latest search, which record their own, so a name the model read
+            // keeps meaning that tool when servers change mid-turn. A turn after a restart or the
+            // lock, which forget them, records these, so names never resolve through every server
+            // running on the device.
             if !self.0.mcp.has_offer(conversation_id) {
                 self.0.mcp.record_offer(conversation_id, offer);
             }
