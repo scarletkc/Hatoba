@@ -86,6 +86,7 @@ export function AddButton({
         icon="plus"
         size={14}
         label={label}
+        active={!!anchor}
         className={s.button}
         aria-haspopup="dialog"
         aria-expanded={!!anchor}

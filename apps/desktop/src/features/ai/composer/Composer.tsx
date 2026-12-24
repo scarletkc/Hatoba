@@ -659,6 +659,7 @@ const ModelPicker = memo(function ModelPicker({
         size={14}
         label={current ? `${t("ai.model")}: ${title}` : t("ai.model")}
         hint={title}
+        active={!!menu.anchor}
         className={cx(s.model, fit === "icon" && s.modelIconOnly)}
         aria-haspopup="menu"
         aria-expanded={!!menu.anchor}
@@ -731,6 +732,7 @@ function ModeButton({ slotId, mode }: { slotId: string; mode: AiPermissionMode }
         icon={MODE_ICON[mode]}
         size={14}
         label={`${t("ai.mode")}: ${label}`}
+        active={!!menu.anchor}
         className={cx(s.mode, mode === "auto" && s.modeAuto, mode === "bypass" && s.modeBypass)}
         aria-haspopup="menu"
         aria-expanded={!!menu.anchor}

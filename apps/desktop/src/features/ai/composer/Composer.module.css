@@ -136,7 +136,6 @@
 
 .model:hover:not(:disabled),
 .model[aria-expanded="true"] {
-  background: var(--fill);
   color: var(--fg);
 }
 
@@ -209,9 +208,12 @@
   flex: none;
 }
 
-.meter:hover,
-.meter[aria-expanded="true"] {
+.meter:hover {
   background: var(--fill);
+}
+
+.meter[aria-expanded="true"] {
+  background: var(--fill2);
 }
 
 .ring {
@@ -287,7 +289,6 @@
 
 .mode:hover:not(:disabled),
 .mode[aria-expanded="true"] {
-  background: var(--fill);
   color: var(--fg);
 }
 
