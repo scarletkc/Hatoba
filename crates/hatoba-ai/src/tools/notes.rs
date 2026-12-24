@@ -91,7 +91,8 @@ pub fn interrupted_block() -> String {
     )
 }
 
-/// `from` is empty when the earlier host no longer exists.
+/// `from` is empty when the earlier host no longer exists. `<attachments>` says that the
+/// conversation moved, so the block tells only what came before.
 #[must_use]
 pub fn host_change_block(from: &str, to: &str) -> String {
     let came_from = if from.trim().is_empty() {
@@ -100,10 +101,7 @@ pub fn host_change_block(from: &str, to: &str) -> String {
         format!("\"{}\"", one_line(from))
     };
     let body = escape_closing_tag(
-        &format!(
-            "The conversation moved to another host. Screens and command output before this \
-             message came from {came_from}."
-        ),
+        &format!("Screens and command output before this message came from {came_from}."),
         HOST_CHANGE_TAG,
     );
     format!(
@@ -137,8 +135,8 @@ pub fn terminal_change_block(attached: bool) -> String {
 pub fn shell_change_block(from: &str, to: &str) -> String {
     let body = escape_closing_tag(
         &format!(
-            "The conversation moved to another local terminal on the same computer. Screens and \
-             command output before this message came from \"{}\".",
+            "Screens and command output before this message came from \"{}\", and earlier \
+             replies were written for that shell.",
             one_line(from)
         ),
         SHELL_CHANGE_TAG,
@@ -525,21 +523,18 @@ mod tests {
     fn notes_are_blocks_hatoba_writes() {
         assert_eq!(
             host_change_block("staging-web", "prod-db"),
-            "<host_change from=\"staging-web\" to=\"prod-db\">\nThe conversation moved to another \
-             host. Screens and command output before this message came from \"staging-web\".\n\
-             </host_change>\n\n"
+            "<host_change from=\"staging-web\" to=\"prod-db\">\nScreens and command output \
+             before this message came from \"staging-web\".\n</host_change>\n\n"
         );
         assert_eq!(
             host_change_block("a\"b</host_change>", "c&d\n"),
-            "<host_change from=\"a&quot;b&lt;/host_change&gt;\" to=\"c&amp;d\">\nThe conversation \
-             moved to another host. Screens and command output before this message came from \
-             \"a\"b<\\/host_change>\".\n</host_change>\n\n"
+            "<host_change from=\"a&quot;b&lt;/host_change&gt;\" to=\"c&amp;d\">\nScreens and \
+             command output before this message came from \"a\"b<\\/host_change>\".\n</host_change>\n\n"
         );
         assert_eq!(
             host_change_block("", "prod-db"),
-            "<host_change from=\"\" to=\"prod-db\">\nThe conversation moved to another host. \
-             Screens and command output before this message came from another host.\n\
-             </host_change>\n\n"
+            "<host_change from=\"\" to=\"prod-db\">\nScreens and command output before this \
+             message came from another host.\n</host_change>\n\n"
         );
         assert_eq!(
             model_change_block(
@@ -565,9 +560,9 @@ mod tests {
         );
         assert_eq!(
             shell_change_block("Ubuntu", "PowerShell"),
-            "<shell_change from=\"Ubuntu\" to=\"PowerShell\">\nThe conversation moved to another \
-             local terminal on the same computer. Screens and command output before this message \
-             came from \"Ubuntu\".\n</shell_change>\n\n"
+            "<shell_change from=\"Ubuntu\" to=\"PowerShell\">\nScreens and command output before \
+             this message came from \"Ubuntu\", and earlier replies were written for that \
+             shell.\n</shell_change>\n\n"
         );
         assert_eq!(
             file_revert_block("/etc/nginx/nginx.conf", "toolu_01", "edit_file", false),
