@@ -30,7 +30,8 @@ The app sets these on `<html>`, and the tokens follow:
 
 - `data-theme="dark"`: the dark palette.
 - `data-density="compact"`: shorter list rows.
-- `data-platform="macos"`: the native macOS fonts.
+- `data-platform="macos"`: the native macOS fonts, and menu and completion highlights in the accent
+  color.
 - `data-theme-switch`, while the theme changes: no fades from the old colors.
 - `data-floating`, with `--win-pad` and `--win-pad-px`, for a window that paints its own frame
   around a transparent margin: overlays stay inside the frame.

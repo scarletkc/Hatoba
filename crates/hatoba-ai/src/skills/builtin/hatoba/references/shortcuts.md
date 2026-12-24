@@ -49,6 +49,7 @@ The default sizes are 100% for the window and 13 px for the terminal and the AI 
 
 | Where | Keys |
 |---|---|
+| Hosts, port forwards, keys, known hosts, snippets and SFTP files | Shift+F10 or the Menu key opens the menu of the selected row, or of all the selected ones, as a right-click does |
 | Host list | Up / Down select, Enter connects, Alt+Up / Down (⌥↑ / ⌥↓) move the selected hosts, typing starts a search |
 | Key list | Up / Down select, also from the search box; typing starts a search; Delete (⌘⌫) deletes |
 | Host editor | Ctrl+S (⌘S) saves, Enter in a text field saves, Esc leaves a form that has no changes |
