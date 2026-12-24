@@ -4,8 +4,8 @@
 //! for a server while it used `http` does not hold once another device makes it a `stdio`
 //! server; a changed command line of a `stdio` server keeps the choice.
 //!
-//! A conversation keeps the offer of its newest message, or of its latest `search_tools`
-//! call, so a call maps back to the server and tool that message or search named.
+//! A conversation keeps the offer of its newest message, retry or `search_tools` call, so a
+//! call maps back to the server and tool that one named.
 //!
 //! Locks: the vault mutex comes before the manager's own locks, never after; the servers
 //! map before a server's state, and one server's state at a time. Status events read the
@@ -851,8 +851,8 @@ impl McpManager {
             .and_then(|text| fits_message(text, &name, "resource"))
     }
 
-    /// Keeps the offer a conversation's calls map back to: that of its newest message or latest
-    /// `search_tools` call, whose names the model was told.
+    /// Keeps the offer a conversation's calls map back to: that of its newest message,
+    /// retry or `search_tools` call, whose names the model was told.
     pub fn record_offer(&self, conversation_id: &str, offer: Arc<Offer>) {
         guard(&self.0.offers).insert(conversation_id.to_owned(), offer);
     }

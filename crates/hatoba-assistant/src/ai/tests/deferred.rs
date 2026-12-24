@@ -934,6 +934,64 @@ async fn a_retry_lists_the_tools_and_skills_that_changed_since_the_message() {
     f.mcp.shutdown().await;
 }
 
+/// The names a retry's calls go by are those its request shows, whatever an earlier one showed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_can_call_a_tool_that_an_earlier_retry_had_not() {
+    let failed =
+        || ResponseTemplate::new(400).set_body_json(json!({"error": {"message": "refused"}}));
+    let f = Fixture::new(vec![
+        failed(),
+        failed(),
+        calls_of(&[call_proxy("c1", "mcp__files__echo", json!({"text": "hi"}))]),
+        answer("Done."),
+    ])
+    .await;
+    let files = put_server(&f.vault, stdio_server("files"));
+    set_enabled(&f.vault, &files, true);
+    let (conv, _) = f.exchange(None, "hello", f.context()).await;
+    set_enabled(&f.vault, &files, false);
+    let sink = f.retry(&conv, f.context()).unwrap();
+    assert_eq!(sink.ended().await, AiTurnEndReason::Error);
+    f.idle(&conv).await;
+    set_enabled(&f.vault, &files, true);
+    let sink = f.retry(&conv, f.context()).unwrap();
+    sink.tool_calls_done(1).await;
+    let c1 = f.run(&conv, "c1", None, None).await.unwrap();
+    assert_eq!(view_content(&c1), ("c1", AiToolStatus::Ok, "hi"));
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    let requests = f.requests().await;
+    assert_eq!(
+        user_messages(&requests[1]).last().unwrap(),
+        "<mcp_tools servers=\"0\" tools=\"0\">\nNo MCP tools are available from this message \
+         on.\n</mcp_tools>"
+    );
+    assert_eq!(user_messages(&requests[2]), user_messages(&requests[0]));
+    f.mcp.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_lists_of_a_retry_shift_the_entries_that_replay_their_raw_blocks() {
+    let f = Fixture::new(vec![]).await;
+    let turn = waiting::bare_turn(&f);
+    *crate::ai::guard(&turn.relisted) = Some(crate::ai::Relisted {
+        after: "02".into(),
+        lists: Arc::new(AiEntry::user(0, "lists")),
+    });
+    let ids = ["01", "02", "03"].map(String::from);
+    for (from, raw_from, shifted) in [(0, 1, 1), (0, 2, 2), (0, 3, 4), (1, 1, 1), (1, 2, 3)] {
+        let entry = Arc::new(AiEntry::user(0, "entry"));
+        let mut context: Vec<_> = (from..3).map(|_| Arc::clone(&entry)).collect();
+        let mut raw = raw_from;
+        turn.add_relisted(&ids[from..], &mut context, &mut raw);
+        assert_eq!(raw, shifted, "{raw_from} from {from}");
+        assert_eq!(user_text(&context[2 - from]), "lists");
+    }
+    // A summary took the place of what the lists follow.
+    let mut context = vec![Arc::new(AiEntry::user(0, "entry"))];
+    turn.add_relisted(&ids[2..], &mut context, &mut 0);
+    assert_eq!(context.len(), 1);
+}
+
 async fn turn_registered(f: &Fixture) {
     let deadline = Instant::now() + Duration::from_secs(20);
     while crate::ai::guard(&f.manager.0.turns).is_empty() {

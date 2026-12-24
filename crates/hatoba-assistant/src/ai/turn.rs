@@ -731,6 +731,10 @@ impl AiManager {
         let relisted = turn.with_entries(&v, conversation_id, |cached| {
             let entries = &cached.entries;
             let from = entries.context_from(conversation.context_start.as_deref());
+            // Another device's answer can have come meanwhile.
+            if nothing_to_send(&entries.list[from..]) {
+                return Ok(None);
+            }
             let lists = list_notes(&v, &turn.context, &entries.list[from..], &offer);
             Ok(entries
                 .ids
@@ -741,8 +745,9 @@ impl AiManager {
                     lists: Arc::new(AiEntry::user(now_ms(), lists.trim_end())),
                 }))
         });
-        if let Ok(Some(relisted)) = relisted {
-            *guard(&turn.relisted) = Some(relisted);
+        if let Ok(relisted) = relisted {
+            *guard(&turn.relisted) = relisted;
+            // Also when the context shows these lists: an earlier retry may have shown others.
             self.0.mcp.record_offer(conversation_id, offer);
         }
     }
@@ -773,8 +778,8 @@ impl AiManager {
                     Err(reason) => return reason,
                 }
             }
-            // Calls map back through the names the model was told of: by the newest message's list
-            // or the latest search, which record their own, so a name the model read keeps meaning
+            // Calls map back through the names the model was told of: by the newest message's list,
+            // a retry's or the latest search, which record their own, so a name the model read keeps meaning
             // that tool when servers change mid-turn. A retry after a restart or the lock, which
             // forget them, records these, so names never resolve through every server running on
             // the device.
