@@ -438,6 +438,8 @@ struct Request {
     entries: Vec<Arc<AiEntry>>,
     raw_from: usize,
     last_entry_id: Option<String>,
+    /// See [`compact::usable_window`].
+    usable_window: u64,
 }
 
 impl Request {

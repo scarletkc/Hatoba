@@ -26,6 +26,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | AI | AI |
 | Providers | プロバイダー |
 | Default Model | 既定のモデル |
+| Context | コンテキスト |
 | Web Search | Web 検索 |
 | Custom Instructions | カスタム指示 |
 | Terminal Screen | ターミナル画面 |
@@ -84,6 +85,12 @@ The labels that these files name in English, as the interface shows them in Japa
 | SearXNG | SearXNG |
 | Instance URL | インスタンスの URL |
 | Remove Configuration | 設定を削除 |
+
+### Context
+
+| en | ja |
+|---|---|
+| Auto-Compact Limit | 自動圧縮の上限 |
 
 ### Terminal Screen
 

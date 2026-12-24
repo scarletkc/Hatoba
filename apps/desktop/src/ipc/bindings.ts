@@ -985,7 +985,8 @@ export type AiSendStarted = {
 
 /**
  *  A field left out keeps its stored value. `null` clears the default model, the search
- *  provider and the judge, and sets the default thinking level to Default.
+ *  provider and the judge, sets the default thinking level to Default and the auto-compact limit
+ *  to Auto.
  */
 export type AiSettingsPatch = {
 	default_model?: AiModelRef | null,
@@ -999,6 +1000,8 @@ export type AiSettingsPatch = {
 	memory?: boolean | null,
 	/**  Kept within 11 to 24. */
 	text_size?: number | null,
+	/**  At least 100,000. */
+	auto_compact_limit?: number | null,
 };
 
 /**  The synced `Settings.ai`. */
@@ -1026,6 +1029,8 @@ export type AiSettingsView = {
 	memory: boolean,
 	/**  The AI panel's conversation and input text size in px, 11 to 24. */
 	text_size: number,
+	/**  The context size, in tokens, that a conversation is compacted near; `None` is Auto. */
+	auto_compact_limit: number | null,
 };
 
 /**  The answer to a side question, which nothing stores. */

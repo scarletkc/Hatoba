@@ -1,8 +1,8 @@
 use hatoba_core::Vault;
 use hatoba_core::model::{
-    AI_TEXT_SIZE_MAX, AI_TEXT_SIZE_MIN, AiModelRef as CoreRef, AiProtocol as CoreProtocol,
-    AiSettings, Item, MAX_CUSTOM_INSTRUCTIONS_BYTES, MAX_ITEM_PLAINTEXT_BYTES, SETTINGS_ID,
-    SearchProvider,
+    AI_TEXT_SIZE_MAX, AI_TEXT_SIZE_MIN, AUTO_COMPACT_LIMIT_MIN, AiModelRef as CoreRef,
+    AiProtocol as CoreProtocol, AiSettings, Item, MAX_CUSTOM_INSTRUCTIONS_BYTES,
+    MAX_ITEM_PLAINTEXT_BYTES, SETTINGS_ID, SearchProvider,
 };
 
 use crate::dto::{AiModelRef, AiSettingsPatch, Clearable};
@@ -117,6 +117,11 @@ pub fn save_ai_settings(v: &mut Vault, patch: &AiSettingsPatch) -> AppResult<boo
         text_size: patch.text_size.map_or(current.text_size, |size| {
             size.clamp(AI_TEXT_SIZE_MIN, AI_TEXT_SIZE_MAX)
         }),
+        auto_compact_limit: match patch.auto_compact_limit {
+            Clearable::Keep => current.auto_compact_limit,
+            Clearable::Clear => None,
+            Clearable::Set(tokens) => Some(tokens.max(AUTO_COMPACT_LIMIT_MIN)),
+        },
     };
     if ai == settings.ai {
         return Ok(false);

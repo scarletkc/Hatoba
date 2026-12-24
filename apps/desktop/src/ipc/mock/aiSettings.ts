@@ -24,7 +24,13 @@ import type {
 const ALL_LEVELS: readonly AiEffort[] = ["low", "medium", "high", "xhigh", "max"];
 
 /** The fields of `AiSettingsPatch` that null clears, as `Clearable` ones in Rust; null leaves the others as they are. */
-const AI_CLEARABLE = ["default_model", "default_effort", "search_provider_id", "judge_model"] as const;
+const AI_CLEARABLE = [
+  "default_model",
+  "default_effort",
+  "search_provider_id",
+  "judge_model",
+  "auto_compact_limit",
+] as const;
 
 const INSTRUCTIONS_DEMO =
   "Answer in the language I write in.\nI use Debian 12 and zsh, and manage services with systemctl.\nWrite <placeholders> for values I need to fill in.";
@@ -229,6 +235,7 @@ export function createAiSettingsMock(): AiSettingsApi {
       providers.length && !flags.has("nojudge") ? { provider_id: "p-anthropic", model_id: "claude-haiku-5-5" } : null,
     memory: true,
     text_size: AI_TEXT_SIZE_DEFAULT,
+    auto_compact_limit: null,
   };
 
   let allowances: AiAllowance[] = [];

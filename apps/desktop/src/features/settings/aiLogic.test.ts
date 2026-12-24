@@ -313,6 +313,7 @@ describe("default model", () => {
       send_terminal_screen: true,
       memory: true,
       text_size: 13,
+      auto_compact_limit: null,
       judge_model: null,
     };
     expect(sanitizeSettings(settings, providers, search)).toEqual(settings);
@@ -331,6 +332,7 @@ describe("default model", () => {
           send_terminal_screen: true,
           memory: true,
           text_size: 13,
+          auto_compact_limit: null,
           judge_model: null,
         },
         providers,
@@ -346,6 +348,7 @@ describe("default model", () => {
       send_terminal_screen: true,
       memory: true,
       text_size: 13,
+      auto_compact_limit: null,
       judge_model: null,
     });
     expect(
@@ -360,6 +363,7 @@ describe("default model", () => {
           send_terminal_screen: true,
           memory: true,
           text_size: 13,
+          auto_compact_limit: null,
           judge_model: null,
         },
         providers,
@@ -379,6 +383,7 @@ describe("default model", () => {
       send_terminal_screen: true,
       memory: true,
       text_size: 13,
+      auto_compact_limit: null,
       judge_model: null,
     };
     expect(changedSettings(base, { ...base })).toBeNull();
@@ -397,6 +402,7 @@ describe("default model", () => {
       send_terminal_screen: true,
       memory: true,
       text_size: 13,
+      auto_compact_limit: null,
       judge_model: null,
     };
     expect(sanitizeSettings(base, providers, search).custom_instructions).toBe("Answer in English.");
@@ -416,6 +422,7 @@ describe("default model", () => {
       send_terminal_screen: false,
       memory: true,
       text_size: 13,
+      auto_compact_limit: null,
       judge_model: null,
     };
     expect(sanitizeSettings(base, providers, search).send_terminal_screen).toBe(false);
@@ -436,6 +443,7 @@ describe("default model", () => {
       send_terminal_screen: true,
       memory: true,
       text_size: 13,
+      auto_compact_limit: null,
       judge_model: judge,
     };
     expect(sanitizeSettings(base, providers, search).judge_model).toEqual(judge);
@@ -472,6 +480,7 @@ describe("default model", () => {
       send_terminal_screen: true,
       memory: true,
       text_size: 13,
+      auto_compact_limit: null,
       judge_model: onJev,
     };
     const clean = sanitizeSettings(base, all, search);
@@ -493,6 +502,7 @@ describe("default model", () => {
       send_terminal_screen: true,
       memory: true,
       text_size: 13,
+      auto_compact_limit: null,
       judge_model: null,
     };
     expect(changedSettings(base, resolveSettings(base, providers, search))).toEqual({
