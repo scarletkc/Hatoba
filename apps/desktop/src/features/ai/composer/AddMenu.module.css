@@ -68,12 +68,38 @@
   background: transparent;
   color: var(--fg);
   text-align: left;
+  /* What a switch that is on and a server's dot look like on the row, which macOS's highlight changes. */
+  --track-on: var(--accent);
+  --knob-on: var(--knob);
+  --dot-ring: none;
 }
 
 .item:hover,
 .item:focus-visible {
   background: var(--fill);
   outline: none;
+}
+
+/* While the keys move the highlight, the row under a resting pointer has none. */
+.byKeys :is(.item, .row):hover:not(:focus-visible) {
+  background: transparent;
+}
+
+/* Highlighted as a Menu's row is. A server's row isn't one: clicking it does nothing, and its colors tell its state. */
+:root[data-platform="macos"]
+  .item:not(.itemStatic, .itemDisabled):is(.popover:not(.byKeys) :hover, :focus-visible, :has(:focus-visible)) {
+  --fg: var(--fg-on-accent);
+  --fg2: var(--fg-on-accent);
+  /* A switch's track: darker than the row while off, white with an accent knob while on. */
+  --fill2: var(--accent-pressed);
+  --track-on: var(--fg-on-accent);
+  --knob-on: var(--accent);
+  --dot-ring: 0 0 0 1px var(--fg-on-accent);
+  background: var(--accent);
+}
+
+:root[data-platform="macos"] .item {
+  transition: none;
 }
 
 .itemDisabled,
@@ -138,6 +164,7 @@
   height: 6px;
   border-radius: 50%;
   background: var(--red);
+  box-shadow: var(--dot-ring);
 }
 
 /* A skill's description: two lines at most, all of it in the item's tooltip. */
@@ -162,6 +189,11 @@
 .itemSwitch {
   flex: none;
   display: inline-flex;
+}
+
+.itemSwitch > [aria-checked="true"] {
+  --knob: var(--knob-on);
+  background: var(--track-on);
 }
 
 .note {

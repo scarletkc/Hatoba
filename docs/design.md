@@ -66,6 +66,12 @@ The code font is for what people type or copy as it stands: commands, addresses,
 types. Words, names, counts, sizes and the app's own shortcuts are in the UI font, and only a tooltip
 puts its shortcut in a box.
 
+The highlighted row of a menu, and of a list that completes what is typed, looks as in the system's own
+menus: on macOS the accent color with everything on the row in white, on Windows and Linux the neutral
+`--fill`. `Menu` does this itself. A completion list with rows of its own puts
+`overlayStyles.completionActive` on the row, which also turns the text tokens white inside it, so take
+the colors of what the row holds from `--fg`, `--fg2` and `--fg3`.
+
 ## Layout
 
 Space things apart with `gap` and the `--space-*` steps, round corners with the `--radius-*` step for

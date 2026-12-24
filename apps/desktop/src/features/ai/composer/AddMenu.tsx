@@ -4,7 +4,9 @@ import {
   useMemo,
   useRef,
   useState,
+  type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -263,6 +265,21 @@ function Popover({
     (items(el)[0] ?? el).focus({ preventScroll: true });
   }, []);
 
+  // One highlight, from the pointer or the arrow keys alike, as in Menu: the focus follows the pointer, so the keys go
+  // on from its row and Enter runs that row.
+  const [byKeys, setByKeys] = useState(false);
+  const onMouseMove = (e: ReactMouseEvent<HTMLDivElement>) => {
+    const el = ref.current;
+    // A pressed button is selecting text, such as a server's error.
+    if (!el || e.buttons) return;
+    const at = items(el).find((x) => x.closest(`.${s.item}, .${s.row}`)?.contains(e.target as Node));
+    if (at !== document.activeElement) at?.focus({ preventScroll: true });
+    // Last, because moving the focus runs onFocus.
+    setByKeys(false);
+  };
+  // Not only ↑ and ↓ move it: → and Enter open a list, whose first row takes the focus.
+  const onFocus = (e: ReactFocusEvent<HTMLDivElement>) => setByKeys(e.target.matches(":focus-visible"));
+
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const el = ref.current;
     if (!el || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
@@ -280,9 +297,11 @@ function Popover({
       role="dialog"
       aria-label={label}
       tabIndex={-1}
-      className={cx(s.popover, overlayStyles.popIn)}
+      className={cx(s.popover, byKeys && s.byKeys, overlayStyles.popIn)}
       style={pos}
       onKeyDown={onKeyDown}
+      onFocus={onFocus}
+      onMouseMove={onMouseMove}
     >
       {children(onClose)}
     </div>,

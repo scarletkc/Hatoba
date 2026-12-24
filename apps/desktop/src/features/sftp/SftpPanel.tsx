@@ -20,9 +20,11 @@ import {
   isImeEvent,
   toast,
   useMenu,
+  type MenuAnchor,
   type MenuEntry,
 } from "@hatoba/ui";
 import { reuseByKey } from "@/app/data";
+import { textFieldOf } from "@/app/editEntries";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
 import { formatBytes, formatDate, useT } from "@/i18n";
@@ -30,6 +32,7 @@ import { api } from "@/ipc/api";
 import type { AppError, FileEntry } from "@/ipc/types";
 import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
+import { openItemMenuByKey } from "@/lib/itemMenuKey";
 import { boxDrag, focusListOnPress, useListPointer, type DragFor } from "@/lib/listPointer";
 import { PanelResizer, usePanelWidth } from "@/lib/PanelResizer";
 import { isMac } from "@/lib/platform";
@@ -395,8 +398,14 @@ export function SftpPanel({ tabId, sessionId, hostId, hostName, active }: Props)
   );
 
   const showMenu = (e: MouseEvent, entry: FileEntry | null) => {
+    // The field of a name being typed has the app's menu for text fields.
+    if (textFieldOf(e.target)) return;
     e.preventDefault();
     e.stopPropagation();
+    openMenu(entry, { x: e.clientX, y: e.clientY });
+  };
+
+  const openMenu = (entry: FileEntry | null, at: MenuAnchor) => {
     const several = entry !== null && selected.length > 1 && selectedSet.has(entry.path);
     if (!entry) selectNone();
     else if (!several) pickWith(entry.path, ALONE);
@@ -443,7 +452,7 @@ export function SftpPanel({ tabId, sessionId, hostId, hostName, active }: Props)
         ...common.slice(0, 1),
       ]);
     }
-    menu.openAt({ x: e.clientX, y: e.clientY });
+    menu.openAt(at);
   };
 
   // The rows reach these through a ref, so the memoized rows keep the same props and still act on the current state.
@@ -472,6 +481,11 @@ export function SftpPanel({ tabId, sessionId, hostId, hostName, active }: Props)
       e.stopPropagation();
       return;
     }
+    const openRowMenu = (path: string, at: MenuAnchor) => {
+      const entry = entries.find((x) => x.path === path);
+      if (entry) openMenu(entry, at);
+    };
+    if (openItemMenuByKey(e, listRef.current, focus, openRowMenu)) return;
     const mac = isMac(platform);
     const picked = entries.filter((x) => selectedSet.has(x.path));
     const only = picked.length === 1 ? picked[0] : undefined;

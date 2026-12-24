@@ -504,7 +504,13 @@ function MenuPopover({
             data-key={row.key}
             role={row.pick ? "option" : "presentation"}
             aria-selected={row.pick ? selected : undefined}
-            className={cx(s.row, selected && s.active, !row.pick && s.info, row.plain && s.plain)}
+            className={cx(
+              s.row,
+              selected && s.active,
+              selected && overlayStyles.completionActive,
+              !row.pick && s.info,
+              row.plain && s.plain,
+            )}
             onMouseMove={() => row.pick && onHover(row.key)}
             onClick={() => row.pick && onPick(row)}
           >
