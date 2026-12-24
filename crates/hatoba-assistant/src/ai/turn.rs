@@ -725,7 +725,8 @@ impl AiManager {
     }
 
     /// Tells a retried turn what changed since the message that has no answer yet: an MCP tool or a
-    /// skill turned on or off, the day, the connection, the instructions or the host's notes.
+    /// skill turned on or off, the day, the model, the connection, the instructions or the host's
+    /// notes.
     async fn relist(&self, vault: &SharedVault, conversation_id: &str, turn: &Turn) {
         let offer = self.0.mcp.offer(vault, &turn.context, &turn.cancel).await;
         let v = lock(vault);

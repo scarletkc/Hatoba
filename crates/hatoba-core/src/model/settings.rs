@@ -176,6 +176,10 @@ pub struct AiSettings {
     /// `None` (absent) until the user chooses one, and Auto is unavailable until then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub judge_model: Option<AiModelRef>,
+    /// Hatoba's own small requests, such as a conversation's title, go to it. `None` (absent) is
+    /// the conversation's model.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quick_model: Option<AiModelRef>,
     /// On by default, also for settings written before it existed.
     pub memory: bool,
     /// [`AI_TEXT_SIZE_DEFAULT`] for settings written before it existed.
@@ -212,6 +216,7 @@ impl Default for AiSettings {
             custom_instructions: String::new(),
             send_terminal_screen: true,
             judge_model: None,
+            quick_model: None,
             memory: true,
             text_size: AI_TEXT_SIZE_DEFAULT,
             auto_compact_limit: None,

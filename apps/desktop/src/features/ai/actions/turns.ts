@@ -38,7 +38,7 @@ import {
 } from "../turn";
 import { extraId } from "./attach";
 import { aiErrorMessage, turnContext, unlocked } from "./context";
-import { loadHistory } from "./conversations";
+import { generateTitle, loadHistory } from "./conversations";
 import { fileChangeDiff } from "./fileChanges";
 import { giveBackQueued, joinFits, putBack, putBackDraft, putBackNewDraft, queueMessage, takeInput } from "./queued";
 import { revertChange, reverting, revertSession } from "./reverts";
@@ -133,6 +133,7 @@ export async function sendMessage(slotId: string, raw: string): Promise<boolean>
     const started = await api.ai_send({ conversation_id: slot.conversationId, text, context }, runner.onEvent);
     const conv = started.conversation;
     runner.started(conv.id);
+    if (!convId) generateTitle(conv.id, context);
     if (useAi.getState().history) void loadHistory();
     if (runner.gone) {
       // The vault locked, or the tab closed, meanwhile. A new conversation left in the background has no slot to
@@ -204,6 +205,8 @@ export async function retryTurn(slotId: string) {
   patchSlot(slotId, { turn: newTurn(), outcome: null, effortIgnored: false });
   try {
     await api.ai_retry(id, context, runner.onEvent);
+    // What failed the first message, such as a provider that was down, failed its title too.
+    if (slot.entries.filter((e) => e.role === "user").length === 1) generateTitle(id, context);
   } catch (e) {
     runner.dispose();
     settleFailedStart(id);

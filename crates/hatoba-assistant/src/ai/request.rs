@@ -5,7 +5,7 @@ use hatoba_ai::chat::ToolDef;
 use hatoba_ai::entry::{AiEntry, EntryBody};
 use hatoba_ai::models::known_model;
 use hatoba_ai::provider::{AuthHeader, Effort, ModelSpec, Protocol, ProviderConfig};
-use hatoba_ai::tools::{self, PromptContext, PromptModel, PromptTools, ToolSet};
+use hatoba_ai::tools::{self, PromptContext, PromptTools, ToolSet};
 use hatoba_core::Vault;
 use hatoba_core::model::{
     AiEffort as CoreEffort, AiModel as CoreModel, AiProtocol as CoreProtocol, AiProvider, Item,
@@ -171,16 +171,7 @@ pub(super) fn prompt(
     context: &AiTurnContext,
     fallback: Option<PromptTools>,
 ) -> (String, Vec<ToolDef>) {
-    let provider = v.get(&context.provider_id).and_then(Item::as_ai_provider);
-    let model_name = provider
-        .and_then(|p| p.models.iter().find(|m| m.id == context.model_id))
-        .map_or("", |m| m.name.as_str());
     let system = tools::system_prompt(&PromptContext {
-        model: PromptModel {
-            id: &context.model_id,
-            name: model_name,
-            provider: provider.map_or("", |p| p.name.as_str()),
-        },
         memory: memory::on(v),
         tools: fallback.unwrap_or(PromptTools::All),
     });
@@ -247,6 +238,31 @@ pub(super) fn resolve_model(
         provider_config(provider_id, provider),
         model_spec(provider, model),
     ))
+}
+
+pub(super) struct QuickModel {
+    pub(super) provider_id: String,
+    pub(super) provider: ProviderConfig,
+    pub(super) model: ModelSpec,
+}
+
+/// The model of Hatoba's own small requests: `Settings.ai.quick_model`, or the one of `context`
+/// while none is chosen, or the chosen one is gone or cannot chat.
+pub(super) fn quick_model(v: &Vault, context: &AiTurnContext) -> Result<QuickModel, String> {
+    let resolved = |provider_id: &str, model_id: &str| {
+        let (provider, model) = resolve_model(v, provider_id, model_id)?;
+        Ok(QuickModel {
+            provider_id: provider_id.to_owned(),
+            provider,
+            model,
+        })
+    };
+    v.settings()
+        .ai
+        .quick_model
+        .and_then(|m| resolved(&m.provider_id, &m.model_id).ok())
+        .filter(|m: &QuickModel| m.provider.protocol != Protocol::SystemOne)
+        .map_or_else(|| resolved(&context.provider_id, &context.model_id), Ok)
 }
 
 /// What the row leaves unknown comes from models.dev for the provider's protocol, so a model
