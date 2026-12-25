@@ -3,6 +3,7 @@ import { assistantUnfinished } from "@/features/ai/store";
 import { formatBytes, t, useT, type MessageKey, type Params } from "@/i18n";
 import type { AppError } from "@/ipc/types";
 import { cx } from "@/lib/cx";
+import { getConnections } from "@/session/connections";
 import { useTransfers } from "@/session/transfers";
 import { useTabs } from "./tabs";
 import { useUpdate, type Install } from "./update";
@@ -12,11 +13,13 @@ import s from "./UpdateDialog.module.css";
 export function confirmInstall(version: string): Promise<boolean> {
   // One line per count, so that each picks its own plural form.
   const sessions = useTabs.getState().tabs.filter((tab) => tab.status === "connected").length;
+  // They run without a session too, and nothing starts them again after the restart.
+  const forwards = getConnections().reduce((n, connection) => n + connection.forwards.length, 0);
   const transfers = useTransfers
     .getState()
     .items.filter((item) => item.state === "running" || item.state === "waiting").length;
   const assistant = assistantUnfinished();
-  if (sessions === 0 && transfers === 0 && !assistant) return Promise.resolve(true);
+  if (sessions === 0 && forwards === 0 && transfers === 0 && !assistant) return Promise.resolve(true);
   return confirm({
     title: t("settings.about.install.title", { version }),
     body: (
@@ -24,6 +27,11 @@ export function confirmInstall(version: string): Promise<boolean> {
         {sessions > 0 && (
           <span className={cx(s.consequence, overlayStyles.dialogText)}>
             <WordBreaks>{t("settings.about.install.sessions", { n: sessions })}</WordBreaks>
+          </span>
+        )}
+        {forwards > 0 && (
+          <span className={cx(s.consequence, overlayStyles.dialogText)}>
+            <WordBreaks>{t("settings.about.install.forwards", { n: forwards })}</WordBreaks>
           </span>
         )}
         {transfers > 0 && (

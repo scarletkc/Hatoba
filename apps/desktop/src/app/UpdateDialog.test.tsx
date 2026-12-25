@@ -2,6 +2,13 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appError } from "@/ipc/api";
+import type { HostConnectionView } from "@/ipc/types";
+
+const ssh = vi.hoisted(() => ({ connections: [] as HostConnectionView[] }));
+vi.mock("@/session/connections", async (importActual) => ({
+  ...(await importActual<typeof import("@/session/connections")>()),
+  getConnections: () => ssh.connections,
+}));
 
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -35,6 +42,7 @@ beforeEach(() => {
   useUpdate.setState({ asked: null, install: null });
   useTabs.setState({ tabs: [] });
   useAi.setState({ slots: {} });
+  ssh.connections = [];
   const root = createRoot(document.createElement("div"));
   unmount = () => act(() => root.unmount());
   act(() =>
@@ -103,6 +111,25 @@ describe("UpdateDialog", () => {
     expect(installUpdate).not.toHaveBeenCalled();
     await act(async () => button("Restart and Update")!.click());
     expect(installUpdate).toHaveBeenCalledWith("0.2.0");
+  });
+
+  it("asks before an install that would stop port forwards, without any session", async () => {
+    const connection = (forwards: number) =>
+      ({ host_id: `h${forwards}`, forwards: Array.from({ length: forwards }, () => ({})) }) as HostConnectionView;
+    ssh.connections = [connection(0)];
+    expect(await confirmInstall("0.2.0")).toBe(true);
+
+    for (const [connections, text] of [
+      [[connection(1)], "Your running port forward will stop."],
+      [[connection(1), connection(2)], "Your 3 running port forwards will stop."],
+    ] as const) {
+      ssh.connections = [...connections];
+      let answer: Promise<boolean>;
+      act(() => void (answer = confirmInstall("0.2.0")));
+      expect(dialog()?.textContent).toContain(text);
+      act(() => button("Cancel")!.click());
+      expect(await answer!).toBe(false);
+    }
   });
 
   it("asks before an install that would cut off the assistant, without any session", async () => {
