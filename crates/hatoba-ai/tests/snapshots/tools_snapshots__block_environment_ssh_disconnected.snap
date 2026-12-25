@@ -1,9 +1,9 @@
 ---
 source: crates/hatoba-ai/tests/tools_snapshots.rs
-expression: "environment_block(&Environment\n{\n    date: \"2026-12-24\", model: Model\n    {\n        id: \"claude-opus-5-5\", name: \"Claude Opus 5.5\", provider: \"Anthropic\",\n    }, host_name: Some(\"prod-db\"), host_user: Some(\"ops\"), session,\n})"
+expression: "environment_block(&Environment\n{\n    date: \"2026-12-24\", time_zone: Some(\"Europe/Berlin\"), model: Model\n    {\n        id: \"claude-opus-5-5\", name: \"Claude Opus 5.5\", provider: \"Anthropic\",\n    }, host_name: Some(\"prod-db\"), host_user: Some(\"ops\"), session,\n})"
 ---
 <environment>
-Today's date is 2026-12-24.
+Today's date is 2026-12-24 in the user's time zone, Europe/Berlin.
 You are the model "Claude Opus 5.5" (claude-opus-5-5), which Hatoba asks for through the provider "Anthropic".
 This conversation's session is over SSH to the host "prod-db" as the user "ops", but it is not connected now, so read_terminal, send_input, run_command, read_file, edit_file, write_file, grep and glob fail until the user reconnects it.
 </environment>

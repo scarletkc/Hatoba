@@ -475,7 +475,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     const provider = (await deps.providers()).find((p) => p.id === context.provider_id);
     const model = provider?.models.find((m) => m.id === context.model_id);
     const lines = [
-      `Today's date is ${new Date().toLocaleDateString("sv")}.`,
+      `Today's date is ${new Date().toLocaleDateString("sv")} in the user's time zone, ${Intl.DateTimeFormat().resolvedOptions().timeZone}.`,
       `You are the model "${model?.name || context.model_id}" (${context.model_id}), which Hatoba asks for through the provider "${provider?.name ?? ""}".`,
     ];
     if (!context.tab)
