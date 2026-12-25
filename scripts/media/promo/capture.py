@@ -97,8 +97,8 @@ def main():
             out = OUT / lang
             out.mkdir(parents=True, exist_ok=True)
 
-            def page(query="", width=1240):
-                ctx = browser.new_context(viewport={"width": width, "height": 660}, locale=label["browser"], color_scheme="dark")
+            def page(query="", width=1160, height=614):
+                ctx = browser.new_context(viewport={"width": width, "height": height}, locale=label["browser"], color_scheme="dark")
                 ctx.add_init_script(PREFS)
                 pg = ctx.new_page()
                 pg.goto(args.url + "/" + query)
@@ -120,7 +120,7 @@ def main():
             pg.wait_for_timeout(1500)
             save(pg, "sftp")
 
-            pg = page("?ai=showcase", 1400)
+            pg = page("?ai=showcase", 1400, 660)
             pg.get_by_text("prod-api-tokyo", exact=True).first.dblclick()
             pg.wait_for_timeout(1500)
             pg.get_by_label(re.compile("^" + re.escape(label["show_ai"]))).click()

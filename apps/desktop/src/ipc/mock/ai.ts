@@ -252,7 +252,9 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
       await delay(1500);
       need(id);
       if (!fromMessage()) return null;
-      const title = say("Server status check", "检查服务器状态", "サーバーの状態を確認", "檢查伺服器狀態");
+      const title = flags.has("showcase")
+        ? say("Fix nginx 502", "修复 nginx 502", "nginx の 502 を修正", "修復 nginx 502")
+        : say("Server status check", "检查服务器状态", "サーバーの状態を確認", "檢查伺服器狀態");
       c.view = { ...c.view, title, updated_at: Date.now() };
       return view(c);
     },
