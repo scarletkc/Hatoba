@@ -101,6 +101,7 @@ function Conversations({ ids, plain }: { ids: string[]; plain?: boolean }) {
 export function useTrayMenu() {
   const locale = useT().locale;
   const unlocked = useApp((st) => st.phase === "unlocked");
+  const appearance = useApp((st) => st.prefs.appearance);
   const update = useUpdateLabel();
   useEffect(() => {
     const label = (key: "tray.open" | "tray.lock" | "tray.quit") => translate(locale, key);
@@ -117,9 +118,10 @@ export function useTrayMenu() {
         stop_forward: translate(locale, "terminal.fwd.stop"),
         on_server: translate(locale, "terminal.fwd.onServer", { addr: "{addr}" }),
         socks_proxy: translate(locale, "terminal.fwd.socks"),
+        appearance,
       })
       .catch(() => {});
-  }, [locale, unlocked, update]);
+  }, [locale, unlocked, update, appearance]);
 
   // The backend has already brought the window back.
   useBackendEvent("tray://update", () => void offerInstall());

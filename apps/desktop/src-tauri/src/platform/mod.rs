@@ -6,6 +6,8 @@ pub mod idle;
 #[cfg(target_os = "linux")]
 pub mod linux_chrome;
 pub mod login_shell;
+#[cfg(windows)]
+pub mod native_menu;
 pub mod power;
 pub mod secrets;
 pub mod system;

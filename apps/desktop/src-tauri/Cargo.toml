@@ -92,8 +92,13 @@ window-vibrancy = "0.8"
 # The user's PATH in HKCU\Environment.
 winreg = "0.56"
 windows = { version = "0.62", features = [
+  "Win32_Graphics_Gdi",
+  "Win32_UI_Accessibility",
+  "Win32_UI_Controls",
+  "Win32_UI_HiDpi",
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_Globalization",
+  "Win32_System_LibraryLoader",
   "Win32_System_Power",
   "Win32_System_SystemInformation",
   "Win32_UI_Shell",

@@ -3116,6 +3116,8 @@ export type TrayMenuInput = {
 	/**  Where a remote forward listens, with `{addr}` for its address on the server. */
 	on_server: string,
 	socks_proxy: string,
+	/**  The menu's theme on Windows. Elsewhere the desktop draws the menu in its own. */
+	appearance: Appearance,
 };
 
 export type TrayUpdateEvent = null;
