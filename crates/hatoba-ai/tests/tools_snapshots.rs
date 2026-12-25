@@ -86,6 +86,7 @@ fn environment_block_snapshots() {
             format!("block_environment_{label}"),
             environment_block(&Environment {
                 date: "2026-12-24",
+                time_zone: Some("Europe/Berlin"),
                 model: Model {
                     id: "claude-opus-5-5",
                     name: "Claude Opus 5.5",

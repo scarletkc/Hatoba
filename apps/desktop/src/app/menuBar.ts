@@ -8,7 +8,7 @@ import { isEcho } from "./keyEcho";
 import type { ShortcutAction, ZoomAction } from "./shortcuts";
 import { useSidebarShown } from "./sidebarLayout";
 import { useApp } from "./store";
-import { useUpdateBusy, useUpdateLabel } from "./update";
+import { useUpdateBusy, useUpdateLabel, useUpdateRunning } from "./update";
 
 /** The menu items that do what a shortcut does. */
 export const COMMANDS: Partial<Record<AppMenuAction, ShortcutAction>> = {
@@ -39,6 +39,7 @@ export interface MenuBarState {
   forward: boolean;
   /** The label of the item that installs the newer release a check found. */
   update: string | null;
+  updating: boolean;
   busy: boolean;
   sidebarShown: boolean;
   aiOpen: boolean;
@@ -71,7 +72,7 @@ export function menuBar(locale: Locale, st: MenuBarState): AppMenuInput {
           SEPARATOR,
           action("settings", t("sidebar.settings")),
           st.update
-            ? action("update", st.update, st.unlocked)
+            ? action("update", st.update, st.unlocked && !st.updating)
             : action("check_updates", t("settings.about.check"), st.unlocked && !st.busy),
           action("lock", t("sidebar.lock")),
           SEPARATOR,
@@ -163,15 +164,16 @@ export function useMenuBar() {
   const platform = useApp((st) => st.info.platform);
   const unlocked = useApp((st) => st.phase === "unlocked");
   const update = useUpdateLabel();
+  const updating = useUpdateRunning();
   const busy = useUpdateBusy();
   const sidebarShown = useSidebarShown();
   const aiOpen = useApp((st) => st.prefs.ai_panel_open);
   const { onHome, back, forward } = useMenuBarPlace();
   useEffect(() => {
     if (platform !== "macos") return;
-    const state = { unlocked, onHome, back, forward, update, busy, sidebarShown, aiOpen };
+    const state = { unlocked, onHome, back, forward, update, updating, busy, sidebarShown, aiOpen };
     api.app_menu_set(menuBar(locale, state)).catch(() => {});
-  }, [platform, locale, unlocked, onHome, back, forward, update, busy, sidebarShown, aiOpen]);
+  }, [platform, locale, unlocked, onHome, back, forward, update, updating, busy, sidebarShown, aiOpen]);
 
   // The backend has already brought the window back.
   useBackendEvent("app-menu://action", ({ action }) => {

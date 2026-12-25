@@ -61,6 +61,16 @@ pub(super) fn setup_notes(
     .concat()
 }
 
+/// The name of the zone `chrono::Local` takes the date from. On Unix it follows `TZ`, which can
+/// also be a rule or a file without a name and which `iana_time_zone` ignores, so the date then
+/// goes without a name rather than with the wrong one.
+pub(super) fn time_zone() -> Option<String> {
+    if cfg!(unix) && std::env::var_os("TZ").is_some() {
+        return None;
+    }
+    iana_time_zone::get_timezone().ok()
+}
+
 fn environment_note(v: &Vault, context: &AiTurnContext, server_id: Option<&str>) -> String {
     let host = context.host_id.as_deref().and_then(|id| saved_host(v, id));
     let provider = v.get(&context.provider_id).and_then(Item::as_ai_provider);
@@ -95,6 +105,7 @@ fn environment_note(v: &Vault, context: &AiTurnContext, server_id: Option<&str>)
     };
     tools::environment_block(&Environment {
         date: &chrono::Local::now().format("%Y-%m-%d").to_string(),
+        time_zone: time_zone().as_deref(),
         model: Model {
             id: &context.model_id,
             name: model.map_or("", |m| m.name.as_str()),

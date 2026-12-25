@@ -177,8 +177,8 @@ impl AiManager {
 }
 
 /// The panel sends the screen's last lines (`SCREEN_TAIL_LINES` in
-/// `features/ai/terminalText.ts`); this only bounds what it sends, so a larger screen from the
-/// WebView never reaches the judge.
+/// `features/ai/terminal/terminalText.ts`); this only bounds what it sends, so a larger screen
+/// from the WebView never reaches the judge.
 const MAX_SCREEN_TAIL_LINES: usize = 10;
 const MAX_SCREEN_TAIL_CHARS: usize = 2_000;
 

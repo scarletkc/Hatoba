@@ -58,6 +58,7 @@ export default defineMessages({
     "tray.lock": "锁定",
     "tray.quit": "退出 Hatoba",
     "tray.update": "更新到 v{version}",
+    "tray.updateDownloading": "正在下载 v{version}…",
     "tray.updateRestart": "重启并更新到 v{version}",
 
     "appMenu.button": "菜单",
@@ -305,6 +306,7 @@ export default defineMessages({
     "tray.lock": "Lock",
     "tray.quit": "Quit Hatoba",
     "tray.update": "Update to v{version}",
+    "tray.updateDownloading": "Downloading v{version}…",
     "tray.updateRestart": "Restart and Update to v{version}",
 
     "appMenu.button": "Menu",
@@ -576,6 +578,7 @@ export default defineMessages({
     "tray.lock": "ロック",
     "tray.quit": "Hatoba を終了",
     "tray.update": "v{version} にアップデート",
+    "tray.updateDownloading": "v{version} をダウンロードしています…",
     "tray.updateRestart": "再起動して v{version} にアップデート",
 
     "appMenu.button": "メニュー",
@@ -845,6 +848,7 @@ export default defineMessages({
     "tray.lock": "鎖定",
     "tray.quit": "結束 Hatoba",
     "tray.update": "更新至 v{version}",
+    "tray.updateDownloading": "正在下載 v{version}…",
     "tray.updateRestart": "重新啟動並更新至 v{version}",
 
     "appMenu.button": "選單",

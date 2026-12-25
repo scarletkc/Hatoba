@@ -100,7 +100,7 @@ each item → AES-256-GCM(vault_key)
 ```
 
 - Every encryption generates a new random nonce.
-- The AAD is the UTF-8 string `hatoba/item/v1/{item_id}`, so ciphertext moved onto a different item fails to decrypt.
+- The AAD of an item is the UTF-8 string `hatoba/item/v1/{item_id}`, so ciphertext moved onto a different item fails to decrypt. A device name has `hatoba/device/v1/{device_id}`, `protected_vault_key` has `hatoba/vault-key/v1`, and `recovery_vault_key` has `hatoba/recovery-vault-key/v1`.
 - The plaintext is the item's JSON (§5.1), which includes the `type` field. **The item type never appears in plaintext in any storage.**
 
 ### 4.3 Runtime security
@@ -163,7 +163,7 @@ The columns the server stores are defined by the migrations in §5.3, where item
 - Something an older version must not misread gets a type of its own rather than a new variant of an existing one: Telnet and serial hosts are `telnet_host` and `serial_host` items, not protocols on `host`, so a version that lacks these types skips them instead of reading them as SSH hosts.
 - A value an older version does not know in a field that has no fallback, such as a key's `algorithm`, makes the whole item unreadable to that version. It skips the item and keeps the row, as it does for an item type it lacks.
 - An item's envelope must stay under the Worker's 64 KB limit (§6.2). Items that can grow past it are split (AI conversation entries, §13.7) or limited where the user edits them.
-- Device-local data such as the last connection time, the window size, and the port of a serial host is **not synced**. Otherwise every connection would cause a write and a potential conflict.
+- Device-local data such as the last connection time, the panel widths, and the port of a serial host is **not synced**. Otherwise every connection would cause a write and a potential conflict.
 
 `terminal.right_click` and `terminal.confirm_multiline_paste` in the settings item were device-local in earlier versions. Each device moves its own values once into those fields while they are still absent: right after unlock with sync off, and with sync on only after the first successful sync round, so the move changes the latest settings the server had and does not outdate edits other devices had uploaded (§6.4).
 
@@ -181,7 +181,7 @@ The database holds device-local data (the device ID, the sync cursor, the local 
 
 - `MIGRATIONS` in `crates/hatoba-core/src/store.rs` defines the tables. A schema change adds a migration and never edits an existing one. Device-local columns and tables (`LOCAL_COLUMNS`, `LOCAL_TABLES`) are added without changing the schema version, which the synced vault shares.
 - The database holds no secret and no host name in plaintext. Items are §4.2 envelopes, and device-local data that names hosts or holds secrets is sealed under the vault key: the recent quick-connect targets, the AI approvals saved on this device, this device's ChatGPT sessions, the command history, and the AI file snapshots. The logs do name the hosts connected to (§4.3).
-- The sync session token, the Cloudflare API token of D1 direct mode, and vault_key wrapped by the PIN key (while the PIN works after a restart) live in the system credential store (Windows Credential Manager, the macOS Keychain, or the Secret Service on Linux). They are never written to SQLite and never synced. The Cloudflare sign-in or API token for in-app deployment and the setup token are not stored anywhere (§6.7).
+- The sync session token, the Cloudflare API token of D1 direct mode, vault_key wrapped by the PIN key (while the PIN works after a restart), and vault_key wrapped for Windows Hello live in the system credential store (Windows Credential Manager, the macOS Keychain, or the Secret Service on Linux). They are never written to SQLite and never synced. The Cloudflare sign-in or API token for in-app deployment and the setup token are not stored anywhere (§6.7).
 
 ### 5.3 D1 schema
 
@@ -293,7 +293,7 @@ Incremental pull by `seq`: the items with `seq > since`, in `seq` order. `since`
 - At most 100 changes per request, and more return `413 too_many_changes`. The same `id` cannot appear twice in one request.
 - Structural errors (missing fields, wrong types, invalid IDs, `deleted` inconsistent with `envelope`, duplicate IDs) make the **whole request** return `400`, and nothing is written.
 
-Each change is one D1 batch, which D1 runs as a transaction: it first sets `meta.seq` to one more than the larger of `meta.seq` and the highest item `seq`, then inserts the item with `revision = 1` (a create, `ON CONFLICT(id) DO NOTHING`) or updates it with `revision = revision + 1` and the new `seq` where `revision` equals `base_revision`. Zero affected rows is a conflict, and the server returns the item's row.
+The valid changes of a request are one D1 batch, which D1 runs as a transaction: it raises `meta.seq`, starting from the larger of `meta.seq` and the highest item `seq`, and gives each change a `seq` of its own. A create gets `revision = 1`, and an update raises `revision` by one. A create of an item that exists, or an update whose `base_revision` is not the item's `revision`, is a conflict: it changes nothing, and the server returns the item's row.
 
 `results` follow the request order:
 
@@ -472,11 +472,11 @@ An upgrade runs the same deployment, with a sign-in or an API token: it requires
 - Ctrl+wheel over a terminal changes its font size, also while a program reads the mouse, as in Windows Terminal; nothing else zooms on the wheel, since a stray Ctrl+wheel or touchpad pinch would resize the whole window. The interface zoom is kept per device, because the right size depends on the screen.
 - Resource usage is read by a script sent on the stdin of `sh -s` over the session's own connection, so nothing is installed on the server and the login shell only has to start `sh`. It runs only while the readout is shown and the vault is unlocked, and a server whose identification string names another system is not asked.
 - Command suggestions read the command from the screen when Enter goes to the shell, not from the keys, so nothing the shell does not echo, such as a password, is kept. A command that starts with a space is left out, as `HISTCONTROL=ignorespace` leaves it out of the shell's history, and a line that ends with a word such as Password, Token, Secret, or Key before `>` is no prompt. The history is kept per device, sealed, and not synced (§5.2). The server's own history is read once per session, and removing a command removes it from Hatoba's copy, never from the server's files. Where the shell draws its own suggestion, as fish, zsh-autosuggestions, and PSReadLine do, Hatoba draws none.
-- Shell integration reads the marks of OSC 133 and VS Code's OSC 633 and the directory of OSC 7 when a shell sends them. Hatoba types nothing into an SSH, Telnet, or serial shell and changes no startup file on a server to get them. The local shells it starts load its integration script after the user's own startup files, as VS Code does.
+- A design that isn't built ([#270](https://github.com/scarletkc/Hatoba/issues/270), [#364](https://github.com/scarletkc/Hatoba/issues/364)): shell integration reads the marks of OSC 133 and VS Code's OSC 633 and the directory of OSC 7 when a shell sends them. Hatoba types nothing into an SSH, Telnet, or serial shell and changes no startup file on a server to get them. The local shells it starts load its integration script after the user's own startup files, as VS Code does.
 
 ### 7.3 SFTP
 
-- **Edit** opens a remote file in an editor on this computer. Scripts, programs, installers, shortcuts, and web pages always open in the platform's text editor, since the system's app for them would run the copy.
+- **Edit** opens a remote file in an editor on this computer. Scripts, programs, installers, shortcuts, and web pages open in the platform's text editor unless the user chose an editor, since the system's app for them would run the copy.
 - A save is uploaded once it has stayed unchanged for half a second (editors write in steps) and differs from what the server has. When the remote file's size or modification time changed since the last download or upload, the user chooses to overwrite or discard.
 - The upload goes through a temporary `.part` file that gets the file's owner, group, and permission bits before any content goes in, and then replaces the file, so a script keeps its execute bit and a `chmod` made on the server meanwhile stays. When the `.part` file cannot be made or cannot get the owner and group, the content is written into the file itself, once the open file is checked to be the one the upload compared and not a symlink put in its place. A symlink is resolved when the file opens, so the link stays a link.
 - Nothing uploads behind the lock screen. The local copies are deleted when editing ends, when the session closes, and when Hatoba quits, and copies a crash left are deleted at the next start.
@@ -499,7 +499,7 @@ A local terminal session runs a shell of this computer next to the SSH sessions,
 
 - Telnet hosts are items of their own (§5.1), and the editor says that Telnet is not encrypted.
 - On port 23 the client opens the option negotiation, as PuTTY does; on another port it waits for the server, as the `telnet` command does, so a service such as SMTP gets no Telnet commands. An option is answered only when its state changes, so negotiation never loops (RFC 854).
-- The saved user name and password are typed only at a matching prompt that ends the output, each once. Typing stops once the password is typed, after the user's own Enter, two minutes after connecting, or on lock, so a later `su`, `enable`, or `sudo` never gets the password. A prompt that comes back after a wrong password is left to the user.
+- The saved user name and password are typed only at a matching prompt that ends the output, each once. Typing stops once the password is typed, at the user's second Enter or the first one after the saved user name was typed, two minutes after connecting, or on lock, so a later `su`, `enable`, or `sudo` never gets the password. A prompt that comes back after a wrong password is left to the user.
 - Of the AI assistant's tools for the session, only `read_terminal` and `send_input` work in a Telnet session, as Telnet has no exec channel or file access.
 
 ### 7.7 Serial
@@ -516,13 +516,13 @@ A local terminal session runs a shell of this computer next to the SSH sessions,
 ### 8.1 Vault
 
 - The recovery code is shown once, and setup continues only after the user confirms it is saved.
-- An encrypted backup is a single file in the envelope format (§4.2). It includes `recovery_auth`, encrypted with the vault key, because setting up sync uploads it (§6.2); a vault restored from a file without it needs a new recovery code first. A plaintext export, and viewing a private key, ask for the master password again.
+- An encrypted backup is a single JSON file whose items are envelopes (§4.2). It includes `recovery_auth`, encrypted with the vault key, because setting up sync uploads it (§6.2); a vault restored from a file without it needs a new recovery code first. Any plaintext export or view of a private key must ask for the master password again.
 
 ### 8.2 Hosts
 
 - A saved host password shows as a fixed number of dots, whatever its length, until the user presses Show, which, like Copy Password, asks for nothing more while the vault is unlocked. Typing in the field, over the dots or over the shown password, replaces it on save, and an emptied field saves none, for SSH and Telnet hosts alike. A saved proxy password, an API key, and an MCP header value show only as **Saved**: they can be replaced, never viewed.
 - The server's operating system comes only from the identification string it sends in the SSH version exchange; no command runs on the server for it. It is device-local data, so it never changes the host's `updated_at` or syncs.
-- The online status probe is a TCP connect only, through the proxy the connection would use, and waits for the first byte of the server's identification string, because some proxies confirm a connection before they reach the server.
+- The online status probe is a TCP connect only, through the proxy the connection would use. Through a proxy it also waits for the first byte of the server's identification string, because some proxies confirm a connection before they reach the server.
 - Quick connect authenticates like the `ssh` command: ssh-agent, then the server's keyboard-interactive prompts, or a password asked and never stored; saved keys are not tried. Recent targets are kept on this device only, sealed (§5.2).
 - Only one Hatoba runs at a time: launching it again hands the arguments to the running app. The `hatoba` command is off by default. On Windows an uninstall takes it off the `PATH` and an update keeps it. On macOS putting the launcher back would ask for an administrator's password again, so the launcher holds no list of the command's own commands and asks the app's executable instead.
 - Other programs use the saved SSH hosts through `hatoba` only while a second switch, off by default, is on. The running app listens on a named pipe (Windows) or a Unix socket only the user can open, and `hatoba` checks that the pipe's server runs as the same user. The vault must be unlocked, and prompts appear in the app's window (`--no-prompt` fails instead). A sudo password reaches sudo on stdin (`sudo -S -k`), never on a command line, and is kept until the lock or 15 minutes after the host's last `--sudo`. A `--sudo` download comes back over the exec channel, so no copy is left on the host. The command shares host-scoped data only (AI notes, host memories), not the custom instructions or global memories. A first word that is a misspelling or a word programs guess for a command fails instead of opening a terminal ([#476](https://github.com/scarletkc/Hatoba/pull/476)).
@@ -594,16 +594,16 @@ tauri-specta generates the events into the same file. Event names are grouped by
 |---|---|
 | Performance | Cold start to the unlock screen under 1 second (on a mainstream Windows laptop). Unlock (Argon2id) under 1.5 seconds. The UI does not freeze during sustained heavy output (such as `cat` on a 50 MB file). Keystroke echo latency under 50 ms. Search results appear instantly with 1,000 hosts |
 | Reliability | A failed sync does not affect local use. Sync must never lose a private key, under any circumstances |
-| Platforms | Windows 10 (21H2+) and Windows 11, x64 and arm64, macOS 13+, and Linux (AppImage, deb) |
+| Platforms | Windows 10 (21H2+) and Windows 11 on x64, macOS 13+, and Linux (AppImage, deb) |
 | Distribution | Windows: a per-user NSIS installer (no administrator rights) in a GitHub Release. The Release workflow code-signs the installer and the programs it installs with Azure Artifact Signing ([Release Hatoba](releasing.md#set-up-windows-code-signing)). Artifact Signing offers its individual tier only in the US and Canada, so the certificate profile belongs to a company's account, and the signatures name that company. SmartScreen may still warn on the first install of a new version; an update the app installs itself usually does not trigger it. Linux: a deb package and an AppImage for x86_64. macOS: an app bundle for Apple Silicon in a DMG, ad-hoc signed and not notarized, since the project has no Apple Developer ID. Updates go through the Tauri updater: each release carries the installers, their minisign signatures from the update signing key, and a `latest.json` ([Release Hatoba](releasing.md#set-up-update-signing)). The app installs an update only when its signature matches the public key built into the app and it names the announced version, and asks first when sessions or transfers would stop. By default it downloads a newer release in the background and installs it when the user quits, as Tabby does, after checking the signature again, because the download waits on disk. Windows shutting down or logging off installs nothing, since that would end the installer halfway. The deb package is always installed by hand, because it needs an administrator's password, and so is an AppImage or a Mac app in a folder the user can't change. A stable version is offered only stable releases; a prerelease (`-alpha`, `-beta`, `-rc`) moves on to the next prerelease or the final release. A copy installed by a package manager checks for a newer release and tells the user, but leaves the update to the package manager: the package writes a file named `managed-by-package-manager`, holding the package manager's name, into Hatoba's resource folder (beside `Hatoba.exe` on Windows, `/usr/lib/Hatoba` on Linux), as the Scoop manifest (`scoop`) and the AUR package `hatoba-bin` (`aur`) do, and the app then never downloads or installs updates itself. winget runs the NSIS installer, so its installs update like the installer's, and so do the Microsoft Store's, which runs an installer of its own from a release ([Release Hatoba](releasing.md#microsoft-store)) |
-| Privacy | No telemetry. The automatic update check (on by default) asks GitHub for the latest release after the first unlock of each launch and then once a day while Hatoba runs, and the automatic install (on by default, and only with the check) downloads a newer release from GitHub. Both send no identifiers. Local logs roll daily, are kept for 7 days, and name the SSH servers the app connected to (§4.3) |
+| Privacy | No telemetry. The automatic update check (on by default) asks GitHub for the latest release after the first unlock of each launch and then every hour while Hatoba runs, and the automatic install (on by default, and only with the check) downloads a newer release from GitHub. Both send no identifiers. Local logs roll daily, are kept for 7 days, and name the SSH servers the app connected to (§4.3) |
 | Open source | Public repository under the MIT license ([LICENSE](../LICENSE)) |
 
 ---
 
 ## 12. Testing
 
-The [development guide](development.md#testing) has the commands that run each test suite; CI runs every suite on each pull request. `hatoba-ssh` is platform independent, and its integration tests, which start a throwaway local OpenSSH `sshd`, run on Linux.
+The [development guide](development.md#testing) has the commands that run each test suite; CI runs the suites that a pull request can affect. `hatoba-ssh` is platform independent, and its integration tests, which start a throwaway local OpenSSH `sshd`, run on Linux.
 
 Checked by hand before a release:
 

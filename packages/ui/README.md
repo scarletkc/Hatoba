@@ -41,7 +41,7 @@ The app sets these on `<html>`, and the tokens follow:
 ## Develop
 
 The desktop app's development build shows every component in each state at `/?gallery`
-(`apps/desktop/src/app/Gallery.tsx`). From the repository root:
+(`apps/desktop/src/app/Gallery.tsx`). CI runs these checks on pull requests. To run them yourself, from the repository root:
 
 ```sh
 pnpm --filter @hatoba/ui typecheck

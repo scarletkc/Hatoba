@@ -57,8 +57,18 @@ describe("title row Update button", () => {
     set({ result: found("0.2.0") });
     set({ checking: true });
     expect(button()).not.toBeNull();
-    set({ checking: false, install: { kind: "starting" } });
+    set({ checking: false });
     expect(button()).not.toBeNull();
+  });
+
+  it("goes while the release downloads again", () => {
+    set({ result: found("0.2.0") });
+    set({ install: { kind: "starting" } });
+    expect(button()).toBeNull();
+    set({ install: { kind: "downloading", downloaded: 1, total: 2 } });
+    expect(button()).toBeNull();
+    set({ install: null, waiting: "0.2.0" });
+    expect(button()?.getAttribute("aria-label")).toBe("Restart and Update to v0.2.0");
   });
 
   it("waits again for the download of an even newer release", () => {
