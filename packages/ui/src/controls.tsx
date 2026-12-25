@@ -301,17 +301,38 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   large?: boolean;
   invalid?: boolean;
   secret?: boolean;
+  /** Whether a `secret` field shows its text, for a caller that has to know; without it the field keeps track itself. */
+  revealed?: boolean;
+  onRevealedChange?: (revealed: boolean) => void;
   leading?: ReactNode;
   trailing?: ReactNode;
   fieldClassName?: string;
 }
 
 export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField(
-  { mono, large, invalid, secret, leading, trailing, fieldClassName, className, type, ...rest },
+  {
+    mono,
+    large,
+    invalid,
+    secret,
+    revealed: controlled,
+    onRevealedChange,
+    leading,
+    trailing,
+    fieldClassName,
+    className,
+    type,
+    ...rest
+  },
   ref,
 ) {
   const strings = useUiStrings();
-  const [revealed, setRevealed] = useState(false);
+  const [own, setOwn] = useState(false);
+  const revealed = controlled ?? own;
+  const toggle = () => {
+    setOwn(!revealed);
+    onRevealedChange?.(!revealed);
+  };
   return (
     <div
       className={cx(
@@ -337,7 +358,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
       />
       {secret && (
         <Tooltip label={revealed ? strings.hide : strings.show}>
-          <button type="button" className={s.fieldAdornmentButton} onClick={() => setRevealed((v) => !v)}>
+          <button type="button" className={s.fieldAdornmentButton} onClick={toggle}>
             <Icon name={revealed ? "eye-slash" : "eye"} />
           </button>
         </Tooltip>

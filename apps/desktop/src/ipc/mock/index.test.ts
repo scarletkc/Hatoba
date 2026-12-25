@@ -70,6 +70,18 @@ describe("createMockApi", () => {
     expect(await mock.hosts_list()).toEqual([]);
   }, 10_000);
 
+  it("shows the password a host was saved with, and its copy's", async () => {
+    const mock = createMockApi();
+    await mock.vault_unlock("hatoba");
+    const [ssh] = await mock.hosts_list();
+    const saved = await mock.host_save({ ...ssh, auth_kind: "password", password: "mine", key_id: null });
+    const [telnet] = await mock.telnet_hosts_list();
+    await mock.telnet_host_save({ ...telnet, password: "mine too" });
+    expect(await mock.host_show_password(saved.id)).toBe("mine");
+    expect(await mock.host_show_password((await mock.host_duplicate(saved.id)).id)).toBe("mine");
+    expect(await mock.host_show_password(telnet.id)).toBe("mine too");
+  });
+
   it("says that the vault locked, only when it was unlocked", async () => {
     const mock = createMockApi();
     const reasons: string[] = [];

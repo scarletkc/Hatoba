@@ -162,9 +162,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | Key | 密钥 |
 | Ask Each Time | 每次询问 |
 | SSH Agent | SSH Agent |
-| Saved | 已保存 |
-| Replace | 替换 |
-| Keep Saved Password | 保留已保存的密码 |
+| Show | 显示 |
+| Hide | 隐藏 |
 | Choose a key… | 选择密钥… |
 | Manage Keys | 管理密钥库 |
 

@@ -89,41 +89,9 @@
   color: var(--fg2);
 }
 
-/* Password: saved state looks like a disabled field with a Replace button */
-.savedRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.savedField {
-  flex: 1;
-  min-width: 0;
-  height: var(--field-height);
-  display: flex;
-  align-items: center;
-  gap: var(--space-6);
-  padding: 0 8px;
-  border-radius: var(--radius-sm);
-  background: var(--fill);
-  box-shadow: inset 0 0 0 0.5px var(--line);
-  color: var(--fg2);
-}
-
-.savedField i {
-  color: var(--green);
-  font-size: var(--icon-14);
-}
-
-.passwordRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-}
-
-.passwordRow > :first-child {
-  flex: 1;
-  min-width: 0;
+/* The dots that stand for a saved password, which read as text rather than as a hint. */
+.savedPassword input::placeholder {
+  color: var(--fg);
 }
 
 /* The hint above the AI notes. */

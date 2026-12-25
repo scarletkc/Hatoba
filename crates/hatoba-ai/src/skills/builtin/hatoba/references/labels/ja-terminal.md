@@ -370,7 +370,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Username | ユーザー名 |
 | Method | 方式 |
 | Password | パスワード |
-| Replace | 置き換え |
+| Show | 表示 |
 | Key | 鍵 |
 | Ask Each Time | 毎回入力 |
 | SSH Agent | SSH Agent |
