@@ -6,9 +6,8 @@ import type { AppError, AppInfo, AvailableUpdate, LocalPrefs, UpdateCheck, Updat
 import { settleForUpdate, stopAsking } from "@/session/quit";
 import { useApp } from "./store";
 
-const RECHECK_MS = 24 * 60 * 60 * 1000;
-/** How often the automatic check looks at the clock, so a failed check is tried again this soon. */
-const TICK_MS = 60 * 60 * 1000;
+/** As in VS Code and Zed. A failed check or download is tried again this soon too. */
+const RECHECK_MS = 60 * 60 * 1000;
 
 export type Install = UpdateProgress | { kind: "starting" };
 
@@ -16,7 +15,6 @@ interface UpdateState {
   checking: boolean;
   /** The last check that succeeded. A later failure keeps it, so the title row's Update button stays. */
   result: UpdateCheck | null;
-  checkedAt: number | null;
   error: AppError | null;
   /** A download for later counts too. */
   install: Install | null;
@@ -68,7 +66,6 @@ function download(version: string): Promise<void> {
 export const useUpdate = create<UpdateState>((set, get) => ({
   checking: false,
   result: null,
-  checkedAt: null,
   error: null,
   install: null,
   asked: null,
@@ -77,8 +74,10 @@ export const useUpdate = create<UpdateState>((set, get) => ({
     running ??= (async () => {
       set({ checking: true, error: null });
       try {
-        // The backend may have dropped a download that this answer replaces, so it's asked again.
-        set({ result: await api.update_check(), checkedAt: Date.now(), waiting: null });
+        const result = await api.update_check();
+        // The backend drops a download that this answer replaces. A published release never changes, so
+        // the same version still waits.
+        set((st) => ({ result, waiting: result.update?.version === st.waiting ? st.waiting : null }));
       } catch (e) {
         set({ error: toAppError(e) });
       } finally {
@@ -196,24 +195,20 @@ export function progressText(t: (key: MessageKey, params?: Params) => string, in
 
 let started = false;
 
-/**
- * Checks again 24 hours after the last check that succeeded for as long as Hatoba runs, hidden in the
- * tray too.
- */
+/** Checks now and then every hour for as long as Hatoba runs, hidden in the tray too. */
 export function startAutoCheck() {
   if (started) return;
   started = true;
   autoCheck();
-  // Hourly, against the wall clock: a timer does not count the time the computer sleeps.
-  setInterval(autoCheck, TICK_MS);
+  setInterval(autoCheck, RECHECK_MS);
 }
 
 function autoCheck() {
   if (!useApp.getState().prefs.auto_update_check) return;
-  const { checkedAt, install, asked } = useUpdate.getState();
+  const { install, asked } = useUpdate.getState();
   // A newer release would replace the one that the user is installing, which can be waiting for an answer.
   if (install || (asked && !asked.error)) return;
-  if (checkedAt === null || Date.now() - checkedAt >= RECHECK_MS) void useUpdate.getState().check();
+  void useUpdate.getState().check();
 }
 
 export function useAutoUpdateCheck(unlocked: boolean) {

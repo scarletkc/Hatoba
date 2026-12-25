@@ -57,24 +57,14 @@ describe("title row Update button", () => {
     set({ result: found("0.2.0") });
     set({ checking: true });
     expect(button()).not.toBeNull();
-    set({ checking: false, install: { kind: "starting" } });
+    set({ checking: false });
     expect(button()).not.toBeNull();
-  });
-
-  it("starts nothing while a download starts", () => {
-    const { info, phase } = useApp.getState();
-    // The click would open About at once.
-    useApp.setState({ phase: "unlocked", settingsOpen: false, info: { ...info, package_manager: "scoop" } });
-    set({ result: found("0.2.0") });
-    set({ install: { kind: "starting" } });
-    expect(button()?.getAttribute("aria-disabled")).toBe("true");
-    act(() => button()!.click());
-    expect(useApp.getState().settingsOpen).toBe(false);
-    useApp.setState({ phase, info });
   });
 
   it("goes while the release downloads again", () => {
     set({ result: found("0.2.0") });
+    set({ install: { kind: "starting" } });
+    expect(button()).toBeNull();
     set({ install: { kind: "downloading", downloaded: 1, total: 2 } });
     expect(button()).toBeNull();
     set({ install: null, waiting: "0.2.0" });
