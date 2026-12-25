@@ -1,12 +1,12 @@
 import { Button, Dialog, StatusLine, WordBreaks, confirm, overlayStyles } from "@hatoba/ui";
 import { assistantUnfinished } from "@/features/ai/store";
-import { formatBytes, t, useT, type MessageKey, type Params } from "@/i18n";
+import { t, useT, type MessageKey } from "@/i18n";
 import type { AppError } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { getConnections } from "@/session/connections";
 import { useTransfers } from "@/session/transfers";
 import { useTabs } from "./tabs";
-import { useUpdate, type Install } from "./update";
+import { progressText, useUpdate, type Install } from "./update";
 import s from "./UpdateDialog.module.css";
 
 /** Asks only when closing Hatoba would end something. */
@@ -55,15 +55,6 @@ function errorKey(error: AppError): MessageKey {
   if (error.code === "sync_offline") return "settings.about.offline";
   if (error.code === "update_signature") return "err.update_signature";
   return "settings.about.installFailed";
-}
-
-function progressText(t: (key: MessageKey, params?: Params) => string, install: Install | null): string {
-  if (install?.kind === "installing") return t("settings.about.installing");
-  if (install?.kind !== "downloading") return t("settings.about.preparing");
-  const done = formatBytes(install.downloaded);
-  return install.total
-    ? t("settings.about.downloading", { done, total: formatBytes(install.total) })
-    : t("settings.about.downloadingSize", { done });
 }
 
 function downloadPercent(install: Install | null): number | null {

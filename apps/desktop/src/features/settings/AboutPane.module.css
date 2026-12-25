@@ -27,6 +27,11 @@
   user-select: text;
 }
 
+/* The download's numbers keep their width as they count. */
+.status {
+  font-variant-numeric: tabular-nums;
+}
+
 .links {
   display: flex;
   justify-content: center;

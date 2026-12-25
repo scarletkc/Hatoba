@@ -1,7 +1,7 @@
 import { Button, Card, Group, LinkButton, StatusLine, Switch, toast, type StatusTone } from "@hatoba/ui";
 import { AppLogo } from "@/app/AppLogo";
 import { useApp } from "@/app/store";
-import { installsOnQuit, offerInstall, useUpdate, type Install } from "@/app/update";
+import { installsOnQuit, offerInstall, progressText, useUpdate, type Install } from "@/app/update";
 import { Markdown } from "@/features/ai/messages/Markdown";
 import { formatDate, useT, type MessageKey, type Params } from "@/i18n";
 import type { AppError, AvailableUpdate, PackageManager } from "@/ipc/types";
@@ -42,8 +42,7 @@ function updateStatus(
 ): Status | null {
   const busy = (text: string): Status => ({ tone: "progress", text });
   const failed = (text: string): Status => ({ tone: "error", text });
-  if (install)
-    return busy(t(install.kind === "installing" ? "settings.about.installing" : "settings.about.downloadStarting"));
+  if (install) return busy(progressText(t, install));
   if (checking) return busy(t("settings.about.checking"));
   if (error) return failed(t(error.code === "sync_offline" ? "settings.about.offline" : "settings.about.failed"));
   if (found)
@@ -113,8 +112,11 @@ export function AboutPane() {
             (status || manager) && (
               <span className={shared.hintLines}>
                 {status && (
-                  <span role="status">
-                    <StatusLine tone={status.tone}>{status.text}</StatusLine>
+                  // Off while the numbers count, which a screen reader would read out one by one.
+                  <span role="status" aria-live={install?.kind === "downloading" ? "off" : undefined}>
+                    <StatusLine tone={status.tone} className={s.status}>
+                      {status.text}
+                    </StatusLine>
                   </span>
                 )}
                 {manager && <span>{managerText(t, manager)}</span>}
@@ -122,7 +124,7 @@ export function AboutPane() {
             )
           }
         >
-          {update && !manager && (
+          {update && !manager && !install && (
             <Button variant="primary" onClick={() => void offerInstall()}>
               {t(downloaded ? "settings.about.install.confirm" : "settings.about.install")}
             </Button>

@@ -15,6 +15,7 @@ const UNLOCKED: MenuBarState = {
   back: true,
   forward: false,
   update: null,
+  updating: false,
   busy: false,
   sidebarShown: true,
   aiOpen: false,
@@ -57,6 +58,8 @@ describe("menuBar", () => {
     const found = actions({ ...UNLOCKED, update: "Update to v0.9.0" });
     expect(found.map((e) => e.action)).not.toContain("check_updates");
     expect(found.find((e) => e.action === "update")).toMatchObject({ label: "Update to v0.9.0", enabled: true });
+    const downloading = actions({ ...UNLOCKED, update: "Downloading v0.9.0…", updating: true });
+    expect(downloading.find((e) => e.action === "update")?.enabled).toBe(false);
     expect(actions({ ...UNLOCKED, busy: true }).find((e) => e.action === "check_updates")?.enabled).toBe(false);
   });
 
