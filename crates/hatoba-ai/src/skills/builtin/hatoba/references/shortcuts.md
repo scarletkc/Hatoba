@@ -68,7 +68,7 @@ On Windows and Linux, **Menu** (≡, at the left of the title row) opens Hatoba'
 | **Edit** | **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Select All**, for the text field or terminal that had focus, or text selected on a page |
 | **View** | **Show Sidebar** or **Hide Sidebar**, **Show AI Panel** or **Hide AI Panel**, **Zoom In**, **Zoom Out**, **Actual Size** (as the zoom keys); on macOS also **Enter Full Screen** |
 | **Go** | **Back**, **Forward**; on Windows and Linux also **Next Session** and **Previous Session** |
-| **Help** | **Check for Updates** (**Update to vX.Y.Z**, or **Restart and Update to vX.Y.Z**, once a newer release is found), **Report a Problem**, **About Hatoba**; on macOS only **Report a Problem** |
+| **Help** | **Check for Updates** (**Update to vX.Y.Z**, **Downloading vX.Y.Z…** or **Restart and Update to vX.Y.Z**, once a newer release is found), **Report a Problem**, **About Hatoba**; on macOS only **Report a Problem** |
 
 On macOS the menu named Hatoba has **About Hatoba**, **Settings**, **Check for Updates**, **Lock** and **Quit Hatoba**, and **Window** has **Minimize**, **Zoom**, **Previous Session** and **Next Session**.
 

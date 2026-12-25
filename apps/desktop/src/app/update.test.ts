@@ -339,6 +339,13 @@ describe("download to install on quit", () => {
     expect(useUpdate.getState()).toMatchObject({ result: found("0.2.0"), waiting: null });
   });
 
+  it("downloads a release once however often a check finds it", async () => {
+    const useUpdate = await check();
+    await useUpdate.getState().check();
+    expect(useUpdate.getState()).toMatchObject({ install: null, waiting: "0.2.0" });
+    expect(backend.downloads).toBe(1);
+  });
+
   it("keeps a failure quiet and tries again with the next check", async () => {
     vi.spyOn(console, "warn").mockImplementationOnce(() => {});
     backend.download = () => Promise.reject(offline);
@@ -470,34 +477,35 @@ describe("startAutoCheck", () => {
     await pass(0);
     expect(useUpdate.getState().result).not.toBeNull();
     startAutoCheck();
-    await pass(HOUR);
+    await pass(0);
     expect(backend.calls).toBe(1);
   });
 
-  it("checks again a day after the last check while Hatoba runs", async () => {
+  it("checks again every hour while Hatoba runs", async () => {
     backend.autoCheck = true;
     const { startAutoCheck } = await load();
     startAutoCheck();
     await pass(0);
-    await pass(23 * HOUR);
     expect(backend.calls).toBe(1);
     await pass(HOUR);
     expect(backend.calls).toBe(2);
-    await pass(24 * HOUR);
+    await pass(HOUR);
     expect(backend.calls).toBe(3);
   });
 
-  it("counts the day from a check the user ran", async () => {
+  it("tries a failed download again an hour later", async () => {
+    vi.spyOn(console, "warn").mockImplementationOnce(() => {});
     backend.autoCheck = true;
+    backend.autoInstall = true;
+    backend.answer = async () => found("0.2.0");
+    backend.download = () => Promise.reject(offline);
     const { startAutoCheck, useUpdate } = await load();
     startAutoCheck();
     await pass(0);
-    await pass(12 * HOUR);
-    await useUpdate.getState().check();
-    await pass(12 * HOUR);
-    expect(backend.calls).toBe(2);
-    await pass(12 * HOUR);
-    expect(backend.calls).toBe(3);
+    expect(useUpdate.getState().waiting).toBeNull();
+    backend.download = async () => {};
+    await pass(HOUR);
+    expect(useUpdate.getState().waiting).toBe("0.2.0");
   });
 
   it("tries a failed check again an hour later", async () => {
@@ -558,7 +566,7 @@ describe("startAutoCheck", () => {
     startAutoCheck();
     await pass(0);
     useUpdate.setState({ asked: { version: "0.2.0", error: offline } });
-    await pass(24 * HOUR);
+    await pass(HOUR);
     expect(backend.calls).toBe(2);
   });
 });
