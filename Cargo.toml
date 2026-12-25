@@ -51,5 +51,20 @@ opt-level = "s"
 panic = "abort"
 strip = true
 
-[profile.dev.package."*"]
-opt-level = 2
+# Backtraces keep file and line numbers, for less to build, link and store than full debug info.
+# To inspect variables in a debugger, set CARGO_PROFILE_DEV_DEBUG=full.
+[profile.dev]
+debug = "line-tables-only"
+
+# Dependencies build unoptimized, except those that make the app or the tests wait without it: the
+# vault's password hashing, encrypted SSH keys, RSA key generation, file hashes and gzip.
+[profile.dev.package]
+"*".debug = false
+argon2.opt-level = 2
+bcrypt-pbkdf.opt-level = 2
+blake2.opt-level = 2
+blowfish.opt-level = 2
+crypto-bigint.opt-level = 2
+sha1.opt-level = 2
+sha2.opt-level = 2
+zlib-rs.opt-level = 2
