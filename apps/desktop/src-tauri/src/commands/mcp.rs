@@ -1,7 +1,7 @@
 //! Views carry only the names of environment and header values, and an input value of `null` keeps
 //! the saved one. A saved value goes to the WebView only from `mcp_server_show_value`, when the
-//! user asks to see it (§3.2). The values, the pasted import text and the servers' messages are never
-//! logged.
+//! user asks to see it (§3.2). The values, the pasted import text and the servers' messages are
+//! never logged.
 
 use std::collections::HashSet;
 
