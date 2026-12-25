@@ -62,9 +62,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | Auth Header | 认证头 |
 | Test Connection | 测试连接 |
 | Save | 保存 |
-| Saved | 已保存 |
-| Replace | 替换 |
-| Clear | 清除 |
+| Show | 显示 |
+| Hide | 隐藏 |
 | Models | 模型 |
 | Fetch Models | 获取模型列表 |
 | Model ID | 模型 ID |
@@ -203,6 +202,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Environment | 环境变量 |
 | URL | URL |
 | Headers | 请求头 |
+| Show | 显示 |
 | Always ask | 始终询问 |
 | Import MCP Servers | 导入 MCP 服务器 |
 | Preview | 预览 |
@@ -254,8 +254,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | The search failed. | 搜索失败。 |
 | Stop | 停止 |
 | Retry | 重试 |
+| Show | 显示 |
 | Auth Header | 认证头 |
-| Replace | 替换 |
 | Fetch Models | 获取模型列表 |
 | Context | 上下文窗口 |
 | Max Output | 输出上限 |

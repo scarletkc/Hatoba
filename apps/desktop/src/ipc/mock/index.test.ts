@@ -82,6 +82,15 @@ describe("createMockApi", () => {
     expect(await mock.host_show_password(telnet.id)).toBe("mine too");
   });
 
+  it("shows the password a proxy was saved with", async () => {
+    const mock = createMockApi();
+    await mock.vault_unlock("hatoba");
+    const input = { id: null, name: "Office", kind: "http" as const, address: "proxy", port: 3128, username: "bob" };
+    const saved = await mock.proxy_save({ ...input, password: "mine" });
+    await mock.proxy_save({ ...input, id: saved.id, password: null });
+    expect(await mock.proxy_show_password(saved.id)).toBe("mine");
+  });
+
   it("says that the vault locked, only when it was unlocked", async () => {
     const mock = createMockApi();
     const reasons: string[] = [];

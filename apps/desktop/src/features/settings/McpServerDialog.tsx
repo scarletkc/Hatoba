@@ -16,13 +16,13 @@ import {
   isImeEvent,
 } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
+import { SavedSecretField } from "@/app/SavedSecretField";
 import { useT, type MessageKey } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { McpServerView } from "@/ipc/types";
 import { looksLikeCommandLine, splitCommandLine } from "@/lib/commandLine";
 import { cx } from "@/lib/cx";
 import { openExternal } from "@/lib/external";
-import { SavedKeyField } from "./aiShared";
 import {
   argRows,
   hasMcpProblems,
@@ -292,6 +292,7 @@ export function McpServerDialog({
         <SecretRows
           // The two transports keep their own rows; switching must not carry one's focus or values into the other.
           key={form.kind}
+          server={server}
           kind={form.kind === "stdio" ? "env" : "header"}
           rows={secrets}
           problems={secretProblems}
@@ -321,6 +322,7 @@ export function McpServerDialog({
 }
 
 function SecretRows({
+  server,
   kind,
   rows,
   problems,
@@ -329,6 +331,7 @@ function SecretRows({
   tokenLink,
   onChange,
 }: {
+  server: McpServerView | null;
   kind: SecretKind;
   rows: SecretRow[];
   problems: (SecretRowProblem | null)[];
@@ -381,18 +384,17 @@ function SecretRows({
                         onChange={(e) => patchRow(row.uid, { key: e.target.value, optional: false })}
                       />
                     )}
-                    <SavedKeyField
+                    <SavedSecretField
                       id={rowFieldId(idPrefix, row.uid, "value")}
+                      value={row.value}
                       hasSaved={row.saved}
-                      draft={row.draft}
-                      allowClear={false}
+                      savedAt={server?.updated_at}
+                      loadSaved={() => api.mcp_server_show_value(server!.id, row.key)}
                       invalid={!!problem?.value}
                       autoFocus={valueFocusUid === row.uid}
                       ariaLabel={`${row.key} ${t("aiSettings.mcp.f.valuePlaceholder")}`.trim()}
                       placeholder={row.optional ? t("aiSettings.mcp.f.optionalPlaceholder", { example }) : example}
-                      newPlaceholder={t("aiSettings.mcp.f.valueNewPlaceholder")}
-                      keepLabel={t("aiSettings.mcp.f.valueKeep")}
-                      onChange={(draft) => patchRow(row.uid, { draft })}
+                      onChange={(value) => patchRow(row.uid, { value })}
                     />
                     <IconButton
                       icon="x"

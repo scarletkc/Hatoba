@@ -40,6 +40,7 @@ type AiExtensionsApi = Pick<
   | "mcp_servers_list"
   | "mcp_server_save"
   | "mcp_server_delete"
+  | "mcp_server_show_value"
   | "mcp_server_set_enabled"
   | "mcp_server_status"
   | "mcp_server_start"
@@ -751,6 +752,14 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
     });
   }
 
+  /** By server and name. */
+  const secretValues = new Map<string, string>();
+  const valueId = (serverId: string, key: string) => `${serverId} ${key}`;
+  const keepValues = (serverId: string, input: McpServerInput["transport"]) => {
+    for (const { key, value } of input.kind === "stdio" ? input.env : input.headers)
+      if (value !== null) secretValues.set(valueId(serverId, key), value);
+  };
+
   const cloneView = (v: McpServerView): McpServerView => structuredClone(v);
 
   const transportView = (input: McpServerInput["transport"], old: McpServerView | undefined): McpTransportView => {
@@ -1039,6 +1048,7 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
           stop(old);
           publish(old);
         }
+        keepValues(old.view.id, input.transport);
         return cloneView(old.view);
       }
       const view: McpServerView = {
@@ -1052,7 +1062,14 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
         updated_at: Date.now(),
       };
       addServer(view);
+      keepValues(view.id, input.transport);
       return cloneView(view);
+    },
+    mcp_server_show_value: async (sid, key) => {
+      const { transport } = entry(sid).view;
+      if (!(transport.kind === "stdio" ? transport.env_keys : transport.header_keys).includes(key))
+        fail("not_found", "value");
+      return secretValues.get(valueId(sid, key)) ?? (key === "Authorization" ? "Bearer sample-token" : "sample-value");
     },
     mcp_server_delete: async (sid) => {
       const i = entries.findIndex((e) => e.view.id === sid);

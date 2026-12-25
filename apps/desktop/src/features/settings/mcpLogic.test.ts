@@ -52,7 +52,7 @@ const httpServer = (): McpServerView => ({
 const row = (key: string, value: string, extra: Partial<SecretRow> = {}): SecretRow => ({
   ...newSecretRow(),
   key,
-  draft: { mode: "replace", value },
+  value,
   ...extra,
 });
 
@@ -91,8 +91,9 @@ describe("environment and header rows", () => {
     expect(shownRowProblems(problems, true)).toEqual(problems);
   });
 
-  it("lets a saved row stay without a value", () => {
-    expect(validateSecretRows(savedSecretRows(["TOKEN"]), "env")).toEqual([null]);
+  it("lets a saved value stay as it is, but not be emptied", () => {
+    const [kept, emptied] = savedSecretRows(["KEEP", "EMPTY"]);
+    expect(validateSecretRows([kept, { ...emptied, value: "" }], "env")).toEqual([null, { value: "missing" }]);
   });
 
   it("ignores blank rows", () => {
@@ -102,13 +103,11 @@ describe("environment and header rows", () => {
   });
 
   it("keeps a saved value with null and replaces it only with a typed value", () => {
-    const [kept, replaced, emptied] = savedSecretRows(["KEEP", "REPLACE", "EMPTY"]);
-    replaced.draft = { mode: "replace", value: " new " };
-    emptied.draft = { mode: "replace", value: "" };
-    expect(secretInputs([kept, replaced, emptied])).toEqual([
+    const [kept, replaced] = savedSecretRows(["KEEP", "REPLACE"]);
+    replaced.value = " new ";
+    expect(secretInputs([kept, replaced])).toEqual([
       { key: "KEEP", value: null },
       { key: "REPLACE", value: "new" },
-      { key: "EMPTY", value: null },
     ]);
   });
 
@@ -117,7 +116,7 @@ describe("environment and header rows", () => {
     expect(isBlankRow(optional)).toBe(true);
     expect(validateSecretRows([optional], "header")).toEqual([null]);
     expect(secretInputs([optional])).toEqual([]);
-    const typed = { ...optional, draft: { mode: "replace" as const, value: "x" } };
+    const typed = { ...optional, value: "x" };
     expect(isBlankRow(typed)).toBe(false);
     expect(secretInputs([typed])).toEqual([{ key: "Authorization", value: "x" }]);
     expect(isBlankRow(row("Authorization", ""))).toBe(false);
@@ -151,7 +150,7 @@ describe("the form", () => {
       "@modelcontextprotocol/server-filesystem",
       "C:\\Users\\kc\\My Docs",
     ]);
-    expect(f.env).toMatchObject([{ key: "API_TOKEN", saved: true, draft: { mode: "keep" } }]);
+    expect(f.env).toMatchObject([{ key: "API_TOKEN", saved: true, value: null }]);
     expect(f.headers).toEqual([]);
   });
 
@@ -242,7 +241,7 @@ describe("the form", () => {
 
   it("puts Bearer in front of a token that replaces a saved Authorization value", () => {
     const f = initialMcpForm(httpServer());
-    const headers = f.headers.map((r) => ({ ...r, draft: { mode: "replace" as const, value: "new_token" } }));
+    const headers = f.headers.map((r) => ({ ...r, value: "new_token" }));
     expect(mcpFormToInput("m2", { ...f, headers }).transport).toMatchObject({
       headers: [{ key: "Authorization", value: "Bearer new_token" }],
     });

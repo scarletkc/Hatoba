@@ -10,7 +10,7 @@ const template = (id: McpTemplate["id"]): McpTemplate => {
 
 const typed = (form: ReturnType<typeof templateMcpForm>, key: string, value: string) => ({
   ...form,
-  headers: form.headers.map((r) => (r.key === key ? { ...r, draft: { mode: "replace" as const, value } } : r)),
+  headers: form.headers.map((r) => (r.key === key ? { ...r, value } : r)),
 });
 
 describe("MCP templates", () => {
@@ -60,9 +60,7 @@ describe("templateMcpForm", () => {
       args: [],
       env: [],
     });
-    expect(f.headers).toMatchObject([
-      { key: "Authorization", saved: false, draft: { mode: "replace", value: "" }, placeholder: "github_pat_…" },
-    ]);
+    expect(f.headers).toMatchObject([{ key: "Authorization", saved: false, value: "", placeholder: "github_pat_…" }]);
   });
 
   it("starts with Always ask off, like a server added by hand", () => {

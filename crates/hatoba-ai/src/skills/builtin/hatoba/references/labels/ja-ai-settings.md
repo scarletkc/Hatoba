@@ -62,9 +62,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Auth Header | 認証ヘッダー |
 | Test Connection | 接続をテスト |
 | Save | 保存 |
-| Saved | 保存済み |
-| Replace | 置き換え |
-| Clear | 削除 |
+| Show | 表示 |
+| Hide | 非表示 |
 | Models | モデル |
 | Fetch Models | モデル一覧を取得 |
 | Model ID | モデル ID |
@@ -203,6 +202,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Environment | 環境変数 |
 | URL | URL |
 | Headers | ヘッダー |
+| Show | 表示 |
 | Always ask | 常に確認 |
 | Import MCP Servers | MCP サーバーをインポート |
 | Preview | プレビュー |
@@ -254,8 +254,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | The search failed. | 検索に失敗しました。 |
 | Stop | 停止 |
 | Retry | 再試行 |
+| Show | 表示 |
 | Auth Header | 認証ヘッダー |
-| Replace | 置き換え |
 | Fetch Models | モデル一覧を取得 |
 | Context | コンテキスト |
 | Max Output | 出力上限 |

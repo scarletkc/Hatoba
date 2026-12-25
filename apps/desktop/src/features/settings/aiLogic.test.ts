@@ -127,21 +127,10 @@ describe("base URL", () => {
 });
 
 describe("keyForInput", () => {
-  it("keeps the saved key unless told otherwise", () => {
-    expect(keyForInput({ mode: "keep", value: "ignored" }, true)).toBeNull();
-    expect(keyForInput({ mode: "replace", value: "" }, true)).toBeNull();
-    expect(keyForInput({ mode: "replace", value: "  " }, true)).toBeNull();
-  });
-
-  it("replaces and clears", () => {
-    expect(keyForInput({ mode: "replace", value: " sk-new \n" }, true)).toBe("sk-new");
-    expect(keyForInput({ mode: "clear", value: "sk-typed-before" }, true)).toBe("");
-  });
-
-  it("sends the typed key when none is saved", () => {
-    expect(keyForInput({ mode: "keep", value: "sk-first" }, false)).toBe("sk-first");
-    expect(keyForInput({ mode: "keep", value: "" }, false)).toBeNull();
-    expect(keyForInput({ mode: "clear", value: "" }, false)).toBeNull();
+  it("keeps the saved key until the user changes it", () => {
+    expect(keyForInput(null)).toBeNull();
+    expect(keyForInput(" sk-new \n")).toBe("sk-new");
+    expect(keyForInput(" ")).toBe("");
   });
 });
 

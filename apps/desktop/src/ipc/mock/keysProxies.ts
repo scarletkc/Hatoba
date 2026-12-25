@@ -1,7 +1,7 @@
 import type { HatobaApi } from "../api";
 import type { GenerateAlgorithm, KeyView, KnownHostImportStatus, KnownHostView, ProxyView } from "../types";
 import * as D from "./data";
-import { atAddress, delay, fail, signInRefusal, type KnownHostRecord, type MockDeps } from "./shared";
+import { atAddress, delay, fail, savedPassword, signInRefusal, type KnownHostRecord, type MockDeps } from "./shared";
 
 const GENERATED: Record<GenerateAlgorithm, { bits: number; publicPrefix: string; delayMs: number }> = {
   ed25519: { bits: 256, publicPrefix: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI", delayMs: 300 },
@@ -14,6 +14,7 @@ type KeysProxiesApi = Pick<
   | "proxies_list"
   | "proxy_save"
   | "proxy_delete"
+  | "proxy_show_password"
   | "keys_list"
   | "key_import"
   | "key_generate"
@@ -111,8 +112,15 @@ export function createKeysProxiesMock(ctx: MockDeps): KeysProxiesApi {
         updated_at: Date.now(),
       };
       state.proxies = existing ? state.proxies.map((p) => (p.id === view.id ? view : p)) : [...state.proxies, view];
+      if (view.has_password && input.password) state.passwords.set(view.id, input.password);
       ctx.touch();
       return proxyViews().find((p) => p.id === view.id)!;
+    },
+    proxy_show_password: async (pid) => {
+      ctx.needUnlocked();
+      const proxy = state.proxies.find((p) => p.id === pid) ?? fail("not_found", "proxy");
+      if (!proxy.has_password) fail("invalid_input", "this proxy has no saved password", { field: "password" });
+      return savedPassword(state, pid);
     },
     proxy_delete: async (pid) => {
       if (!state.proxies.some((p) => p.id === pid)) fail("not_found");

@@ -10,7 +10,7 @@ use super::providers::redacted;
 // only their names, and the inputs that carry them print them redacted and wipe them when
 // dropped.
 
-/// Environment and header values never reach the WebView, only their names.
+/// Only the names of environment and header values: `mcp_server_show_value` returns one value.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum McpTransportView {

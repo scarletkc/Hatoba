@@ -128,6 +128,24 @@ pub async fn proxy_save(app: AppHandle, input: ProxyInput) -> AppResult<ProxyVie
     .await
 }
 
+/// Call it only when the user asks to see the password (§3.2).
+#[tauri::command]
+#[specta::specta]
+pub async fn proxy_show_password(state: State<'_, AppState>, id: String) -> AppResult<String> {
+    state
+        .with_unlocked_blocking(move |v| {
+            let password = find_proxy(v, &id)?.password;
+            if password.is_empty() {
+                return Err(AppError::invalid(
+                    "password",
+                    "this proxy has no saved password",
+                ));
+            }
+            Ok(password.to_string())
+        })
+        .await
+}
+
 /// Hosts that named the proxy go back to the device default; this device stops using it as its
 /// default and for its own connections.
 #[tauri::command]

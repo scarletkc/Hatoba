@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   authority,
   parseProxyUrl,
-  passwordForInput,
   proxySummary,
   signInFromUrl,
   validateProxy,
@@ -48,35 +47,12 @@ describe("signInFromUrl", () => {
   const url = (text: string) => parseProxyUrl(text)!;
 
   it("never keeps a saved password for a URL without one", () => {
-    expect(signInFromUrl(url("http://new-proxy:3128"), true)).toEqual({
-      username: "",
-      password: { mode: "clear", value: "" },
-    });
-    expect(signInFromUrl(url("http://bob:@new-proxy:3128"), true)).toEqual({
-      username: "bob",
-      password: { mode: "clear", value: "" },
-    });
-    expect(signInFromUrl(url("http://bob@new-proxy:3128"), false)).toEqual({
-      username: "bob",
-      password: { mode: "keep", value: "" },
-    });
+    expect(signInFromUrl(url("http://new-proxy:3128"))).toEqual({ username: "", password: "" });
+    expect(signInFromUrl(url("http://bob:@new-proxy:3128"))).toEqual({ username: "bob", password: "" });
   });
 
   it("takes the password the URL has", () => {
-    expect(signInFromUrl(url("socks5://bob:pw@p:1080"), true)).toEqual({
-      username: "bob",
-      password: { mode: "replace", value: "pw" },
-    });
-  });
-});
-
-describe("passwordForInput", () => {
-  it("keeps, replaces or removes the saved password", () => {
-    expect(passwordForInput({ mode: "keep", value: "" }, true)).toBeNull();
-    expect(passwordForInput({ mode: "replace", value: "" }, true)).toBeNull();
-    expect(passwordForInput({ mode: "replace", value: "new" }, true)).toBe("new");
-    expect(passwordForInput({ mode: "clear", value: "" }, true)).toBe("");
-    expect(passwordForInput({ mode: "keep", value: "" }, false)).toBe("");
+    expect(signInFromUrl(url("socks5://bob:pw@p:1080"))).toEqual({ username: "bob", password: "pw" });
   });
 });
 

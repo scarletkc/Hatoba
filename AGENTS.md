@@ -13,8 +13,8 @@ issue, screenshots, branch names, and a change that keeps to its issue.
 
 - Never break a [core principle](docs/hatoba-spec.md#32-core-principles) or the
   [security model](docs/hatoba-spec.md#4-security-model-and-encryption). Nothing sent to the
-  frontend holds the vault key, a private key or a password in plaintext, except a saved host
-  password the user asks to see.
+  frontend holds the vault key, a private key or a password in plaintext, except a saved
+  password the user asks to see. The same goes for API keys and MCP server values.
 - Never change the security model, encryption, a data format or the sync protocol before the owner
   agrees, and change the spec in the same pull request:
   [CONTRIBUTING.md](CONTRIBUTING.md#include-what-the-issue-needs).

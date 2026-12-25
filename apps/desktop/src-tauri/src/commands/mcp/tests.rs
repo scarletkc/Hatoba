@@ -88,6 +88,9 @@ fn saved_values_stay_in_the_vault_and_out_of_views() {
         panic!("stdio");
     };
     assert_eq!(env["API_KEY"].as_str(), ENV_VALUE);
+    assert_eq!(saved_value(&v, &id, "API_KEY").unwrap(), ENV_VALUE);
+    let missing = saved_value(&v, &id, "OTHER").unwrap_err();
+    assert_eq!(missing.code, ErrorCode::NotFound);
 
     let mut keep = stdio("files", vec![secret("API_KEY", None)]);
     keep.id = Some(id.clone());
@@ -128,6 +131,7 @@ fn saved_values_stay_in_the_vault_and_out_of_views() {
             header_keys: vec!["Authorization".into()],
         }
     );
+    assert_eq!(saved_value(&v, &id, "Authorization").unwrap(), HEADER_VALUE);
     assert!(
         !serde_json::to_string(&view)
             .unwrap()

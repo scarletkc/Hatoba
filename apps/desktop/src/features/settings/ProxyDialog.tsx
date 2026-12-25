@@ -1,16 +1,14 @@
 import { useId, useState } from "react";
 import { ErrorText, FormRow, FormSheet, Group, Segmented, TextField } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
+import { SavedSecretField } from "@/app/SavedSecretField";
 import { useT, type MessageKey } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { ProxyInput, ProxyKind, ProxyView } from "@/ipc/types";
-import type { KeyDraft } from "./aiLogic";
-import { SavedKeyField } from "./aiShared";
 import {
   DEFAULT_PORT,
   KIND_LABEL,
   parseProxyUrl,
-  passwordForInput,
   signInFromUrl,
   validateProxy,
   type ProxyField,
@@ -19,7 +17,8 @@ import {
 import s from "./ProxyDialog.module.css";
 
 interface Form extends Omit<ProxyFormValues, "password"> {
-  password: KeyDraft;
+  /** Null until the user changes it, which keeps the saved one. */
+  password: string | null;
 }
 
 type Errors = Partial<Record<ProxyField | "general", string>>;
@@ -39,7 +38,7 @@ function initialForm(p: ProxyView | null): Form {
     address: p?.address ?? "",
     port: String(p?.port ?? DEFAULT_PORT.socks5),
     username: p?.username ?? "",
-    password: { mode: "keep", value: "" },
+    password: null,
   };
 }
 
@@ -57,8 +56,6 @@ export function ProxyDialog({
   const [form, setForm] = useState<Form>(() => initialForm(proxy));
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
-  const hasSaved = !!proxy?.has_password;
-  const typedPassword = form.password.mode === "replace" ? form.password.value : "";
 
   const patch = (p: Partial<Form>, ...fields: ProxyField[]) => {
     setForm((f) => ({ ...f, ...p }));
@@ -87,7 +84,7 @@ export function ProxyDialog({
         kind: url.kind,
         address: url.address,
         port: url.port !== null ? String(url.port) : form.port,
-        ...signInFromUrl(url, hasSaved),
+        ...signInFromUrl(url),
       },
       "address",
       "port",
@@ -104,12 +101,12 @@ export function ProxyDialog({
     address: form.address.trim(),
     port: Number(form.port),
     username: form.username.trim(),
-    password: passwordForInput(form.password, hasSaved),
+    password: form.password,
   });
 
   const save = async () => {
     if (saving) return;
-    const found = validateProxy({ ...form, password: typedPassword });
+    const found = validateProxy({ ...form, password: form.password ?? "" });
     const e: Errors = {};
     for (const [field, key] of Object.entries(found))
       e[field as ProxyField] = t(`settings.proxy.err.${key}` as MessageKey);
@@ -210,16 +207,14 @@ export function ProxyDialog({
         </FormRow>
         {form.username.trim() !== "" && (
           <FormRow label={t("settings.proxy.f.password")} htmlFor={ids.password} error={errors.password}>
-            <SavedKeyField
+            <SavedSecretField
               id={ids.password}
-              hasSaved={hasSaved}
-              draft={form.password}
-              allowClear={false}
+              value={form.password}
+              hasSaved={!!proxy?.has_password}
+              savedAt={proxy?.updated_at}
+              loadSaved={() => api.proxy_show_password(proxy!.id)}
               invalid={!!errors.password}
               placeholder={t("settings.proxy.f.passwordPlaceholder")}
-              newPlaceholder={t("settings.proxy.f.passwordNew")}
-              keepLabel={t("settings.proxy.f.keepPassword")}
-              clearedLabel={t("settings.proxy.f.passwordCleared")}
               onChange={(password) => patch({ password }, "password")}
             />
           </FormRow>

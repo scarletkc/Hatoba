@@ -58,7 +58,7 @@ The Rust backend holds every secret and does all decryption; the WebView renders
 
 ### 3.2 Core principles
 
-1. **Secrets exist only inside the Rust process.** The WebView never receives the vault key or private keys in plaintext, and a saved host password only while the user asks to see it. The frontend receives only the metadata it displays (host names, addresses, tags, fingerprints, and booleans such as `has_password`). A password typed into a form goes one way to Rust. The one way back is the Show button of a saved SSH or Telnet password: a command returns that one password, and the frontend keeps it only while it is shown, never in a store, a log, or the AI assistant's context.
+1. **Secrets exist only inside the Rust process.** The WebView never receives the vault key or private keys in plaintext, and a saved password, API key, or MCP environment or header value only while the user asks to see it. The frontend receives only the metadata it displays (host names, addresses, tags, fingerprints, and booleans such as `has_password`). A password typed into a form goes one way to Rust. The one way back is the Show button of a saved SSH, Telnet, or proxy password, a chat or search provider's API key, or an MCP server's environment or header value: a command returns that one secret, and the frontend keeps it only while it is shown, never in a store, a log, or the AI assistant's context.
 2. **Local first.** Every read and write goes to the local SQLite database first, and sync runs in the background. Without a network, or without sync configured, every feature works.
 3. **Local and cloud data use the same ciphertext format.** The local database also stores only ciphertext, which is decrypted in memory after unlock.
 4. **`hatoba-core` does not depend on Tauri**, so a future mobile app (Tauri 2 mobile, or Flutter through flutter_rust_bridge) can reuse it. It takes on no desktop-only dependency, and platform capabilities such as the keychain and biometrics are injected through traits.
@@ -520,7 +520,7 @@ A local terminal session runs a shell of this computer next to the SSH sessions,
 
 ### 8.2 Hosts
 
-- A saved host password shows as a fixed number of dots, whatever its length, until the user presses Show, which, like Copy Password, asks for nothing more while the vault is unlocked. Typing in the field, over the dots or over the shown password, replaces it on save, and an emptied field saves none, for SSH and Telnet hosts alike. A saved proxy password, an API key, and an MCP header value show only as **Saved**: they can be replaced, never viewed.
+- A saved host or proxy password, API key, or MCP environment or header value shows as a fixed number of dots, whatever its length, until the user presses Show, which, like Copy Password, asks for nothing more while the vault is unlocked. Typing in the field, over the dots or over the shown secret, replaces it on save, and an emptied field saves none, or is refused where one is required.
 - The server's operating system comes only from the identification string it sends in the SSH version exchange; no command runs on the server for it. It is device-local data, so it never changes the host's `updated_at` or syncs.
 - The online status probe is a TCP connect only, through the proxy the connection would use. Through a proxy it also waits for the first byte of the server's identification string, because some proxies confirm a connection before they reach the server.
 - Quick connect authenticates like the `ssh` command: ssh-agent, then the server's keyboard-interactive prompts, or a password asked and never stored; saved keys are not tried. Recent targets are kept on this device only, sealed (§5.2).
@@ -575,7 +575,7 @@ The macOS version keeps the native traffic-light buttons, the system fonts, and 
 
 tauri-specta generates the commands and their signatures into `apps/desktop/src/ipc/bindings.ts`, and the frontend calls them through `HatobaApi` (`apps/desktop/src/ipc/api.ts`), derived from them.
 
-DTOs returned to the frontend never contain secret fields; a host password the user asks to see is the whole result of its own command (§3.2). For example, `HostView` has only `has_password: bool`, and `KeyView` has only the public key and the fingerprint.
+DTOs returned to the frontend never contain secret fields; a saved secret the user asks to see is the whole result of its own command (§3.2). For example, `HostView` has only `has_password: bool`, and `KeyView` has only the public key and the fingerprint.
 
 ### 10.2 Events (Rust pushes to the frontend)
 

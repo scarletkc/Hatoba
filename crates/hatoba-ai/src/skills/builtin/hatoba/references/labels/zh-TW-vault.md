@@ -196,6 +196,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Add Proxy | 新增代理 |
 | Edit Proxy | 編輯代理 |
 | Type | 類型 |
+| Show | 顯示 |
 | Default | 預設 |
 
 ### Security

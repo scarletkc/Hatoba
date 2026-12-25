@@ -62,9 +62,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | Auth Header | 驗證標頭 |
 | Test Connection | 測試連線 |
 | Save | 儲存 |
-| Saved | 已儲存 |
-| Replace | 取代 |
-| Clear | 清除 |
+| Show | 顯示 |
+| Hide | 隱藏 |
 | Models | 模型 |
 | Fetch Models | 取得模型清單 |
 | Model ID | 模型 ID |
@@ -203,6 +202,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Environment | 環境變數 |
 | URL | URL |
 | Headers | 請求標頭 |
+| Show | 顯示 |
 | Always ask | 一律詢問 |
 | Import MCP Servers | 匯入 MCP 伺服器 |
 | Preview | 預覽 |
@@ -254,8 +254,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | The search failed. | 搜尋失敗。 |
 | Stop | 停止 |
 | Retry | 重試 |
+| Show | 顯示 |
 | Auth Header | 驗證標頭 |
-| Replace | 取代 |
 | Fetch Models | 取得模型清單 |
 | Context | 上下文視窗 |
 | Max Output | 輸出上限 |

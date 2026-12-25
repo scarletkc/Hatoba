@@ -23,6 +23,7 @@ import {
   useMenu,
 } from "@hatoba/ui";
 import { EFFORTS, UNKNOWN_EFFORTS, effortKey } from "@/lib/ai/effort";
+import { SavedSecretField } from "@/app/SavedSecretField";
 import { useT, type MessageKey } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type {
@@ -56,18 +57,9 @@ import {
   typedModel,
   validateModels,
   withListedCapabilities,
-  type KeyDraft,
   type ModelDraft,
 } from "./aiLogic";
-import {
-  IDLE,
-  SavedKeyField,
-  TestConnection,
-  aiErrorDetail,
-  aiErrorMessage,
-  testFailed,
-  type TestState,
-} from "./aiShared";
+import { IDLE, TestConnection, aiErrorDetail, aiErrorMessage, testFailed, type TestState } from "./aiShared";
 import { CHATGPT_USAGE_URL, ContinueWithChatgptButton } from "./ChatgptSignIn";
 import type { ProviderTemplate } from "./providerTemplates";
 import s from "./ProviderDialog.module.css";
@@ -78,7 +70,8 @@ interface Form {
   protocolChosen: boolean;
   baseUrl: string;
   authHeader: AiAuthHeader;
-  key: KeyDraft;
+  /** Null until the user changes it, which keeps the saved one. */
+  key: string | null;
   models: ModelDraft[];
 }
 
@@ -105,7 +98,7 @@ function initialForm(p: AiProviderView | null, template: ProviderTemplate | null
     protocolChosen: !!(p ?? template),
     baseUrl: p?.base_url ?? template?.baseUrl ?? "",
     authHeader: p?.auth_header ?? "x-api-key",
-    key: { mode: "keep", value: "" },
+    key: null,
     models: p?.models.map(toDraft) ?? [],
   };
 }
@@ -133,7 +126,6 @@ export function ProviderDialog({
   const testRun = useRef(0);
   const fetchRun = useRef(0);
 
-  const hasSavedKey = !!provider?.has_api_key;
   const keyUrl = template?.keyUrl;
   const [account, setAccount] = useState<AiChatgptView | null>(provider?.chatgpt ?? null);
   const [accountBusy, setAccountBusy] = useState<"sign_in" | "sign_out" | null>(null);
@@ -195,7 +187,7 @@ export function ProviderDialog({
     name: form.name.trim(),
     protocol: form.protocol,
     base_url: normalizeBaseUrl(form.baseUrl),
-    api_key: keyForInput(form.key, hasSavedKey),
+    api_key: keyForInput(form.key),
     auth_header: form.authHeader,
     models: toModels(kept(rows)),
   });
@@ -424,11 +416,13 @@ export function ProviderDialog({
             </FormRow>
             <FormRow label={t("aiSettings.f.apiKey")} htmlFor={ids.key} top={!!keyUrl}>
               <div className={s.stack}>
-                <SavedKeyField
+                <SavedSecretField
                   id={ids.key}
                   autoFocus={!!keyUrl}
-                  hasSaved={hasSavedKey}
-                  draft={form.key}
+                  value={form.key}
+                  hasSaved={!!provider?.has_api_key}
+                  savedAt={provider?.updated_at}
+                  loadSaved={() => api.ai_provider_show_key(provider!.id)}
                   placeholder={keyUrl ? "" : t("aiSettings.f.apiKeyPlaceholder")}
                   onChange={(key) => patchConnection({ key })}
                 />
