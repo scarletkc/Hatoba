@@ -310,7 +310,6 @@ export function HostEditPage({
               hasSaved={!!host?.has_password}
               placeholder={t("hosts.f.passwordPlaceholder")}
               loadSaved={() => api.host_show_password(host!.id)}
-              onKeepSaved={() => patch({ password: "" }, "password")}
               patch={patch}
             />
           )}

@@ -190,13 +190,9 @@ describe("HostEditPage", () => {
       expect(await save()).toBe("s3cret pw2");
     });
 
-    it("goes back to it when the field is emptied or the link is pressed", async () => {
+    it("goes back to it when the field is emptied", async () => {
       setInput("host-password", "new");
       setInput("host-password", "");
-      expect(button(t("hosts.f.keepSaved"))).toBeUndefined();
-      await show();
-      setInput("host-password", "other");
-      act(() => button(t("hosts.f.keepSaved"))!.click());
       expect([field().type, field().value]).toEqual(["password", ""]);
       expect(await save()).toBeNull();
     });

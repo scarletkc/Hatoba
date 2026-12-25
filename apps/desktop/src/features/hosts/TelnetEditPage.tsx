@@ -140,7 +140,6 @@ export function TelnetEditPage({
             placeholder={t("hosts.f.telnetPasswordPlaceholder")}
             loadSaved={() => api.host_show_password(host!.id)}
             onForget={() => patch({ forget: true })}
-            onKeepSaved={() => patch({ forget: false, password: "" }, "password")}
             patch={patch}
           />
           <FormRow label="">

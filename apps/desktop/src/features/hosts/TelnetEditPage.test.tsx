@@ -118,23 +118,38 @@ const button = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label);
 
 describe("TelnetEditPage", () => {
-  it("removes a saved password, also while it is shown, unless the user keeps it after all", async () => {
-    useVaultData.setState({ telnetHosts: [{ ...TELNET_HOST, has_password: true }] });
-    mount();
+  describe("with a saved password", () => {
     const field = () => document.getElementById("telnet-password") as HTMLInputElement;
-    await act(async () =>
-      document.querySelector<HTMLButtonElement>(`button[aria-label="${t("field.show")}"]`)!.click(),
-    );
-    expect(field().value).toBe("s3cret pw");
+    const save = async () => {
+      await act(async () => button(t("btn.save"))!.click());
+      return mockApi.telnet_host_save.mock.calls[0][0].password;
+    };
 
-    act(() => button(t("hosts.f.forgetPassword"))!.click());
-    expect(field().value).toBe("");
-    act(() => button(t("hosts.f.keepSaved"))!.click());
-    expect(field().value).toBe("");
+    beforeEach(() => {
+      useVaultData.setState({ telnetHosts: [{ ...TELNET_HOST, has_password: true }] });
+      mount();
+    });
 
-    act(() => button(t("hosts.f.forgetPassword"))!.click());
-    await act(async () => button(t("btn.save"))!.click());
-    expect(mockApi.telnet_host_save.mock.calls[0][0].password).toBe("");
+    it("keeps it when the field is left alone", async () => {
+      expect(await save()).toBeNull();
+    });
+
+    it("removes it when it is shown and emptied", async () => {
+      await act(async () =>
+        document.querySelector<HTMLButtonElement>(`button[aria-label="${t("field.show")}"]`)!.click(),
+      );
+      expect(field().value).toBe("s3cret pw");
+      setInput("telnet-password", "");
+      expect(field().placeholder).toBe(t("hosts.f.telnetPasswordPlaceholder"));
+      expect(await save()).toBe("");
+    });
+
+    it("removes it when its dots are deleted, and still takes another one", async () => {
+      act(() => void field().dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true })));
+      expect(field().placeholder).toBe(t("hosts.f.telnetPasswordPlaceholder"));
+      setInput("telnet-password", "new");
+      expect(await save()).toBe("new");
+    });
   });
 
   it("saves with Ctrl+S and navigates back", async () => {

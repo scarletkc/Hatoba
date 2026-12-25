@@ -71,7 +71,7 @@ Other labels: **Username**, **Organization & Network**.
 
 **Method** chooses how Hatoba signs in:
 
-- **Password**: stored encrypted in the vault. Once saved, it shows as dots: **Show** and **Hide** it, or type another (**Keep Saved Password** goes back).
+- **Password**: stored encrypted in the vault. Once saved, it shows as dots: **Show** and **Hide** it, or type another; emptying the field keeps it.
 - **Key**: choose a key from the Keys page (**Choose a key…**; **Manage Keys** opens the Keys page). RSA, Ed25519, ECDSA and ML-DSA hybrid keys work. A passphrase saved with the key is used; otherwise Hatoba asks for it when connecting (**Enter the key passphrase**) and does not save it.
 - **Ask Each Time**, or **Password** with none saved: Hatoba asks at every connection and never saves the password.
 - **SSH Agent**: uses the keys in an SSH agent. On Windows: the OpenSSH Authentication Agent service (it must be running), or Bitwarden's or 1Password's agent in its place. On macOS and Linux: the agent `ssh` uses, named by `IdentityAgent` in `~/.ssh/config` or by `SSH_AUTH_SOCK`, also when only `~/.zshrc` or `~/.bashrc` exports it. Pageant is not supported.

@@ -94,17 +94,6 @@
   color: var(--fg);
 }
 
-.passwordRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-}
-
-.passwordRow > :first-child {
-  flex: 1;
-  min-width: 0;
-}
-
 /* The hint above the AI notes. */
 .aiNotes {
   display: flex;

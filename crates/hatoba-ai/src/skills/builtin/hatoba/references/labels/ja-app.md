@@ -164,7 +164,6 @@ The labels that these files name in English, as the interface shows them in Japa
 | SSH Agent | SSH Agent |
 | Show | 表示 |
 | Hide | 非表示 |
-| Keep Saved Password | 保存済みのパスワードを使う |
 | Choose a key… | 鍵を選択… |
 | Manage Keys | 鍵を管理 |
 

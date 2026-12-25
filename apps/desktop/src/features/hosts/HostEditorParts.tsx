@@ -202,9 +202,9 @@ export function NameAndAddressRows({
 const SAVED_DOTS = "•".repeat(10);
 
 /**
- * The password row. A saved password shows as dots until the user asks to see it or types another one, and emptying the
- * field goes back to it. With `onForget`, it can be removed too. The row holds a saved password only while it shows it:
- * hiding it, changing or removing it, leaving the page and locking all drop it.
+ * The password row. A saved password shows as dots until the user asks to see it or types another one. Emptying the
+ * field goes back to it, or with `onForget` removes it, as Backspace and Delete then do to the dots. The row holds a
+ * saved password only while it shows it: hiding it, changing or removing it, leaving the page and locking all drop it.
  */
 export function PasswordRow({
   id,
@@ -215,7 +215,6 @@ export function PasswordRow({
   placeholder,
   loadSaved,
   onForget,
-  onKeepSaved,
   patch,
 }: {
   id: string;
@@ -226,7 +225,6 @@ export function PasswordRow({
   placeholder: string;
   loadSaved: () => Promise<string>;
   onForget?: () => void;
-  onKeepSaved: () => void;
   patch: Patch<"password">;
 }) {
   const t = useT();
@@ -256,38 +254,33 @@ export function PasswordRow({
     }
   };
 
-  /** Goes on with the saved password hidden, or without it. */
-  const leave = (then: () => void) => () => {
-    drop();
-    setRevealed(false);
-    then();
-  };
-
   return (
     <FormRow label={t("hosts.f.password")} htmlFor={id} error={error}>
-      <div className={s.passwordRow}>
-        <TextField
-          id={id}
-          secret
-          // Tells l from I, and 0 from O.
-          mono={revealed}
-          revealed={revealed}
-          onRevealedChange={(show) => void reveal(show)}
-          autoComplete="new-password"
-          value={keeping ? (saved ?? "") : form.password}
-          invalid={!!error}
-          placeholder={keeping ? SAVED_DOTS : placeholder}
-          aria-description={keeping ? t("hosts.f.passwordSaved") : undefined}
-          data-saved={keeping || undefined}
-          fieldClassName={cx(keeping && s.savedPassword)}
-          onChange={(e) => {
-            drop();
-            patch({ password: e.target.value }, "password");
-          }}
-        />
-        {hasSaved && !keeping && <LinkButton onClick={leave(onKeepSaved)}>{t("hosts.f.keepSaved")}</LinkButton>}
-        {keeping && onForget && <LinkButton onClick={leave(onForget)}>{t("hosts.f.forgetPassword")}</LinkButton>}
-      </div>
+      <TextField
+        id={id}
+        secret
+        // Tells l from I, and 0 from O.
+        mono={revealed}
+        revealed={revealed}
+        onRevealedChange={(show) => void reveal(show)}
+        autoComplete="new-password"
+        value={keeping ? (saved ?? "") : form.password}
+        invalid={!!error}
+        placeholder={keeping ? SAVED_DOTS : placeholder}
+        aria-description={keeping ? t("hosts.f.passwordSaved") : undefined}
+        data-saved={keeping || undefined}
+        fieldClassName={cx(keeping && s.savedPassword)}
+        onChange={(e) => {
+          drop();
+          patch({ password: e.target.value }, "password");
+          if (!e.target.value) onForget?.();
+        }}
+        onKeyDown={(e) => {
+          if (!keeping || saved !== null || !onForget || (e.key !== "Backspace" && e.key !== "Delete")) return;
+          drop();
+          onForget();
+        }}
+      />
     </FormRow>
   );
 }
