@@ -34,8 +34,11 @@ LANGUAGE_CODES = {"en": "en", "zh-CN": "zh-hans", "zh-TW": "zh-hant", "ja": "ja"
 IMAGE_KINDS = {"storeLogos": "Logo", "screenshots": "Screenshot"}
 # The code of the error in a draft's status after Partner Center refused its package.
 PACKAGE_REFUSED = "packageuploaderror"
+# The code of the error when Partner Center doesn't know an image that was just uploaded.
+IMAGE_UNKNOWN = "invalidasset"
 ATTEMPTS = 4
 RETRY_SECONDS = 15
+IMAGE_RETRY_SECONDS = 60
 POLL_SECONDS = 10
 # Partner Center downloads and scans the installer before the draft is ready again.
 READY_SECONDS = 45 * 60
@@ -44,6 +47,10 @@ TIMEOUT_SECONDS = 120
 
 class StoreError(Exception):
     """The Store refused a request, or its draft is not what this script wrote."""
+
+    def __init__(self, message, codes=()):
+        super().__init__(message)
+        self.codes = set(codes)
 
 
 class InCertification(Exception):
@@ -169,7 +176,7 @@ class Store:
         if data.get("ongoingSubmissionId") and not data.get("submissionId"):
             raise InCertification(data["ongoingSubmissionId"])
         if status >= 400 or not answer.get("isSuccess"):
-            raise StoreError(f"{what} failed with HTTP {status}: {error_text(errors) or 'no reason given'}")
+            raise StoreError(f"{what} failed with HTTP {status}: {error_text(errors) or 'no reason given'}", [error.get("code") for error in errors])
         note = f"- {what} answered with: {error_text(errors)}" if errors else None
         # Said once, not at every poll of the draft's status.
         if note and note != self.noted:
@@ -354,7 +361,18 @@ def write(store, draft, wanted, differences):
         store.wait_until_ready()
         store.say(f"- Wrote the text in {code}.")
     for code in differences.images:
-        write_images(store, code, draft.images[code], wanted.images[code])
+        for attempt in range(1, ATTEMPTS + 1):
+            try:
+                write_images(store, code, draft.images[code], wanted.images[code])
+                break
+            except StoreError as error:
+                if error.codes != {IMAGE_UNKNOWN} or attempt == ATTEMPTS:
+                    raise
+            # Partner Center refused v0.9.3's screenshots right after their upload, and took them from a
+            # new run minutes later. Why is not known, so this does what that run did: it uploads
+            # the images again instead of only committing them again.
+            store.say(f"- Partner Center doesn't know the images just uploaded in {code}. Uploading them again in {IMAGE_RETRY_SECONDS} seconds.")
+            store.sleep(IMAGE_RETRY_SECONDS)
         store.wait_until_ready()
         store.say(f"- Wrote the images in {code}.")
 
