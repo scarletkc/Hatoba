@@ -127,7 +127,7 @@ describe("ClosePrompt", () => {
     await click(document.querySelector<HTMLElement>("[role=checkbox]"));
     await click(button("Quit Hatoba"));
     expect(backend.calls).toEqual(["save", "quit"]);
-    expect(app.saved).toEqual([{ close_action: "quit" }]);
+    expect(app.saved).toEqual([{ close_action: "quit", appearance: "dark" }]);
   });
 
   it("asks again without the box ticked after a cancel", async () => {
