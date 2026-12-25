@@ -61,9 +61,9 @@ pub(super) fn setup_notes(
     .concat()
 }
 
-/// The name of the zone `chrono::Local` takes the date from. On Unix it follows `TZ`, which can also
-/// be a rule or a file without a name and which `iana_time_zone` ignores, so the date then goes
-/// without a name rather than with the wrong one.
+/// The name of the zone `chrono::Local` takes the date from. On Unix it follows `TZ`, which can
+/// also be a rule or a file without a name and which `iana_time_zone` ignores, so the date then
+/// goes without a name rather than with the wrong one.
 pub(super) fn time_zone() -> Option<String> {
     if cfg!(unix) && std::env::var_os("TZ").is_some() {
         return None;

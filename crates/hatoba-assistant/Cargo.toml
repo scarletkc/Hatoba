@@ -26,7 +26,8 @@ zeroize.workspace = true
 futures.workspace = true
 # Provider and search requests. Same features and TLS stack as hatoba-ai's.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "charset", "system-proxy", "socks"] }
-# The `environment` note names today's local date and its time zone, whose name `chrono` does not give.
+# The `environment` note names today's local date and its time zone, whose name `chrono` does
+# not give.
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 iana-time-zone = "0.1"
 
