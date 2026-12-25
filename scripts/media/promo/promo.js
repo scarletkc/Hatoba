@@ -24,17 +24,18 @@ const COPY = {
     hosts: "All your hosts in one place.",
     hostsSub: "Import from ~/.ssh/config, PuTTY, Xshell, MobaXterm, and more.",
     term: "Terminal and files, side by side.",
-    termSub: "Tabs, truecolor, CJK input, SFTP, and port forwarding.",
+    termSub: "Truecolor, CJK input, SFTP, snippets, and port forwarding.",
     ai: "An AI assistant beside every terminal.",
     aiSub1: "It reads the screen, runs commands, and edits files.",
     aiSub2: "Found, fixed, and verified.",
     prompt: "nginx keeps returning 502. Find out why and fix it.",
     dash: "Every server at a glance.",
     dashSub: "Read over SSH, with nothing to install on the servers.",
-    sync: "Sync through your own Cloudflare account.",
-    syncSub1: "End-to-end encrypted: your account only ever holds ciphertext.",
+    sync: "Sync through your own Cloudflare account or server.",
+    syncSub1: "End-to-end encrypted: the sync server only ever holds ciphertext.",
     syncSub2: "Local first. Everything works offline.",
     cloud: "Your Cloudflare account",
+    server: "Your own server",
     chat: "Fix nginx 502",
     openSource: "Open source · MIT",
   },
@@ -45,17 +46,18 @@ const COPY = {
     hosts: "所有主机，都在这里。",
     hostsSub: "可以从 ~/.ssh/config、PuTTY、Xshell、MobaXterm 等导入。",
     term: "终端和文件，并排在手边。",
-    termSub: "多标签、真彩色、中日韩输入法、SFTP 和端口转发。",
+    termSub: "真彩色、中日韩输入法、SFTP、代码片段和端口转发。",
     ai: "每个终端旁，都有 AI 助手。",
     aiSub1: "它会读取屏幕、运行命令、编辑文件。",
     aiSub2: "找到原因，修好，再验证一遍。",
     prompt: "nginx 一直返回 502，找出原因并修好它。",
     dash: "每台服务器的状态，一眼看清。",
     dashSub: "通过 SSH 读取，服务器上什么都不用装。",
-    sync: "通过你自己的 Cloudflare 账户同步。",
-    syncSub1: "端到端加密：你的账户里只有密文。",
+    sync: "通过你自己的 Cloudflare 账户或服务器同步。",
+    syncSub1: "端到端加密：同步服务器上只有密文。",
     syncSub2: "本地优先，离线也能用。",
     cloud: "你的 Cloudflare 账户",
+    server: "你自己的服务器",
     chat: "修复 nginx 502",
     openSource: "开源 · MIT 许可",
   },
@@ -154,6 +156,7 @@ const L = {
   bg: layer("bg"),
   shadow: layer(),
   sea: layer(),
+  fire: layer("fire"),
   lock: layer(),
   app: layer(),
   sync: layer(),
@@ -204,27 +207,56 @@ function caption(str, t0, t1, cls, top, o) {
   onFrame((t) => w.update(t, t0, t1, o));
 }
 
+// A little boat, drawn around the point where it meets the water. Its hull is filled with the gradient
+// called hull, and flag is what flies from the mast.
+const boatMarkup = (hull, flag) => `<ellipse cx="0" cy="12" rx="108" ry="10" fill="#ffffff" fill-opacity=".22"/>
+  <line x1="0" y1="-60" x2="0" y2="-124" stroke="#e3eeff" stroke-width="5" stroke-linecap="round"/>
+  ${flag}
+  <rect x="-40" y="-64" width="80" height="54" rx="20" fill="#22a6e8"/>
+  <rect x="-40" y="-64" width="80" height="54" rx="20" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="4"/>
+  <circle class="glow" cx="0" cy="-37" r="17" fill="#5ee08a" fill-opacity=".3"/>
+  <circle cx="0" cy="-37" r="9" fill="#5ee08a"/>
+  <path d="M-98 -16H98C94 18 68 38 34 40H-34C-68 38 -94 18 -98 -16Z" fill="url(#${hull})"/>
+  <path d="M-100 -16H100" stroke="#ffffff" stroke-width="8" stroke-linecap="round"/>
+  <ellipse cx="-47" cy="13" rx="11" ry="6" fill="#ff8fb1" fill-opacity=".6"/>
+  <ellipse cx="47" cy="13" rx="11" ry="6" fill="#ff8fb1" fill-opacity=".6"/>
+  <g class="eyes"><ellipse cx="-25" cy="4" rx="6.5" ry="8" fill="#0d1735"/><ellipse cx="25" cy="4" rx="6.5" ry="8" fill="#0d1735"/><circle cx="-22.5" cy="0.5" r="2.4" fill="#fff"/><circle cx="27.5" cy="0.5" r="2.4" fill="#fff"/></g>
+  <path d="M-8 14Q0 21 8 14" fill="none" stroke="#0d1735" stroke-width="3.6" stroke-linecap="round"/>`;
+
+function blink(t, seed) {
+  const period = 2.6 + seed * 0.45;
+  const m = (t + seed * 0.9) % period;
+  return m < 0.16 ? Math.max(0.1, Math.abs(1 - m / 0.08)) : 1;
+}
+
 {
-  const blobs = [
-    ["rgba(34,166,232,.32)", 560, 260, 180],
-    ["rgba(150,125,255,.22)", 640, 1700, 240],
-    ["rgba(255,143,177,.20)", 520, 1340, 1000],
-    ["rgba(64,200,214,.22)", 600, 220, 980],
-  ].map(([c, r, x, y], i) => {
-    const e = el(L.bg, "blob");
-    e.style.width = e.style.height = `${2 * r}px`;
-    e.style.background = `radial-gradient(circle closest-side, ${c}, transparent)`;
-    return { e, r, x, y, i };
+  const harbor = makeHarbor(L.bg);
+  const svg = sv(L.bg, "svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}` });
+  svg.innerHTML =
+    '<defs><linearGradient id="g-hull-day" x1="0" y1="-16" x2="0" y2="40" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d2e2ff"/></linearGradient></defs>';
+  // Boats that cross the harbor from sunrise on: the horizontal position at 8 s, and pixels per second.
+  const boats = [
+    ["#e0654f", 250, 9, 0.62, 11],
+    ["#d7a43c", 1610, -8, 0.7, 12],
+  ].map(([color, x, v, size, seed]) => {
+    const g = sv(svg, "g");
+    const d = Math.sign(v);
+    g.innerHTML = boatMarkup("g-hull-day", `<path d="M0 -124L${-d * 46} -108L0 -92Z" fill="${color}"/>`);
+    return { g, x, v, size, seed, eyes: g.querySelector(".eyes") };
   });
-  const waves = el(L.bg, "bg-waves");
   onFrame((t) => {
-    if (!shown(L.bg, t >= 7.9 && t < 48.3)) return;
-    for (const b of blobs) {
-      const x = b.x - b.r + Math.sin(t * 0.23 + b.i * 1.7) * 80;
-      const y = b.y - b.r + Math.cos(t * 0.19 + b.i * 2.3) * 60;
-      b.e.style.transform = `translate(${n2(x)}px,${n2(y)}px)`;
+    if (!shown(L.bg, t >= 7.9 && t < 48.9)) return;
+    harbor.draw(t);
+    for (const b of boats) {
+      const x = b.x + b.v * (t - 8);
+      const y = harbor.surface(x, t) + 6 + Math.sin(t * 2.1 + b.seed) * 3;
+      const lean = harbor.surface(x + 30, t) - harbor.surface(x - 30, t);
+      b.g.setAttribute(
+        "transform",
+        `translate(${n2(x)} ${n2(y)}) rotate(${n2(lean * 0.5 + Math.sin(t * 1.6 + b.seed) * 2)}) scale(${b.size})`,
+      );
+      b.eyes.setAttribute("transform", `translate(0 4) scale(1 ${blink(t, 3).toFixed(3)}) translate(0 -4)`);
     }
-    waves.style.transform = `translateX(${n2((t * 14) % 112)}px)`;
   });
 }
 
@@ -355,7 +387,11 @@ const sea = (() => {
     <linearGradient id="g-depth" x1="0" y1="662" x2="0" y2="960" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset="1" stop-color="#ffffff" stop-opacity=".04"/></linearGradient>
     <linearGradient id="g-hull" x1="0" y1="-16" x2="0" y2="40" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d2e2ff"/></linearGradient>
     <radialGradient id="g-glow"><stop offset="0" stop-color="#fff4cf" stop-opacity=".35"/><stop offset="1" stop-color="#fff4cf" stop-opacity="0"/></radialGradient>
-    <mask id="m-moon"><circle r="46" fill="#fff"/><circle cx="22" cy="-16" r="40" fill="#000"/></mask>
+    <radialGradient id="g-halo"><stop offset="0" stop-color="#8fb0ff" stop-opacity=".3"/><stop offset="1" stop-color="#8fb0ff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="g-haze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6f8fe0" stop-opacity="0"/><stop offset="1" stop-color="#7f9cec" stop-opacity=".5"/></linearGradient>
+    <linearGradient id="g-far" x1="0" y1="640" x2="0" y2="760" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2f62b4"/><stop offset="1" stop-color="#123a7e"/></linearGradient>
+    <linearGradient id="g-meteor" x1="0" y1="0" x2="-190" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+    <mask id="m-moon"><circle r="52" fill="#fff"/><circle cx="25" cy="-18" r="45" fill="#000"/></mask>
     <g id="rings" stroke="#ffffff" stroke-width="5"><circle r="56" fill="#000000"/><circle r="40.3" fill="none"/><circle r="24.6" fill="none"/><circle r="9" fill="none"/></g>
     <pattern id="p-seig" x="64" y="662" width="112" height="56" patternUnits="userSpaceOnUse">
       <use href="#rings" x="56" y="-28"/><use href="#rings" x="0" y="0"/><use href="#rings" x="112" y="0"/><use href="#rings" x="56" y="28"/><use href="#rings" x="0" y="56"/><use href="#rings" x="112" y="56"/><use href="#rings" x="56" y="84"/>
@@ -374,9 +410,6 @@ const sea = (() => {
   const framed = sv(cam, "g", { "clip-path": "url(#c-frame)" });
   sv(framed, "rect", { x: -6000, y: -6000, width: 13000, height: 13000, fill: "url(#g-sky)" });
 
-  const moon = sv(framed, "g");
-  moon.innerHTML = '<circle r="150" fill="url(#g-glow)"/><circle r="46" fill="#fff4cf" mask="url(#m-moon)"/>';
-
   const starsG = sv(framed, "g");
   const stars = [];
   for (let i = 0; i < 90; i++) {
@@ -392,6 +425,62 @@ const sea = (() => {
       w: 1.1 + rnd(i + 3) * 2.4,
       p: rnd(i + 5) * 6.28,
     });
+  }
+
+  const moon = sv(framed, "g");
+  moon.innerHTML =
+    '<circle r="430" fill="url(#g-halo)"/><circle r="150" fill="url(#g-glow)"/><circle r="52" fill="#fff4cf" mask="url(#m-moon)"/>';
+
+  const meteor = sv(framed, "path", { d: "M0 0L-190 0", stroke: "url(#g-meteor)", "stroke-width": 4 });
+
+  // The far shore and the water in front of it, which the icon doesn't have: they fade out as it forms.
+  const shore = sv(framed, "g");
+  const hill = (list, base) => {
+    let d = `M-1000 ${base}`;
+    for (let x = -1000; x <= 2100; x += 10) {
+      let h = Math.sin(x * 0.041) * 1.6 + Math.sin(x * 0.09);
+      for (const [c, w, a] of list) h += a * Math.exp(-(((x - c) / w) ** 2) * 2.6);
+      d += `L${x} ${n2(base - Math.max(0, h - 2))}`;
+    }
+    return `${d}L2100 ${base}Z`;
+  };
+  const HILLS = [
+    [-250, 330, 86],
+    [90, 240, 46],
+    [1010, 260, 40],
+    [1290, 330, 96],
+    [1650, 300, 80],
+  ];
+  sv(shore, "rect", { x: -3000, y: 380, width: 8000, height: 280, fill: "url(#g-haze)" });
+  sv(shore, "path", { d: hill(HILLS, 652), fill: "#1b2f6b" });
+  sv(shore, "path", {
+    d: hill(
+      [
+        [-390, 200, 66],
+        [1420, 210, 62],
+      ],
+      654,
+    ),
+    fill: "#132250",
+  });
+  const lamps = [];
+  for (let i = 0; i < 46; i++) {
+    const side = i % 2 ? 1 : -1;
+    const x = 512 + side * (430 + rnd(i + 1500) * 520);
+    const y = 648 - rnd(i + 1600) ** 2 * 26;
+    const e = sv(shore, "circle", { cx: n2(x), cy: n2(y), r: n2(1.5 + rnd(i + 1700) * 1.4), fill: "#ffd98a" });
+    lamps.push({ e, w: 0.8 + rnd(i + 1800) * 2, p: rnd(i + 1900) * 6.28 });
+  }
+  const farSea = sv(shore, "path", { fill: "url(#g-far)" });
+  const farCrest = sv(shore, "path", { fill: "none", stroke: "#8fc7ff", "stroke-opacity": 0.35, "stroke-width": 3 });
+  const glints = [];
+  for (let i = 0; i < 40; i++) {
+    const d = rnd(i + 1200);
+    const w = 14 + d * 46;
+    const x = 1150 + (rnd(i + 1300) - 0.5) * (70 + d * 170);
+    const e = sv(shore, "rect", { x: n2(x - w / 2), y: n2(654 + d * 46), width: n2(w), height: 2.6, rx: 1.3 });
+    e.setAttribute("fill", "#fff1c4");
+    glints.push({ e, w: 1.4 + rnd(i + 1400) * 2.6, p: i * 2.1 });
   }
 
   const pierWrap = sv(framed, "g");
@@ -474,8 +563,8 @@ const sea = (() => {
         [4.5, 176, 1.2],
       ],
       end: [
-        [59.0, -430],
-        [59.1, -60, 2.8],
+        [59.0, -560],
+        [59.1, 122, 2.9],
       ],
     },
     {
@@ -489,8 +578,8 @@ const sea = (() => {
         [4.7, 1230, 1.3],
       ],
       end: [
-        [59.0, 1460],
-        [59.25, 1170, 2.8],
+        [59.0, 1800],
+        [59.25, 1306, 2.8],
       ],
     },
     {
@@ -503,6 +592,10 @@ const sea = (() => {
         [1.9, -110],
         [4.4, -640, 2.0],
       ],
+      end: [
+        [59.0, -900],
+        [59.4, -262, 2.9],
+      ],
     },
     {
       name: "staging-web",
@@ -514,23 +607,18 @@ const sea = (() => {
         [2.35, 700],
         [4.6, 848, 1.2],
       ],
+      end: [
+        [59.0, 1420],
+        [59.05, 896, 2.9],
+      ],
     },
   ];
   const boats = BOATS.map((b) => {
     const g = sv(boatsG, "g");
-    g.innerHTML = `<ellipse cx="0" cy="12" rx="108" ry="10" fill="#ffffff" fill-opacity=".22"/>
-      <line x1="0" y1="-60" x2="0" y2="-124" stroke="#e3eeff" stroke-width="5" stroke-linecap="round"/>
-      <g class="flag"><rect y="-142" height="36" rx="18" fill="#ffffff"/><circle cy="-124" r="6.5" fill="${b.tag}"/><text y="-117.5" font-family="Cascadia Mono, Consolas, monospace" font-size="19" font-weight="600" fill="#0f1d3d">${b.name}</text></g>
-      <rect x="-40" y="-64" width="80" height="54" rx="20" fill="#22a6e8"/>
-      <rect x="-40" y="-64" width="80" height="54" rx="20" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="4"/>
-      <circle class="glow" cx="0" cy="-37" r="17" fill="#5ee08a" fill-opacity=".3"/>
-      <circle cx="0" cy="-37" r="9" fill="#5ee08a"/>
-      <path d="M-98 -16H98C94 18 68 38 34 40H-34C-68 38 -94 18 -98 -16Z" fill="url(#g-hull)"/>
-      <path d="M-100 -16H100" stroke="#ffffff" stroke-width="8" stroke-linecap="round"/>
-      <ellipse cx="-47" cy="13" rx="11" ry="6" fill="#ff8fb1" fill-opacity=".6"/>
-      <ellipse cx="47" cy="13" rx="11" ry="6" fill="#ff8fb1" fill-opacity=".6"/>
-      <g class="eyes"><ellipse cx="-25" cy="4" rx="6.5" ry="8" fill="#0d1735"/><ellipse cx="25" cy="4" rx="6.5" ry="8" fill="#0d1735"/><circle cx="-22.5" cy="0.5" r="2.4" fill="#fff"/><circle cx="27.5" cy="0.5" r="2.4" fill="#fff"/></g>
-      <path d="M-8 14Q0 21 8 14" fill="none" stroke="#0d1735" stroke-width="3.6" stroke-linecap="round"/>`;
+    g.innerHTML = boatMarkup(
+      "g-hull",
+      `<g class="flag"><rect y="-142" height="36" rx="18" fill="#ffffff"/><circle cy="-124" r="6.5" fill="${b.tag}"/><text y="-117.5" font-family="Cascadia Mono, Consolas, monospace" font-size="19" font-weight="600" fill="#0f1d3d">${b.name}</text></g>`,
+    );
     return { ...b, g, eyes: g.querySelector(".eyes"), glow: g.querySelector(".glow"), flag: g.querySelector(".flag") };
   });
   onMeasure(() => {
@@ -554,12 +642,6 @@ const sea = (() => {
       if (p < 1) break;
     }
     return x;
-  }
-
-  function blink(t, seed) {
-    const period = 2.6 + seed * 0.45;
-    const m = (t + seed * 0.9) % period;
-    return m < 0.16 ? Math.max(0.1, Math.abs(1 - m / 0.08)) : 1;
   }
 
   const splashes = [];
@@ -644,9 +726,30 @@ const sea = (() => {
       }
       s.e.setAttribute("opacity", tw.toFixed(3));
     }
+    if (shown(shore, starFade > 0)) {
+      shore.setAttribute("opacity", starFade.toFixed(3));
+      let far = "";
+      for (let x = -1000; x <= 2100; x += 12)
+        far += `${far ? "L" : "M"}${x} ${n2(652 - 3 * Math.cos((2 * Math.PI * (x - t * 14)) / 190))}`;
+      farCrest.setAttribute("d", far);
+      farSea.setAttribute("d", `${far}L2100 900L-1000 900Z`);
+      for (const l of lamps) l.e.setAttribute("opacity", (0.45 + 0.55 * Math.sin(t * l.w + l.p) ** 2).toFixed(3));
+      for (const l of glints) l.e.setAttribute("opacity", (0.75 * Math.max(0, Math.sin(t * l.w + l.p))).toFixed(3));
+    }
+    const fall = prog(t, 3.1, 0.7);
+    if (shown(meteor, fall > 0 && fall < 1)) {
+      meteor.setAttribute(
+        "transform",
+        `translate(${n2(lerp(20, 520, fall))} ${n2(lerp(190, 330, fall))}) rotate(15.6)`,
+      );
+      meteor.setAttribute("opacity", Math.sin(Math.PI * fall).toFixed(3));
+    }
     const moonO = t < 20 ? clamp(1 - c.e * 2.5) : prog(t, 59.2, 1);
     if (shown(moon, moonO > 0)) {
-      moon.setAttribute("transform", `translate(1150 ${n2(170 + Math.sin(t * 0.8) * 6)}) rotate(-18)`);
+      moon.setAttribute(
+        "transform",
+        `translate(${t < 20 ? 1150 : 1292} ${n2((t < 20 ? 170 : 66) + Math.sin(t * 0.8) * 6)}) rotate(-18)`,
+      );
       moon.setAttribute("opacity", moonO.toFixed(3));
     }
 
@@ -707,7 +810,7 @@ cue(9.3, "thud", { gain: -8 });
 {
   const mark = new Words(L.lock, "Hatoba", "wordmark", true);
   const tag = new Words(L.lock, C.tagline, "words tagline");
-  tag.root.style.top = "790px";
+  tag.root.style.top = "764px";
   onMeasure(() => {
     const total = 358.4 + 66 + mark.root.offsetWidth;
     LOCK_DX = 179.2 - total / 2;
@@ -727,9 +830,9 @@ cue(9.3, "thud", { gain: -8 });
 
 // capture.py saves each state the film shows from the app's mock frontend. Every snapshot loads into
 // its own iframe at the app's own size, zoomed by Z, and the film moves its real elements.
-const Z = 1.2;
-const W1 = { x: 216, y: 252, w: 1488, h: 792, r: 12 };
-const W2 = { x: 120, y: 252, w: 1680, h: 792, r: 12 };
+const Z = 1.4;
+const W1 = { x: 148, y: 186, w: 1624, h: 860, r: 14 };
+const W2 = { x: 64, y: 186, w: 1792, h: 860, r: 14 };
 const T_MORPH = 13.6;
 const T_FILTER = 17.95;
 const T_PICK = 19.75;
@@ -756,8 +859,7 @@ const RUN_LABEL = LANG === "zh" ? "运行" : "Run";
 const FIXED = LANG === "zh" ? "修好了" : "Fixed";
 const WORD_RATE = 40;
 const LEAD = 0.75;
-const SNAP_CSS = `html{zoom:${Z}}
-*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}
+const SNAP_CSS = `*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}
 ::-webkit-scrollbar-thumb{background:transparent!important}
 .promo-term{position:absolute;left:18px;top:14px;right:0;bottom:0;z-index:5;pointer-events:none;font:13px/19px "Cascadia Mono",Consolas,monospace;color:#d5d8de;white-space:pre}
 .promo-term .l{position:absolute;left:0;height:19px;border-radius:3px}
@@ -804,6 +906,22 @@ TERM_LINES.forEach((l, i) => {
       pitch: (rnd(i * 70 + k) - 0.5) * 4 + (l.ai ? 3 : 0),
     });
 });
+
+const loads = [];
+const onLoad = (fn) => loads.push(fn);
+
+/** Loads a snapshot into its own iframe under parent, with the app at the zoom it has in the window or another one. */
+async function loadSnap(parent, name, zoom = Z) {
+  const res = await fetch(`out/snapshots/${LANG}/${name}.html`);
+  if (!res.ok)
+    throw new Error(`no snapshot out/snapshots/${LANG}/${name}.html: run capture.py with \`pnpm dev\` running first`);
+  const html = await res.text();
+  const f = el(parent, "snap", "", "iframe");
+  const loaded = new Promise((r) => (f.onload = r));
+  f.srcdoc = html.replace("</head>", `<style>html{zoom:${zoom}}\n${SNAP_CSS}</style></head>`);
+  await loaded;
+  return { f, doc: f.contentDocument };
+}
 
 const app = (() => {
   const iconRect = () => ({ x: 960 + LOCK_DX - 179.2, y: 540 - 179.2, w: 358.4, h: 358.4, r: 83.2 });
@@ -880,17 +998,7 @@ const app = (() => {
 
   async function load() {
     for (const name of SNAPS) {
-      const res = await fetch(`out/snapshots/${LANG}/${name}.html`);
-      if (!res.ok)
-        throw new Error(
-          `no snapshot out/snapshots/${LANG}/${name}.html: run capture.py with \`pnpm dev\` running first`,
-        );
-      const html = await res.text();
-      const f = el(win, "snap", "", "iframe");
-      const loaded = new Promise((r) => (f.onload = r));
-      f.srcdoc = html.replace("</head>", `<style>${SNAP_CSS}</style></head>`);
-      await loaded;
-      const doc = f.contentDocument;
+      const { f, doc } = await loadSnap(win, name);
       f.style.width = `${(name.startsWith("ai") ? W2 : W1).w}px`;
       f.style.height = `${W1.h}px`;
       void doc.body.offsetHeight;
@@ -1080,7 +1188,11 @@ const app = (() => {
           card,
           meters: all(card, "meterFill").map((fill, k) => {
             const value = values[k] && [...values[k].childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
-            return { fill, value, w: parseFloat(fill.style.width) || 0, text: value ? value.textContent : "" };
+            // The bar is as wide as its track and slides in from the left: translateX(-62%) reads 38%.
+            const slide = /translateX\((-?[\d.]+)%\)/.exec(fill.style.transform);
+            if (!slide)
+              throw new Error("the dashboard's meters no longer slide: update capture.py's snapshots or this");
+            return { fill, value, w: 100 + Number(slide[1]), text: value ? value.textContent : "" };
           }),
         };
       });
@@ -1184,14 +1296,6 @@ const app = (() => {
   );
 
   onFrame((t) => {
-    const zoom = 1 + 0.04 * (spring(t - T_SEND, 0.7, 0.9) - spring(t - 40.4, 0.7, 0.9));
-    const oy = W2.y + W2.h;
-    const cam =
-      Math.abs(zoom - 1) < 1e-4 ? "" : `translate(960px,${oy}px) scale(${zoom.toFixed(5)}) translate(-960px,-${oy}px)`;
-    for (const l of [L.app, L.fx, L.cursor]) {
-      l.style.transformOrigin = "0 0";
-      l.style.transform = cam;
-    }
     if (!shown(L.app, t >= T_MORPH && t < T_WIPE + 0.72) || !S.dash) return;
 
     const r = winRect(t);
@@ -1313,7 +1417,7 @@ const app = (() => {
         d.meters.forEach((m, k) => {
           if (!m.fill) return;
           const f = spring(t - (T_DASH + 0.5 + i * 0.05 + k * 0.05), 1.3, 0.75);
-          m.fill.style.width = `${(m.w * f).toFixed(3)}%`;
+          m.fill.style.transform = `translateX(${(m.w * f - 100).toFixed(3)}%)`;
           if (m.value && /\d/.test(m.text))
             text(m.value, m.text.replace(/\d+/, String(Math.round(parseInt(m.text.match(/\d+/)[0], 10) * clamp(f)))));
         });
@@ -1324,15 +1428,15 @@ const app = (() => {
   return { load };
 })();
 
-caption(C.hosts, 14.1, 20.2, "headline", 82);
-caption(C.hostsSub, 15.0, 20.15, "sub", 168);
-caption(C.term, 21.0, 27.6, "headline", 82);
-caption(C.termSub, 21.8, 27.55, "sub", 168);
-caption(C.ai, 29.0, 41.0, "headline", 82);
-caption(C.aiSub1, 33.2, T_DONE - 0.45, "sub", 168);
-caption(C.aiSub2, T_DONE - 0.15, 40.95, "sub", 168);
-caption(C.dash, 42.0, 47.1, "headline", 82);
-caption(C.dashSub, 42.8, 47.05, "sub", 168);
+caption(C.hosts, 14.1, 20.2, "headline", 46);
+caption(C.hostsSub, 15.0, 20.15, "sub", 124);
+caption(C.term, 21.0, 27.6, "headline", 46);
+caption(C.termSub, 21.8, 27.55, "sub", 124);
+caption(C.ai, 29.0, 41.0, "headline", 46);
+caption(C.aiSub1, 33.2, T_DONE - 0.45, "sub", 124);
+caption(C.aiSub2, T_DONE - 0.15, 40.95, "sub", 124);
+caption(C.dash, 42.0, 47.1, "headline night", 46);
+caption(C.dashSub, 42.8, 47.05, "sub night", 124);
 
 {
   const BH = 1500;
@@ -1348,6 +1452,11 @@ caption(C.dashSub, 42.8, 47.05, "sub", 168);
   </defs>`;
   const pat = svg.querySelector("#p-band");
   const clip = svg.querySelector("#band-clip");
+  // Paler waves run ahead of the one that covers the frame: how far ahead, color, height and speed.
+  const heralds = [
+    [150, "#bfe6fb", 20, 330, -210],
+    [76, "#6cc4f2", 26, 390, 180],
+  ].map(([lead, fill, a, len, v]) => ({ e: sv(svg, "path", { fill }), lead, a, len, v }));
   const band = sv(svg, "path", { fill: "url(#g-band)" });
   const inner = sv(svg, "g", { "clip-path": "url(#c-band)" });
   sv(inner, "rect", {
@@ -1387,6 +1496,13 @@ caption(C.dashSub, 42.8, 47.05, "sub", 168);
       topD += `${x === -20 ? "M" : "L"}${x} ${n2(yT - 24 * Math.cos((2 * Math.PI * (x + ph)) / 448))}`;
       bottom.push(`L${x} ${n2(yT + BH + 24 * Math.cos((2 * Math.PI * (x - ph)) / 448))}`);
     }
+    for (const h of heralds) {
+      let line = "";
+      const y0 = yT - h.lead * Math.sin(Math.PI * clamp(p * 1.25));
+      for (let x = -20; x <= 1940; x += 12)
+        line += `${line ? "L" : "M"}${x} ${n2(y0 - h.a * Math.cos((2 * Math.PI * (x + t * h.v)) / h.len))}`;
+      h.e.setAttribute("d", `${line}L1940 ${n2(yT + 300)}L-20 ${n2(yT + 300)}Z`);
+    }
     const d = `${topD}${bottom.reverse().join("")}Z`;
     band.setAttribute("d", d);
     clip.setAttribute("d", d);
@@ -1401,16 +1517,28 @@ caption(C.dashSub, 42.8, 47.05, "sub", 168);
 
 {
   const T_SYNC = 48.2;
-  const laptop = el(
-    L.sync,
-    "device",
-    '<div class="screen" style="left:-230px;top:-150px;width:460px;height:300px"><div class="screen-in"><div class="strip"><i></i><i></i><i></i></div></div></div><div class="base" style="left:-275px;top:150px;width:550px;height:28px"></div>',
-  );
-  const monitor = el(
-    L.sync,
-    "device",
-    '<div class="stand" style="left:-26px;top:150px;width:52px;height:52px"></div><div class="stand" style="left:-92px;top:196px;width:184px;height:22px;border-radius:11px"></div><div class="screen" style="left:-230px;top:-150px;width:460px;height:300px"><div class="screen-in"><div class="strip"><i></i><i></i><i></i></div></div></div>',
-  );
+  const T_LAND = 55.9;
+  const MINI = 0.452;
+  const SCREEN = '<div class="screen"><div class="screen-in"></div></div>';
+  const laptop = el(L.sync, "device", `${SCREEN}<div class="base"></div>`);
+  const monitor = el(L.sync, "device", `<div class="stand"></div><div class="foot"></div>${SCREEN}`);
+  // Both screens show the app's hosts page. The second one starts without a host.
+  const screens = [laptop, monitor].map((d) => ({ box: d.querySelector(".screen-in"), rows: [] }));
+  onLoad(async () => {
+    for (const s of screens) {
+      const { f, doc } = await loadSnap(s.box, "hosts", 1);
+      Object.assign(f.style, {
+        width: `${W1.w / Z}px`,
+        height: `${W1.h / Z}px`,
+        transform: `scale(${MINI})`,
+        transformOrigin: "0 0",
+      });
+      s.rows = [...doc.querySelector('[class*="_rows_"]').children];
+      s.dim = el(s.box, "dim");
+    }
+    screens[1].count = screens[1].box.querySelector("iframe").contentDocument.querySelector('[class*="_pageCount_"]');
+    screens[1].full = screens[1].count.textContent;
+  });
   const cloud = el(
     L.sync,
     "device",
@@ -1425,9 +1553,11 @@ caption(C.dashSub, 42.8, 47.05, "sub", 168);
   );
   const cloudEyes = cloud.querySelector(".eyes");
   const cloudHappy = cloud.querySelector(".happy");
-  const label = el(L.sync, "cloud-label", `<i class="ph-fill ph-cloud"></i>${C.cloud}<b>Worker</b><b>D1</b>`);
-  let labelW = 400;
-  onMeasure(() => (labelW = label.offsetWidth));
+  const label = el(
+    L.sync,
+    "cloud-labels",
+    `<div><i class="ph-fill ph-cloud"></i>${C.cloud}<b>Worker</b><b>D1</b></div><div class="own"><i class="ph-fill ph-hard-drives"></i>${C.server}<b>Docker</b></div>`,
+  );
   for (const d of [laptop, monitor, cloud]) d.style.transformOrigin = "0 0";
 
   const CHIPS = [
@@ -1460,7 +1590,7 @@ caption(C.dashSub, 42.8, 47.05, "sub", 168);
     cue(T.go + 0.7, "bubble", { gain: -10, pitch: 7 + i * 2 });
     cue(T.unlock, "unlock", { gain: -6, pitch: i * 2 });
     cue(T.drop, "pop", { gain: -10, pitch: 7 + i * 3 });
-    twinkle(T.drop + 0.15, 1511 + 170, 590 + i * 68 - 20, 0.8, "#ffd166");
+    twinkle(T.drop + 0.15, 1500 + 170, 640 + i * 68 - 20, 0.8, "#ffd166");
     return {
       e,
       home,
@@ -1476,7 +1606,7 @@ caption(C.dashSub, 42.8, 47.05, "sub", 168);
       ci: e.querySelector(".cipher"),
     };
   });
-  const CLOUD = { x: 960, y: 362 };
+  const CLOUD = { x: 960, y: 372 };
   const HEX = "0123456789abcdef";
   const scramble = (len, seed) =>
     Array.from({ length: len }, (_, k) => (k % 5 === 4 ? "·" : HEX[Math.floor(rnd(seed + k) * 16)])).join("");
@@ -1487,6 +1617,7 @@ caption(C.dashSub, 42.8, 47.05, "sub", 168);
   cue(49.7, "swish", { gain: -10 });
   cue(52.0, "sparkle", { gain: -12 });
   cue(53.6, "swish", { gain: -10 });
+  for (let i = 0; i < 8; i++) cue(T_LAND + i * 0.05, "pop", { gain: -18, pitch: [0, 2, 4, 7, 9, 12, 14, 16][i] });
   cue(58.3, "swish", { gain: -9 });
 
   onFrame((t) => {
@@ -1508,24 +1639,36 @@ caption(C.dashSub, 42.8, 47.05, "sub", 168);
     const open = (t + 0.4) % 3.1 < 0.15 ? 0.15 : 1;
     cloudEyes.setAttribute("transform", `translate(0 30) scale(1 ${open}) translate(0 -30)`);
     const lp = pop(48.9, 58.45);
-    label.style.transform = `translate(${n2(960 - labelW / 2)}px,${n2(510 + (1 - lp.s) * 20)}px)`;
+    label.style.transform = `translateY(${n2(508 + (1 - lp.s) * 20)}px)`;
     label.style.opacity = lp.o.toFixed(3);
     p = pop(48.8, 58.3);
-    put(laptop, 440, 690 + Math.sin(t * 1.3) * 4, p.s, p.o);
+    put(laptop, 420, 728 + Math.sin(t * 1.3) * 4, p.s * 1.1, p.o);
     p = pop(49.0, 58.35);
-    put(monitor, 1480, 680 + Math.sin(t * 1.3 + 1) * 4, p.s, p.o);
+    put(monitor, 1500, 720 + Math.sin(t * 1.3 + 1) * 4, p.s * 1.1, p.o);
+
+    screens.forEach((s, k) => {
+      const land = k ? ease.sine(prog(t, T_LAND, 0.4)) : ease.sine(prog(t, 51.4, 0.5));
+      s.dim.style.opacity = (0.62 * (1 - land)).toFixed(3);
+      if (!k) return;
+      text(s.count, t < T_LAND ? s.full.replace(/\d+/, "0") : s.full);
+      s.rows.forEach((row, i) => {
+        const a = spring(t - (T_LAND + i * 0.05), 2.0, 0.7);
+        row.style.opacity = clamp(a * 1.6).toFixed(3);
+        row.style.transform = `translateY(${n2((1 - a) * 22)}px)`;
+      });
+    });
 
     for (const c of CHIPS) {
       const T = c.T;
-      const p0 = { x: 471, y: 600 + c.i * 68 };
+      const p0 = { x: 420, y: 648 + c.i * 68 };
       const ha = spring(t - T.appear, 2, 0.7);
-      const hout = ease.in(prog(t, 58.3 + c.i * 0.05, 0.3));
-      if (shown(c.home, t >= T.appear))
-        put(c.home, p0.x, p0.y, (0.7 + 0.3 * ha) * (1 - 0.5 * hout), clamp(ha * 2) * (1 - hout));
+      const hout = ease.in(prog(t, 51.2 + c.i * 0.08, 0.35));
+      if (shown(c.home, t >= T.appear && hout < 1))
+        put(c.home, p0.x, p0.y, (0.7 + 0.3 * ha) * (1 - 0.3 * hout), clamp(ha * 2) * (1 - hout));
       if (!shown(c.e, t >= T.lift)) continue;
-      const p1 = { x: 560, y: 290 + c.i * 76 };
-      const p3 = { x: 1360, y: 290 + c.i * 76 };
-      const p4 = { x: 1511, y: 590 + c.i * 68 };
+      const p1 = { x: 470, y: 268 + c.i * 76 };
+      const p3 = { x: 1450, y: 268 + c.i * 76 };
+      const p4 = { x: 1500, y: 640 + c.i * 68 };
       let s = 1;
       let o = 1;
       const l = spring(t - T.lift, 1.4, 0.75);
@@ -1546,7 +1689,7 @@ caption(C.dashSub, 42.8, 47.05, "sub", 168);
         const d = spring(t - T.drop, 1.6, 0.7);
         q = { x: lerp(p3.x, p4.x, d), y: lerp(p3.y, p4.y, d) };
       }
-      const out = ease.in(prog(t, 58.3 + c.i * 0.05, 0.3));
+      const out = ease.in(prog(t, T_LAND + c.i * 0.05, 0.35));
       put(c.e, q.x, q.y, s * (1 - 0.5 * out), o * (1 - out));
 
       const locked = prog(t, T.lock, 0.18) * (1 - prog(t, T.unlock, 0.18));
@@ -1567,12 +1710,36 @@ caption(C.dashSub, 42.8, 47.05, "sub", 168);
       }
     }
   });
-  caption(C.sync, 48.6, 58.2, "headline night", 66);
-  caption(C.syncSub1, 51.6, 55.15, "sub night", 152);
-  caption(C.syncSub2, 55.5, 58.15, "sub night", 152);
+  caption(C.sync, 48.6, 58.2, "headline night", 62);
+  caption(C.syncSub1, 51.6, 55.15, "sub night", 146);
+  caption(C.syncSub2, 55.5, 58.15, "sub night", 146);
 }
 
 {
+  const fireworks = makeFireworks(L.fire, [
+    [62.0, 390, 330, "gold", 0.95],
+    [62.5, 1500, 290, "sea", 1.0],
+    [63.5, 560, 190, "rose", 0.6],
+    [64.0, 1400, 220, "gold", 0.7],
+    [64.5, 230, 300, "mint", 0.75],
+    [65.0, 1620, 430, "rose", 0.75],
+    [66.0, 400, 290, "sea", 1.05],
+    [66.0, 1510, 300, "gold", 1.05],
+    [66.5, 640, 130, "gold", 0.5],
+    [66.5, 1290, 130, "mint", 0.5],
+  ]);
+  onFrame((t) => shown(L.fire, t >= 61.2 && t < 69.2) && fireworks(t));
+  for (const [t, gain] of [
+    [62.0, -9],
+    [62.5, -10],
+    [63.5, -13],
+    [64.0, -11],
+    [64.5, -14],
+    [65.0, -11],
+    [66.0, -8],
+    [66.5, -12],
+  ])
+    cue(t, "firework", { gain, pan: t % 1 ? 0.4 : -0.4 });
   const icon = el(L.end, "end-icon", `<img src="${ICON_SRC}" alt="">`);
   const mark = new Words(L.end, "Hatoba", "wordmark end-mark", true);
   mark.root.style.top = "452px";
@@ -1654,6 +1821,7 @@ async function init() {
   );
   for (const fn of measures) fn();
   await app.load();
+  for (const fn of loads) await fn();
   seek(0);
   window.PROMO = {
     ready: true,
