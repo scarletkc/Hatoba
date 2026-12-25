@@ -118,6 +118,15 @@ const button = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label);
 
 describe("TelnetEditPage", () => {
+  it("keeps a password that sync brings while the editor is open", async () => {
+    mount();
+    setInput("telnet-name", "renamed");
+    act(() => useVaultData.setState({ telnetHosts: [{ ...TELNET_HOST, has_password: true }] }));
+    expect((document.getElementById("telnet-password") as HTMLInputElement).dataset.saved).toBe("true");
+    await act(async () => button(t("btn.save"))!.click());
+    expect(mockApi.telnet_host_save.mock.calls[0][0]).toMatchObject({ name: "renamed", password: null });
+  });
+
   describe("with a saved password", () => {
     const field = () => document.getElementById("telnet-password") as HTMLInputElement;
     const save = async () => {

@@ -307,6 +307,7 @@ export function HostEditPage({
               id="host-password"
               form={form}
               error={errors.password}
+              hasSaved={!!host?.has_password}
               placeholder={t("hosts.f.passwordPlaceholder")}
               loadSaved={() => api.host_show_password(host!.id)}
               patch={patch}

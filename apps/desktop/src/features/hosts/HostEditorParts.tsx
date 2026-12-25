@@ -210,6 +210,7 @@ export function PasswordRow({
   id,
   form,
   error,
+  hasSaved,
   placeholder,
   loadSaved,
   patch,
@@ -217,6 +218,7 @@ export function PasswordRow({
   id: string;
   form: SharedHostForm;
   error: string | undefined;
+  hasSaved: boolean;
   placeholder: string;
   loadSaved: () => Promise<string>;
   patch: Patch<"password">;
@@ -226,7 +228,7 @@ export function PasswordRow({
   const [saved, setSaved] = useState<string | null>(null);
   /** Bumped by whatever makes a password still being loaded unwanted. */
   const generation = useRef(0);
-  const keeping = form.password === null;
+  const keeping = hasSaved && form.password === null;
 
   const drop = () => {
     generation.current++;

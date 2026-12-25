@@ -29,7 +29,10 @@ export interface SharedHostForm extends CommonHostForm {
   address: string;
   port: string;
   username: string;
-  /** What the save gets: null keeps the saved password, which never gets in here, and an empty one saves none. */
+  /**
+   * What the save gets: null, until the user changes it, keeps whatever password is saved by then, also one that sync
+   * just brought. An empty one saves none. The saved password never gets in here.
+   */
   password: string | null;
   proxyMode: ProxyMode;
   proxyId: string | null;
@@ -37,7 +40,7 @@ export interface SharedHostForm extends CommonHostForm {
 
 type CommonHostFields = Pick<TelnetHostView, "name" | "group_id" | "tags" | "note" | "ai_notes" | "favorite">;
 type SavedHostFields = CommonHostFields &
-  Pick<TelnetHostView, "address" | "port" | "username" | "has_password" | "proxy_mode" | "proxy_id">;
+  Pick<TelnetHostView, "address" | "port" | "username" | "proxy_mode" | "proxy_id">;
 
 export function commonHostForm(
   host: CommonHostFields | undefined,
@@ -70,7 +73,7 @@ export function sharedHostForm(
     address: host?.address ?? draft?.address ?? fallback.address ?? "",
     port: host ? String(host.port) : (draft?.port ?? fallback.port),
     username: host?.username ?? draft?.username ?? fallback.username ?? "",
-    password: host?.has_password ? null : (draft?.password ?? ""),
+    password: host ? null : (draft?.password ?? ""),
     proxyMode: host?.proxy_mode ?? draft?.proxyMode ?? "device_default",
     proxyId: host?.proxy_id ?? draft?.proxyId ?? null,
   };
