@@ -13,7 +13,7 @@ const MAX_SERVER_ID_CHARS: usize = 255;
 pub struct Environment<'a> {
     pub date: &'a str,
     /// The IANA name rather than an offset, which daylight saving time would change. Sent because
-    /// a server is often in another time zone than the user. `None` when the system names none.
+    /// a server is often in another time zone than the user. `None` when its name is unknown.
     pub time_zone: Option<&'a str>,
     pub model: Model<'a>,
     pub host_name: Option<&'a str>,

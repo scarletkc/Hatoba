@@ -17,7 +17,7 @@ const MODEL: Model<'static> = Model {
 fn environment(host: &str, session: Option<Session<'_>>) -> String {
     environment_block(&Environment {
         date: &chrono::Local::now().format("%Y-%m-%d").to_string(),
-        time_zone: iana_time_zone::get_timezone().ok().as_deref(),
+        time_zone: crate::ai::setup::time_zone().as_deref(),
         model: MODEL,
         host_name: Some(host),
         host_user: Some("ops"),
