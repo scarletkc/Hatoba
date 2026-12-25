@@ -59,8 +59,9 @@ Stated only here, for the owner's sessions.
   a module filter such as `ai::`, a whole crate or the workspace, and never again on code that
   hasn't changed since you, the author or CI ran it. Commands that write files, such as the one for
   the bindings below, still run.
-- Still compile the Rust you changed, once, after your last edit: `cargo check -p <crate>`. The
-  command for the bindings compiles too, so it takes the check's place when you run it.
+- Still compile the Rust you changed, once, after your last edit: `cargo check -p <crate>`, with
+  `--tests` when you changed test code that none of the tests you run compiles. The command for the
+  bindings compiles too, so it takes the plain check's place when you run it.
 - CI fails on stale TypeScript bindings and on a Worker change without a new Worker version:
   [bindings](docs/development.md#update-the-typescript-bindings),
   [Worker version](docs/development.md#raise-the-worker-version).

@@ -3,7 +3,7 @@
 //! results are stored in the order of the calls. What is stored is exactly what the model
 //! receives (§13.7).
 //!
-//! Every request offers `search_tools` and `call_mcp_tool` in place of the MCP tools' own
+//! A turn's requests offer `search_tools` and `call_mcp_tool` in place of the MCP tools' own
 //! definitions, and an `mcp_tools` note in the messages lists the tools, so the tool definitions
 //! and the system prompt stay the same whatever the servers do. A Compact request is the
 //! request a turn would send next with the instruction after it, built by the same function, so
