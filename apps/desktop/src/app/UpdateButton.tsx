@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { IconButton } from "@hatoba/ui";
-import { offerInstall, useOfferedUpdate, useUpdate, useUpdateBusy, useUpdateLabel } from "./update";
+import { offerInstall, useOfferedUpdate, useUpdate, useUpdateBusy, useUpdateLabel, useUpdateRunning } from "./update";
 import s from "./TitleBar.module.css";
 
 /**
@@ -11,6 +11,7 @@ export function UpdateButton() {
   const version = useOfferedUpdate()?.version ?? null;
   const label = useUpdateLabel();
   const busy = useUpdateBusy();
+  const updating = useUpdateRunning();
   const downloading = useUpdate((st) => st.install?.kind === "downloading");
   // Not before the download in the background is through. Once here, it stays while the daily check
   // runs and finds the release downloaded already, and goes only while that downloads again.
@@ -23,7 +24,9 @@ export function UpdateButton() {
       size={18}
       label={label}
       className={s.updateButton}
-      onClick={() => void offerInstall()}
+      // Not `disabled`, which would dim the icon for a moment at every daily check.
+      aria-disabled={updating || undefined}
+      onClick={updating ? undefined : () => void offerInstall()}
     />
   );
 }
