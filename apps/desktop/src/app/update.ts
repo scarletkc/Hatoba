@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { create } from "zustand";
-import { useT } from "@/i18n";
+import { formatBytes, useT, type MessageKey, type Params } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { AppError, AppInfo, AvailableUpdate, LocalPrefs, UpdateCheck, UpdateProgress } from "@/ipc/types";
 import { settleForUpdate, stopAsking } from "@/session/quit";
@@ -169,13 +169,29 @@ export function useOfferedUpdate(): AvailableUpdate | null {
 export function useUpdateLabel(): string | null {
   const t = useT();
   const version = useOfferedUpdate()?.version;
+  const downloading = useUpdate((s) => s.install !== null && s.install.kind !== "installing");
   const downloaded = useUpdate((s) => s.waiting === version);
-  return version ? t(downloaded ? "tray.updateRestart" : "tray.update", { version }) : null;
+  if (!version) return null;
+  return t(downloading ? "tray.updateDownloading" : downloaded ? "tray.updateRestart" : "tray.update", { version });
 }
 
-/** A check or a download runs. */
+/** A download or an install runs, so the menus have nothing to start. */
+export function useUpdateRunning(): boolean {
+  return useUpdate((s) => s.install !== null);
+}
+
+/** A check, a download or an install runs. */
 export function useUpdateBusy(): boolean {
   return useUpdate((s) => s.install !== null || s.checking);
+}
+
+export function progressText(t: (key: MessageKey, params?: Params) => string, install: Install | null): string {
+  if (install?.kind === "installing") return t("settings.about.installing");
+  if (install?.kind !== "downloading") return t("settings.about.preparing");
+  const done = formatBytes(install.downloaded);
+  return install.total
+    ? t("settings.about.downloading", { done, total: formatBytes(install.total) })
+    : t("settings.about.downloadingSize", { done });
 }
 
 let started = false;

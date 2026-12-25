@@ -254,7 +254,9 @@ describe("useTrayMenu", () => {
     await render(<Menu />);
     await act(async () => useUpdate.setState({ result: found("0.2.0") }));
     expect(backend.menus.at(-1)).toMatchObject({ update: "Update to v0.2.0", can_update: true });
-    await act(async () => useUpdate.setState({ waiting: "0.2.0" }));
+    await act(async () => useUpdate.setState({ install: { kind: "starting" } }));
+    expect(backend.menus.at(-1)).toMatchObject({ update: "Downloading v0.2.0…", can_update: false });
+    await act(async () => useUpdate.setState({ install: null, waiting: "0.2.0" }));
     expect(backend.menus.at(-1)).toMatchObject({ update: "Restart and Update to v0.2.0" });
     await act(async () => useUpdate.setState({ result: { current_version: "0.2.0", update: null } }));
     expect(backend.menus.at(-1)).toMatchObject({ update: null });

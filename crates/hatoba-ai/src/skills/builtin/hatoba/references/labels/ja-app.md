@@ -356,6 +356,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Help | ヘルプ |
 | Check for Updates | アップデートを確認 |
 | Update to v{version} | v{version} にアップデート |
+| Downloading v{version}… | v{version} をダウンロードしています… |
 | Restart and Update to v{version} | 再起動して v{version} にアップデート |
 | Report a Problem | 問題を報告 |
 | About Hatoba | Hatoba について |

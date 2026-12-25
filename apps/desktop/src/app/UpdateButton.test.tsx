@@ -61,6 +61,14 @@ describe("title row Update button", () => {
     expect(button()).not.toBeNull();
   });
 
+  it("goes while the release downloads again", () => {
+    set({ result: found("0.2.0") });
+    set({ install: { kind: "downloading", downloaded: 1, total: 2 } });
+    expect(button()).toBeNull();
+    set({ install: null, waiting: "0.2.0" });
+    expect(button()?.getAttribute("aria-label")).toBe("Restart and Update to v0.2.0");
+  });
+
   it("waits again for the download of an even newer release", () => {
     set({ result: found("0.2.0") });
     set({ result: found("0.3.0"), install: { kind: "starting" } });

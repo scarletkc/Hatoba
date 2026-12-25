@@ -7,7 +7,7 @@ import { api } from "@/ipc/api";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
 import { askTrayOrQuit, quitAnyway, quitHeld, stopAsking, useQuitAsk } from "@/session/quit";
 import { useApp } from "./store";
-import { offerInstall, useUpdateLabel } from "./update";
+import { offerInstall, useUpdateLabel, useUpdateRunning } from "./update";
 
 /** Before Hatoba closes: the close button's choice, and whether to quit while the AI assistant works. */
 export function ClosePrompt() {
@@ -102,6 +102,7 @@ export function useTrayMenu() {
   const locale = useT().locale;
   const unlocked = useApp((st) => st.phase === "unlocked");
   const update = useUpdateLabel();
+  const updating = useUpdateRunning();
   useEffect(() => {
     const label = (key: "tray.open" | "tray.lock" | "tray.quit") => translate(locale, key);
     api
@@ -111,7 +112,7 @@ export function useTrayMenu() {
         quit: label("tray.quit"),
         can_lock: unlocked,
         update,
-        can_update: unlocked,
+        can_update: unlocked && !updating,
         forwards: translate(locale, "terminal.fwd"),
         copy_address: translate(locale, "hosts.menu.copyAddress"),
         stop_forward: translate(locale, "terminal.fwd.stop"),
@@ -119,7 +120,7 @@ export function useTrayMenu() {
         socks_proxy: translate(locale, "terminal.fwd.socks"),
       })
       .catch(() => {});
-  }, [locale, unlocked, update]);
+  }, [locale, unlocked, update, updating]);
 
   // The backend has already brought the window back.
   useBackendEvent("tray://update", () => void offerInstall());
