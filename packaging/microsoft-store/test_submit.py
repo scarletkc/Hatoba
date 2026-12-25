@@ -70,6 +70,7 @@ class PartnerCenter:
         self.reset_properties_on_listing_update = False
         self.ignore_package_update = False
         self.damage_new_images = False
+        self.lost_uploads = 0  # commits of images that find none of the new ones
 
     def sleep(self, seconds):
         self.slept.append(seconds)
@@ -215,6 +216,9 @@ class PartnerCenter:
     def put_listings_assets_commit(self, body):
         listing = body["listingAssets"]
         held = {entry["id"]: entry for entries in self.images[listing["language"]].values() for entry in entries}
+        if self.lost_uploads:
+            self.lost_uploads -= 1
+            self.uploaded.clear()
         committed = {}
         for kind in submit.IMAGE_KINDS:
             committed[kind] = []
@@ -227,7 +231,7 @@ class PartnerCenter:
                     data = self.uploaded[entry["assetUrl"]]
                     committed[kind].append({**self.hold(data + b"damage" if self.damage_new_images else data), "id": entry["id"]})
                 else:
-                    return self.refuse(400, "badrequest", "No such image", "listings")
+                    return self.refuse(400, "invalidasset", "Asset with given details is not found.", "listings")
         self.images[listing["language"]] = committed
         return self.answer()
 
@@ -322,6 +326,21 @@ class WriteDraft(Submission):
         self.assertEqual(after["screenshots"][0], before["en"]["screenshots"][0])
         self.assertEqual(self.center.blobs[after["screenshots"][1]["assetUrl"]], (self.root / "shots/en/two.png").read_bytes())
         self.assertEqual({code: self.center.images[code] for code in before if code != "en"}, {code: before[code] for code in before if code != "en"})
+
+    def test_uploads_an_image_again_that_partner_center_lost(self):
+        self.new_screenshot("en", "two.png")
+        self.center.lost_uploads = 2
+        self.run_mode("submit", OLD_URL)
+        self.assertEqual(self.center.calls.count(("POST", "/listings/assets/create")), 3)
+        self.assertEqual(self.center.slept.count(submit.IMAGE_RETRY_SECONDS), 2)
+        screenshots = self.center.submissions[0]["images"]["en"]["screenshots"]
+        self.assertEqual(self.center.blobs[screenshots[1]["assetUrl"]], (self.root / "shots/en/two.png").read_bytes())
+
+    def test_stops_when_partner_center_keeps_losing_an_image(self):
+        self.new_screenshot("en", "two.png")
+        self.center.lost_uploads = submit.ATTEMPTS
+        self.assertStops("PUT /listings/assets/commit failed with HTTP 400: invalidasset")
+        self.assertEqual(self.center.calls.count(("PUT", "/listings/assets/commit")), submit.ATTEMPTS)
 
     def test_a_new_order_of_screenshots_uploads_nothing(self):
         before = copy.deepcopy(self.center.images["ja"]["screenshots"])
