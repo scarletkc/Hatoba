@@ -202,29 +202,23 @@ export function NameAndAddressRows({
 const SAVED_DOTS = "•".repeat(10);
 
 /**
- * The password row. A saved password shows as dots until the user asks to see it or types another one. Emptying the
- * field goes back to it, or with `onForget` removes it, as Backspace and Delete then do to the dots. The row holds a
- * saved password only while it shows it: hiding it, changing or removing it, leaving the page and locking all drop it.
+ * The password row. A saved password shows as dots until the user asks to see it or changes it: what the field shows is
+ * what a save keeps, so an emptied field saves none. The row holds a saved password only while it shows it: hiding it,
+ * changing it, leaving the page and locking all drop it.
  */
 export function PasswordRow({
   id,
   form,
   error,
-  hasSaved,
-  forgotten = false,
   placeholder,
   loadSaved,
-  onForget,
   patch,
 }: {
   id: string;
   form: SharedHostForm;
   error: string | undefined;
-  hasSaved: boolean;
-  forgotten?: boolean;
   placeholder: string;
   loadSaved: () => Promise<string>;
-  onForget?: () => void;
   patch: Patch<"password">;
 }) {
   const t = useT();
@@ -232,7 +226,7 @@ export function PasswordRow({
   const [saved, setSaved] = useState<string | null>(null);
   /** Bumped by whatever makes a password still being loaded unwanted. */
   const generation = useRef(0);
-  const keeping = hasSaved && !forgotten && !form.password;
+  const keeping = form.password === null;
 
   const drop = () => {
     generation.current++;
@@ -254,6 +248,11 @@ export function PasswordRow({
     }
   };
 
+  const change = (password: string) => {
+    drop();
+    patch({ password }, "password");
+  };
+
   return (
     <FormRow label={t("hosts.f.password")} htmlFor={id} error={error}>
       <TextField
@@ -264,21 +263,16 @@ export function PasswordRow({
         revealed={revealed}
         onRevealedChange={(show) => void reveal(show)}
         autoComplete="new-password"
-        value={keeping ? (saved ?? "") : form.password}
+        value={form.password ?? saved ?? ""}
         invalid={!!error}
         placeholder={keeping ? SAVED_DOTS : placeholder}
         aria-description={keeping ? t("hosts.f.passwordSaved") : undefined}
         data-saved={keeping || undefined}
         fieldClassName={cx(keeping && s.savedPassword)}
-        onChange={(e) => {
-          drop();
-          patch({ password: e.target.value }, "password");
-          if (!e.target.value) onForget?.();
-        }}
+        onChange={(e) => change(e.target.value)}
         onKeyDown={(e) => {
-          if (!keeping || saved !== null || !onForget || (e.key !== "Backspace" && e.key !== "Delete")) return;
-          drop();
-          onForget();
+          // The dots are a placeholder, which these keys would leave as they are.
+          if (keeping && saved === null && (e.key === "Backspace" || e.key === "Delete")) change("");
         }}
       />
     </FormRow>

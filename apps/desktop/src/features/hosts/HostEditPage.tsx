@@ -169,7 +169,7 @@ export function HostEditPage({
       port: Number(form.port),
       username: form.username.trim(),
       auth_kind: form.authKind,
-      password: form.authKind === "password" && form.password ? form.password : null,
+      password: form.authKind === "password" ? form.password : null,
       key_id: form.authKind === "key" ? form.keyId : null,
       group_id: form.groupId,
       tags: form.tags,
@@ -265,7 +265,7 @@ export function HostEditPage({
   const toDraft = (): HostDraft => {
     const { authKind, keyId, jumpHostId, env } = form;
     return {
-      ...hostDraft(form, "22", authKind === "password" ? form.password : "", draft),
+      ...hostDraft(form, "22", authKind === "password" ? (form.password ?? "") : "", draft),
       ssh: { authKind, keyId, jumpHostId, env },
     };
   };
@@ -307,7 +307,6 @@ export function HostEditPage({
               id="host-password"
               form={form}
               error={errors.password}
-              hasSaved={!!host?.has_password}
               placeholder={t("hosts.f.passwordPlaceholder")}
               loadSaved={() => api.host_show_password(host!.id)}
               patch={patch}

@@ -520,7 +520,7 @@ A local terminal session runs a shell of this computer next to the SSH sessions,
 
 ### 8.2 Hosts
 
-- A saved host password shows as a fixed number of dots, whatever its length, until the user presses Show, which, like Copy Password, asks for nothing more while the vault is unlocked. Typing in the field, over the dots or over the shown password, replaces it on save; emptying the field keeps the saved one for an SSH host and removes it for a Telnet host, which can be saved without one. A saved proxy password, an API key, and an MCP header value show only as **Saved**: they can be replaced, never viewed.
+- A saved host password shows as a fixed number of dots, whatever its length, until the user presses Show, which, like Copy Password, asks for nothing more while the vault is unlocked. Typing in the field, over the dots or over the shown password, replaces it on save, and an emptied field saves none, for SSH and Telnet hosts alike. A saved proxy password, an API key, and an MCP header value show only as **Saved**: they can be replaced, never viewed.
 - The server's operating system comes only from the identification string it sends in the SSH version exchange; no command runs on the server for it. It is device-local data, so it never changes the host's `updated_at` or syncs.
 - The online status probe is a TCP connect only, through the proxy the connection would use, and waits for the first byte of the server's identification string, because some proxies confirm a connection before they reach the server.
 - Quick connect authenticates like the `ssh` command: ssh-agent, then the server's keyboard-interactive prompts, or a password asked and never stored; saved keys are not tried. Recent targets are kept on this device only, sealed (§5.2).

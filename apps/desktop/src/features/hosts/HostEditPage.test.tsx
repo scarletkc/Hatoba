@@ -190,11 +190,17 @@ describe("HostEditPage", () => {
       expect(await save()).toBe("s3cret pw2");
     });
 
-    it("goes back to it when the field is emptied", async () => {
-      setInput("host-password", "new");
+    it("saves none when it is shown and emptied", async () => {
+      await show();
       setInput("host-password", "");
-      expect([field().type, field().value]).toEqual(["password", ""]);
-      expect(await save()).toBeNull();
+      expect(field().placeholder).toBe(t("hosts.f.passwordPlaceholder"));
+      expect(await save()).toBe("");
+    });
+
+    it("saves none when its dots are deleted", async () => {
+      act(() => void field().dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true })));
+      expect(field().placeholder).toBe(t("hosts.f.passwordPlaceholder"));
+      expect(await save()).toBe("");
     });
 
     it("does not show one that arrives after the user typed another", async () => {
