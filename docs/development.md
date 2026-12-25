@@ -4,10 +4,10 @@ Build, run, and test Hatoba locally. [`.github/workflows/ci.yml`](../.github/wor
 
 ## Requirements
 
-- Rust stable, Node.js 22+, and pnpm (the version is in `packageManager` in the root [`package.json`](../package.json)).
+- Rust stable, a current release of Node.js 22 or 24 (Astro and jsdom refuse older ones), and pnpm (the version is in `packageManager` in the root [`package.json`](../package.json)).
 - Windows: WebView2 (included in Windows 11).
 - macOS 13 or later: the Xcode Command Line Tools (`xcode-select --install`), and Rust from [rustup](https://rustup.rs/). The Rust version that Homebrew installs may be older than `rust-version` in the root [`Cargo.toml`](../Cargo.toml), so make sure `rustc --version` reports the rustup toolchain.
-- Linux: the Tauri dependencies, such as `libwebkit2gtk-4.1-dev`. The System dependencies step of the `rust-linux` job in `ci.yml` has the full list that CI installs.
+- Linux: the Tauri dependencies, such as `libwebkit2gtk-4.1-dev`. [`setup-tauri-linux`](../.github/actions/setup-tauri-linux/action.yml) has the full list that CI installs.
 - The SSH integration tests and the end-to-end test need an OpenSSH server (`sshd`).
 
 ## Run
@@ -20,7 +20,7 @@ pnpm dev                  # Start only the frontend, with a mock backend in the 
 
 A release build runs one Hatoba at a time and hands the arguments of a second launch to it ([§8.2](hatoba-spec.md#82-hosts)). A development build skips this, so it can run beside the installed app, unless `HATOBA_SINGLE_INSTANCE` is set.
 
-In the browser, `pnpm dev` uses the mock backend in `apps/desktop/src/ipc/mock` with sample data. URL parameters switch demo states, such as `?state=locked` and `?sync=conflict`. The comment on `createMockApi` in `apps/desktop/src/ipc/mock/index.ts` lists most of them, and the AI mocks beside it (`ai.ts`, `aiExtensions.ts`, `aiMemory.ts`) list theirs.
+In the browser, `pnpm dev` uses the mock backend in `apps/desktop/src/ipc/mock` with sample data. URL parameters switch demo states, such as `?state=locked` and `?sync=conflict`. The comment on `createMockApi` in `apps/desktop/src/ipc/mock/index.ts` lists most of them, and the AI mocks beside it (`ai.ts`, `aiSettings.ts`, `aiExtensions.ts`, `aiMemory.ts`) list theirs.
 
 `/?gallery` opens the component gallery instead of the app: every control and pattern in `packages/ui` (`@hatoba/ui`) in each state, in light, dark or side by side, at either density. Check it after changing a shared component. Only development builds include it.
 
@@ -38,13 +38,15 @@ pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
 ## Testing
 
+CI runs these suites on pull requests, so locally run only the tests you added or edited, each by its own name.
+
 `hatoba-desktop` embeds the frontend build output at compile time, so build the frontend once before your first `cargo` command:
 
 ```sh
 pnpm build
 ```
 
-Then, to run a whole suite, as CI does on every pull request:
+Then, to run a whole suite:
 
 ```sh
 cargo test --workspace                # Rust unit tests

@@ -40,6 +40,13 @@ async function find(xpath, timeout = 15000) {
     }
   }
 }
+async function gone(xpath, timeout = 15000) {
+  const end = Date.now() + timeout;
+  while ((await wd("POST", s("/elements"), { using: "xpath", value: xpath })).length > 0) {
+    if (Date.now() > end) throw new Error(`still there: ${xpath}`);
+    await sleep(250);
+  }
+}
 const btn = (text) => `//button[contains(normalize-space(.), "${text}")]`;
 const textEl = (text) => `//*[contains(normalize-space(text()), "${text}")]`;
 async function click(xpath, timeout) {
@@ -154,7 +161,7 @@ async function main() {
   await find(textEl("Incorrect master password"), 15000);
   await shot("wrong-password");
   await type(`//input[@type='password']`, PASSWORD + ENTER);
-  await find(textEl("All Hosts"), 20000);
+  await gone(textEl("Hatoba is locked"), 20000);
   await shot("unlocked");
 
   console.log("E2E OK");

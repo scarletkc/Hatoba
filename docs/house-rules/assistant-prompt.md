@@ -22,10 +22,10 @@ Rules for everything the assistant's model reads. Stated only here.
   shells, Telnet, serial ports, a dropped connection and no terminal at all. A note in the messages
   says where the conversation is, what differs there and which tools work. A new kind of session
   adds text to that note, not a variant of the prompt or of a tool.
-- Only a user's setting or a model switch changes which tools a request offers. A tool that can't
-  run where the conversation is stays in the list, and its call fails before any approval card, with
-  an error that says what to do instead. A list that changes with the tab or the connection loses
-  the prompt cache and the thinking that newer Claude models check against it, and the model loses
+- Only a user's setting changes which tools a request offers. A tool that can't run where the
+  conversation is stays in the list, and its call fails before any approval card, with an error
+  that says what to do instead. A list that changes with the tab or the connection loses the
+  prompt cache and the thinking that newer Claude models check against it, and the model loses
   track of what it can do. Codex keeps its shell tools without an environment too.
 - One request format per protocol. Don't add a second way to send a request, or a retry in another
   format, for the few models or services that refuse what the rest accept: each one is a path to

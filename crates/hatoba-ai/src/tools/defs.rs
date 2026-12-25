@@ -15,7 +15,7 @@ pub const MAX_MEMORY_CONTENT_BYTES: usize = 16 * 1024;
 pub const MAX_MEMORY_NAME_CHARS: usize = 100;
 pub const MAX_MEMORY_DESCRIPTION_CHARS: usize = 200;
 
-/// What a user's setting or the model decides. Where the conversation is changes no definition: a
+/// What a user's setting decides. Where the conversation is changes no definition: a
 /// tool that cannot run there fails when it is called, and the `environment` note says so before.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ToolSet {
