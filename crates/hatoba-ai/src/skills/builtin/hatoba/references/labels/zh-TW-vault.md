@@ -244,6 +244,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Enjoying Hatoba? | 喜歡 Hatoba 嗎？ |
 | Star | 點 Star |
 | Update to v{version} | 更新至 v{version} |
+| Downloading v{version}… | 正在下載 v{version}… |
 | Restart and Update to v{version} | 重新啟動並更新至 v{version} |
 | Menu | 選單 |
 | Help | 輔助說明 |

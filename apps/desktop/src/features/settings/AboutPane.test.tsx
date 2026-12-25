@@ -102,13 +102,15 @@ describe("AboutPane", () => {
     expect(autoSwitch(host)).not.toBeNull();
   });
 
-  it("says that a download runs, whose progress the update dialog shows once asked for", () => {
+  it("shows how a download goes in place of the button", () => {
     const host = open(null);
     act(() => useUpdate.setState({ install: { kind: "downloading", downloaded: 40, total: 100 } }));
-    expect(host.textContent).toContain(t("settings.about.downloadStarting"));
-    expect(host.querySelector('[role="progressbar"]')).toBeNull();
-    expect(buttons(host)).toContain(t("settings.about.install"));
+    expect(host.textContent).toContain(t("settings.about.downloading", { done: "40 B", total: "100 B" }));
+    expect(buttons(host)).not.toContain(t("settings.about.install"));
     act(() => useUpdate.setState({ install: { kind: "installing" } }));
     expect(host.textContent).toContain(t("settings.about.installing"));
+    // The download failed.
+    act(() => useUpdate.setState({ install: null }));
+    expect(buttons(host)).toContain(t("settings.about.install"));
   });
 });

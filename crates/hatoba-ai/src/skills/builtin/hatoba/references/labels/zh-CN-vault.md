@@ -244,6 +244,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Enjoying Hatoba? | 喜欢 Hatoba 吗？ |
 | Star | 点 Star |
 | Update to v{version} | 更新到 v{version} |
+| Downloading v{version}… | 正在下载 v{version}… |
 | Restart and Update to v{version} | 重启并更新到 v{version} |
 | Menu | 菜单 |
 | Help | 帮助 |
