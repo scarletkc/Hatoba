@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use super::{McpServerStatus, ZoomView};
+use super::{Appearance, McpServerStatus, ZoomView};
 
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -178,6 +178,9 @@ pub struct TrayMenuInput {
     /// Where a remote forward listens, with `{addr}` for its address on the server.
     pub on_server: String,
     pub socks_proxy: String,
+    /// The menu's theme on Windows. Elsewhere the desktop draws the menu in its own.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub appearance: Appearance,
 }
 
 /// The WebView sends one only while the window is not focused.

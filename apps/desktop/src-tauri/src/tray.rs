@@ -19,6 +19,8 @@ mod imp {
     use tauri_plugin_clipboard_manager::ClipboardExt;
     use tauri_specta::Event;
 
+    #[cfg(windows)]
+    use crate::dto::Appearance;
     use crate::dto::{
         CloseAction, ClosePromptEvent, ForwardKind, HostConnectionView, LockReason,
         RunningForwardView, TrayMenuInput, TrayUpdateEvent,
@@ -97,7 +99,7 @@ mod imp {
             app,
             &[&open, &lock, &PredefinedMenuItem::separator(app)?, &quit],
         )?;
-        TrayIconBuilder::with_id(TRAY)
+        let icon = TrayIconBuilder::with_id(TRAY)
             .icon(ICON)
             .tooltip("Hatoba")
             .menu(&menu)
@@ -128,6 +130,12 @@ mod imp {
                 }
             })
             .build(app)?;
+        #[cfg(windows)]
+        icon.with_inner_tray_icon(|icon| {
+            platform::native_menu::attach(icon.window_handle() as isize);
+        })?;
+        #[cfg(not(windows))]
+        drop(icon);
         app.manage(Tray {
             open,
             lock,
@@ -154,6 +162,12 @@ mod imp {
         let Some(tray) = app.try_state::<Tray>() else {
             return;
         };
+        #[cfg(windows)]
+        platform::native_menu::set_theme(match menu.appearance {
+            Appearance::System => None,
+            Appearance::Light => Some(false),
+            Appearance::Dark => Some(true),
+        });
         let _ = tray.open.set_text(&menu.open);
         let _ = tray.lock.set_text(&menu.lock);
         let _ = tray.lock.set_enabled(menu.can_lock);
