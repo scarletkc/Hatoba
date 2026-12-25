@@ -389,8 +389,8 @@ function makeFireworks(parent, shows) {
     const sparks = Array.from({ length: 170 }, (_, i) => {
       const inner = i % 3 === 0;
       // An even spread over a sphere, seen from the front, so the burst has a full round edge.
-      const z = 2 * rnd(seed + i) - 1;
-      const a = rnd(seed + i + 1000) * 2 * Math.PI;
+      const z = 1 - (2 * i + 1) / 170;
+      const a = i * 2.39996 + (rnd(seed + i) - 0.5) * 0.25;
       const v = (inner ? 330 : 660) * size * (0.94 + rnd(seed + i + 2000) * 0.12);
       const flat = Math.sqrt(1 - z * z);
       return { vx: Math.cos(a) * flat * v, vy: Math.sin(a) * flat * v, inner, p: rnd(seed + i + 3000) * 6.28 };

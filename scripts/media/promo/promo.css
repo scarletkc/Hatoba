@@ -447,7 +447,7 @@ body {
   width: 290px;
   height: 290px;
   margin: -145px 0 0 -145px;
-  filter: drop-shadow(0 24px 50px rgba(3, 8, 25, 0.55));
+  filter: drop-shadow(0 0 34px rgba(120, 175, 255, 0.4)) drop-shadow(0 24px 50px rgba(3, 8, 25, 0.5));
 }
 
 .end-icon img {
@@ -508,6 +508,13 @@ body {
 }
 
 /* ---------- effects ---------- */
+
+.bg > *,
+.fire > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
 
 .fire {
   mix-blend-mode: screen;
