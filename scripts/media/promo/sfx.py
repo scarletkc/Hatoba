@@ -292,7 +292,18 @@ def waves(dur=10.0, **_):
     return np.stack(out)
 
 
-SOUNDS = {f.__name__: f for f in (pop, bubble, splash, thud, clack, whoosh, swish, click, key, chime, sparkle, success, ding, tick, boop, send, lock, unlock, wipe, waves)}
+def firework(**_):
+    n = int(1.7 * SR)
+    x = osc(glide(n, 95, 38, 6)) * env(n, 0.004, 0.2)
+    x += lowpass(noise(n), 700) * env(n, 0.003, 0.16) * 0.8
+    for _ in range(46):
+        m = int(0.03 * SR)
+        i = int((0.18 + rng.beta(1.6, 3) * 1.3) * SR)
+        x[i : i + m] += highpass(noise(m), 3500) * env(m, 0.0003, 0.004) * rng.uniform(0.04, 0.16)
+    return x
+
+
+SOUNDS = {f.__name__: f for f in (pop, bubble, splash, thud, clack, whoosh, swish, click, key, chime, sparkle, success, ding, tick, boop, send, lock, unlock, wipe, waves, firework)}
 
 
 # ---------- mixing ----------
