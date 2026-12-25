@@ -204,13 +204,14 @@ const SAVED_DOTS = "•".repeat(10);
 /**
  * The password row. A saved password shows as dots until the user asks to see it or changes it: what the field shows is
  * what a save keeps, so an emptied field saves none. The row holds a saved password only while it shows it: hiding it,
- * changing it, leaving the page and locking all drop it.
+ * changing it, a change to the host (`savedAt`), leaving the page and locking all drop it.
  */
 export function PasswordRow({
   id,
   form,
   error,
   hasSaved,
+  savedAt,
   placeholder,
   loadSaved,
   patch,
@@ -219,6 +220,7 @@ export function PasswordRow({
   form: SharedHostForm;
   error: string | undefined;
   hasSaved: boolean;
+  savedAt: number | undefined;
   placeholder: string;
   loadSaved: () => Promise<string>;
   patch: Patch<"password">;
@@ -235,6 +237,15 @@ export function PasswordRow({
     setSaved(null);
   };
   useEffect(() => () => void generation.current++, []);
+
+  // Sync can bring another password, or none, while the old one shows or loads.
+  const untouched = useRef(true);
+  untouched.current = form.password === null;
+  useEffect(() => {
+    generation.current++;
+    setSaved(null);
+    if (untouched.current) setRevealed(false);
+  }, [savedAt]);
 
   const reveal = async (show: boolean) => {
     drop();

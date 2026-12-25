@@ -190,6 +190,18 @@ describe("HostEditPage", () => {
       expect(await save()).toBe("s3cret pw2");
     });
 
+    it("hides a shown one when sync changes the host", async () => {
+      await show();
+      expect(field().value).toBe("s3cret pw");
+      act(() =>
+        useVaultData.setState({
+          hosts: [{ ...HOST, auth_kind: "password", has_password: true, updated_at: HOST.updated_at + 1 }],
+        }),
+      );
+      expect([field().type, field().value]).toEqual(["password", ""]);
+      expect(await save()).toBeNull();
+    });
+
     it("saves none when it is shown and emptied", async () => {
       await show();
       setInput("host-password", "");

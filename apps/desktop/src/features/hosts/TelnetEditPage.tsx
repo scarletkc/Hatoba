@@ -130,6 +130,7 @@ export function TelnetEditPage({
             form={form}
             error={errors.password}
             hasSaved={!!host?.has_password}
+            savedAt={host?.updated_at}
             placeholder={t("hosts.f.telnetPasswordPlaceholder")}
             loadSaved={() => api.host_show_password(host!.id)}
             patch={patch}
