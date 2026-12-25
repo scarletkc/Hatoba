@@ -60,6 +60,7 @@ type AiSettingsApi = Pick<
   | "ai_providers_list"
   | "ai_provider_save"
   | "ai_provider_delete"
+  | "ai_provider_show_key"
   | "ai_provider_models"
   | "ai_provider_test"
   | "ai_chatgpt_sign_in"
@@ -68,6 +69,7 @@ type AiSettingsApi = Pick<
   | "search_providers_list"
   | "search_provider_save"
   | "search_provider_delete"
+  | "search_provider_show_key"
   | "search_provider_test"
   | "ai_settings_get"
   | "ai_settings_save"
@@ -279,6 +281,15 @@ export function createAiSettingsMock(): AiSettingsApi {
     list: { id: string; has_api_key: boolean }[],
   ) => (input.api_key === null ? (list.find((p) => p.id === input.id)?.has_api_key ?? false) : input.api_key !== "");
 
+  /** By provider, for chat and search alike. */
+  const keys = new Map<string, string>();
+  const shownKey = (list: { id: string; has_api_key: boolean }[], pid: string) => {
+    const provider = list.find((p) => p.id === pid);
+    if (!provider) throw appError("not_found", "provider");
+    if (!provider.has_api_key) throw appError("invalid_input", "no API key is saved", { field: "api_key" });
+    return keys.get(pid) ?? "sk-sample-Il1O0-4242";
+  };
+
   const claude = (
     id: string,
     name: string,
@@ -369,8 +380,10 @@ export function createAiSettingsMock(): AiSettingsApi {
             updated_at: Date.now(),
           };
       providers = old ? providers.map((p) => (p.id === old.id ? view : p)) : [...providers, view];
+      if (input.api_key) keys.set(view.id, input.api_key);
       return clone(view);
     },
+    ai_provider_show_key: async (pid) => shownKey(providers, pid),
     ai_provider_delete: async (pid) => {
       providers = providers.filter((p) => p.id !== pid);
       if (settings.default_model?.provider_id === pid) settings = { ...settings, default_model: null };
@@ -500,8 +513,10 @@ export function createAiSettingsMock(): AiSettingsApi {
         updated_at: Date.now(),
       };
       search = old ? search.map((s) => (s.id === old.id ? view : s)) : [...search, view];
+      if (input.api_key) keys.set(view.id, input.api_key);
       return { ...view };
     },
+    search_provider_show_key: async (sid) => shownKey(search, sid),
     search_provider_delete: async (sid) => {
       search = search.filter((s) => s.id !== sid);
       if (settings.search_provider_id === sid) settings = { ...settings, search_provider_id: null };

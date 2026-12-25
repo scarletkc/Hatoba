@@ -191,11 +191,32 @@ describe("AiPane", () => {
     const button = (label: string) => [...row.querySelectorAll("button")].find((b) => b.textContent === label)!;
     act(() => button(t("aiSettings.test")).click());
     act(() => button(t("btn.save")).click());
-    await until(() => row.textContent?.includes(t("aiSettings.f.apiKeySaved")));
+    await until(() => document.querySelector("#ai-search-key[data-saved]"));
     expect(button(t("aiSettings.test")).disabled).toBe(false);
     // The mock answers a later test after the one started before Save.
     await act(() => api.search_provider_test({ id: null, kind: "brave", base_url: null, api_key: "brave-test" }));
     expect(row.textContent).not.toContain(t("aiSettings.search.test.ok"));
+  });
+
+  it("shows a saved search key on request, and hides it when another service is picked", async () => {
+    // The mock keeps what earlier tests saved.
+    for (const { id } of await api.search_providers_list()) await act(() => api.search_provider_delete(id));
+    for (const kind of ["brave", "tavily"] as const)
+      await act(() => api.search_provider_save({ id: null, kind, base_url: null, api_key: `${kind}-key` }));
+    render();
+    const search = await until(() => byLabel<HTMLButtonElement>(t("aiSettings.search.row")));
+    const key = () => document.querySelector<HTMLInputElement>("#ai-search-key")!;
+    pick(search, t("aiSettings.search.brave"));
+    expect(key().value).toBe("");
+    act(() =>
+      key()
+        .closest("div")!
+        .querySelector<HTMLButtonElement>(`[aria-label="${t("field.show")}"]`)!
+        .click(),
+    );
+    await until(() => key().value === "brave-key");
+    pick(search, t("aiSettings.search.tavily"));
+    expect([key().type, key().value]).toEqual(["password", ""]);
   });
 
   it("offers Auto as the default mode once a judge is chosen", async () => {

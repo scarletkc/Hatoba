@@ -1,11 +1,11 @@
-import { useRef, useState } from "react";
-import { Button, Chip, Icon, LinkButton, StatusLine, TextField } from "@hatoba/ui";
+import { useState } from "react";
+import { Button, Chip, StatusLine } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
 import { useT, type MessageKey } from "@/i18n";
 import { toAppError } from "@/ipc/api";
 import type { AiTestResult } from "@/ipc/types";
 import { cx } from "@/lib/cx";
-import { failureOf, type KeyDraft } from "./aiLogic";
+import { failureOf } from "./aiLogic";
 import s from "./aiShared.module.css";
 
 type T = ReturnType<typeof useT>;
@@ -24,100 +24,6 @@ export function aiErrorMessage(t: T, e: unknown): string {
   if (err.code !== "ai") return errorMessage(t, e);
   const { status, message } = aiErrorDetail(t, e);
   return [t("aiSettings.err.provider"), status, message].filter(Boolean).join(" · ");
-}
-
-/**
- * Once a key is saved it shows only **Saved**, and the key can be replaced or cleared but never
- * viewed.
- */
-export function SavedKeyField({
-  id,
-  hasSaved,
-  draft,
-  onChange,
-  placeholder,
-  invalid,
-  allowClear = true,
-  newPlaceholder,
-  keepLabel,
-  clearedLabel,
-  ariaLabel,
-  autoFocus,
-}: {
-  id?: string;
-  hasSaved: boolean;
-  draft: KeyDraft;
-  onChange: (draft: KeyDraft) => void;
-  placeholder: string;
-  invalid?: boolean;
-  allowClear?: boolean;
-  newPlaceholder?: string;
-  keepLabel?: string;
-  clearedLabel?: string;
-  ariaLabel?: string;
-  autoFocus?: boolean;
-}) {
-  const t = useT();
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  if (hasSaved && draft.mode === "keep") {
-    return (
-      <div className={s.savedRow}>
-        <div className={s.savedField}>
-          <Icon name="check-circle" fill />
-          {t("aiSettings.f.apiKeySaved")}
-        </div>
-        <Button
-          size="sm"
-          onClick={() => {
-            onChange({ mode: "replace", value: "" });
-            requestAnimationFrame(() => inputRef.current?.focus());
-          }}
-        >
-          {t("aiSettings.f.apiKeyReplace")}
-        </Button>
-        {allowClear && (
-          <LinkButton tone="danger" onClick={() => onChange({ mode: "clear", value: "" })}>
-            {t("aiSettings.f.apiKeyClear")}
-          </LinkButton>
-        )}
-      </div>
-    );
-  }
-
-  if (hasSaved && draft.mode === "clear") {
-    return (
-      <div className={s.savedRow}>
-        <div className={s.savedField}>
-          <Icon name="trash" />
-          {clearedLabel ?? t("aiSettings.f.apiKeyCleared")}
-        </div>
-        <LinkButton onClick={() => onChange({ mode: "keep", value: "" })}>{t("aiSettings.f.apiKeyUndo")}</LinkButton>
-      </div>
-    );
-  }
-
-  return (
-    <div className={s.keyRow}>
-      <TextField
-        id={id}
-        ref={inputRef}
-        secret
-        autoComplete="new-password"
-        autoFocus={autoFocus}
-        value={draft.value}
-        invalid={invalid}
-        aria-label={ariaLabel}
-        placeholder={hasSaved ? (newPlaceholder ?? t("aiSettings.f.apiKeyNewPlaceholder")) : placeholder}
-        onChange={(e) => onChange({ mode: "replace", value: e.target.value })}
-      />
-      {hasSaved && (
-        <LinkButton onClick={() => onChange({ mode: "keep", value: "" })}>
-          {keepLabel ?? t("aiSettings.f.apiKeyKeep")}
-        </LinkButton>
-      )}
-    </div>
-  );
 }
 
 export type TestState =

@@ -9,14 +9,14 @@ import type {
   McpTransportView,
 } from "@/ipc/types";
 import { formatCommandLine } from "@/lib/commandLine";
-import { parseBaseUrl, type KeyDraft } from "./aiLogic";
+import { parseBaseUrl } from "./aiLogic";
 
-/** A saved value never reaches the page (`saved`), so the row keeps it or replaces it, like an API key. */
 export interface SecretRow {
   uid: number;
   key: string;
   saved: boolean;
-  draft: KeyDraft;
+  /** Null for a `saved` value until the user changes it, which keeps it. */
+  value: string | null;
   placeholder?: string;
   /** Left without a value, the row is dropped like a blank one. Renaming the row clears it. */
   optional?: boolean;
@@ -29,11 +29,11 @@ export const newSecretRow = (): SecretRow => ({
   uid: newUid(),
   key: "",
   saved: false,
-  draft: { mode: "replace", value: "" },
+  value: "",
 });
 
 export const savedSecretRows = (keys: readonly string[]): SecretRow[] =>
-  keys.map((key) => ({ uid: newUid(), key, saved: true, draft: { mode: "keep", value: "" } }));
+  keys.map((key) => ({ uid: newUid(), key, saved: true, value: null }));
 
 export type SecretKind = "env" | "header";
 
@@ -43,7 +43,7 @@ export interface SecretRowProblem {
 }
 
 export const isBlankRow = (row: SecretRow): boolean =>
-  !row.saved && row.draft.value.trim() === "" && (row.key.trim() === "" || !!row.optional);
+  !row.saved && !row.value?.trim() && (row.key.trim() === "" || !!row.optional);
 
 /**
  * The user pastes only the token. A value with its own scheme, and a saved value that is kept, stay as
@@ -71,7 +71,7 @@ export function validateSecretRows(rows: readonly SecretRow[], kind: SecretKind)
     else if (!(kind === "env" ? ENV_NAME : HEADER_NAME).test(key)) problem.key = "invalid";
     else if (seen.has(key.toLowerCase())) problem.key = "duplicate";
     seen.add(key.toLowerCase());
-    if (!row.saved && row.draft.value.trim() === "") problem.value = "missing";
+    if (row.value?.trim() === "") problem.value = "missing";
     return Object.keys(problem).length ? problem : null;
   });
 }
@@ -88,18 +88,11 @@ export function shownRowProblems(
   return problems.map((p) => (p?.key && p.key !== "empty" ? { key: p.key } : null));
 }
 
-/**
- * A saved value that is kept or replaced with nothing is `null`, which keeps the saved value for that
- * name; a row that is gone drops its value.
- */
+/** A `null` value keeps the saved one of that name; a row that is gone drops its value. */
 export function secretInputs(rows: readonly SecretRow[]): McpSecretInput[] {
   return rows
     .filter((row) => !isBlankRow(row))
-    .map((row): McpSecretInput => {
-      const typed = row.draft.value.trim();
-      const replaced = row.draft.mode === "replace" && typed !== "";
-      return { key: row.key.trim(), value: !row.saved || replaced ? typed : null };
-    });
+    .map((row): McpSecretInput => ({ key: row.key.trim(), value: row.value?.trim() ?? null }));
 }
 
 export interface ArgRow {

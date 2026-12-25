@@ -11,6 +11,7 @@ import {
   layoutStyles,
   toast,
 } from "@hatoba/ui";
+import { SavedSecretField } from "@/app/SavedSecretField";
 import { useT, type MessageKey } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { AiSettingsView, SearchKind, SearchProviderInput, SearchProviderView } from "@/ipc/types";
@@ -21,13 +22,10 @@ import {
   parseBaseUrl,
   searchNeedsUrl,
   searchProviderFor,
-  type KeyDraft,
 } from "./aiLogic";
-import { IDLE, SavedKeyField, TestConnection, aiErrorMessage, testFailed, type TestState } from "./aiShared";
+import { IDLE, TestConnection, aiErrorMessage, testFailed, type TestState } from "./aiShared";
 import { SettingRow } from "./shared";
 import s from "./AiPane.module.css";
-
-const KEEP: KeyDraft = { mode: "keep", value: "" };
 
 type Choice = SearchKind | "native" | null;
 
@@ -63,7 +61,7 @@ export function SearchSection({
   // and one deleted meanwhile is saved as a new provider.
   const saved = draftFor.current === undefined ? current : (providers.find((p) => p.id === draftFor.current) ?? null);
   const [baseUrl, setBaseUrl] = useState(saved?.base_url ?? "");
-  const [key, setKey] = useState<KeyDraft>(KEEP);
+  const [key, setKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [test, setTest] = useState<TestState>(IDLE);
@@ -81,7 +79,7 @@ export function SearchSection({
     const found = next && next !== "native" ? searchProviderFor(providers, next, chosenId) : null;
     setChoice(next);
     setBaseUrl(found?.base_url ?? "");
-    setKey(KEEP);
+    setKey(null);
     setError(null);
     dropTest();
     draftFor.current = undefined;
@@ -112,7 +110,7 @@ export function SearchSection({
     if (found) onChoose({ search_provider_id: found.id });
   };
 
-  const edit = (patch: { baseUrl?: string; key?: KeyDraft }) => {
+  const edit = (patch: { baseUrl?: string; key?: string }) => {
     if (patch.baseUrl !== undefined) setBaseUrl(patch.baseUrl);
     if (patch.key !== undefined) setKey(patch.key);
     setError(null);
@@ -126,7 +124,7 @@ export function SearchSection({
       id: saved?.id ?? null,
       kind,
       base_url: needsUrl ? normalizeBaseUrl(baseUrl) : null,
-      api_key: needsUrl ? null : keyForInput(key, hasSavedKey),
+      api_key: needsUrl ? null : keyForInput(key),
     };
   };
 
@@ -136,13 +134,10 @@ export function SearchSection({
       if (!baseUrl.trim()) return t("aiSettings.search.err.urlRequired");
       return parseBaseUrl(baseUrl) ? null : t("aiSettings.err.urlInvalid");
     }
-    return keyForInput(key, hasSavedKey) === null && !hasSavedKey ? t("aiSettings.err.keyRequired") : null;
+    return (keyForInput(key) ?? hasSavedKey) ? null : t("aiSettings.err.keyRequired");
   };
 
-  const dirty =
-    !!kind &&
-    (!saved ||
-      (needsUrl ? normalizeBaseUrl(baseUrl) !== (saved.base_url ?? "") : keyForInput(key, hasSavedKey) !== null));
+  const dirty = !!kind && (!saved || (needsUrl ? normalizeBaseUrl(baseUrl) !== (saved.base_url ?? "") : key !== null));
 
   const runTest = async () => {
     const input = toInput();
@@ -168,7 +163,7 @@ export function SearchSection({
     try {
       const view = await api.search_provider_save(input);
       onSaved(view);
-      setKey(KEEP);
+      setKey(null);
       setBaseUrl(view.base_url ?? "");
       dropTest();
       draftFor.current = undefined;
@@ -234,11 +229,14 @@ export function SearchSection({
               </FormRow>
             ) : (
               <FormRow label={t("aiSettings.search.apiKey")} htmlFor="ai-search-key" error={error}>
-                <SavedKeyField
+                <SavedSecretField
+                  // Another service's key starts hidden.
+                  key={kind}
                   id="ai-search-key"
+                  value={key}
                   hasSaved={hasSavedKey}
-                  draft={key}
-                  allowClear={false}
+                  savedAt={saved?.updated_at}
+                  loadSaved={() => api.search_provider_show_key(saved!.id)}
                   invalid={!!error}
                   placeholder={t("aiSettings.search.apiKeyPlaceholder")}
                   onChange={(next) => edit({ key: next })}

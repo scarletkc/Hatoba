@@ -8,6 +8,7 @@ import type {
   AppError,
   EventMap,
   McpImportPreview,
+  McpSecretInput,
   McpServerInput,
   McpServerState,
   McpServerStatus,
@@ -40,6 +41,7 @@ type AiExtensionsApi = Pick<
   | "mcp_servers_list"
   | "mcp_server_save"
   | "mcp_server_delete"
+  | "mcp_server_show_value"
   | "mcp_server_set_enabled"
   | "mcp_server_status"
   | "mcp_server_start"
@@ -751,6 +753,13 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
     });
   }
 
+  /** By server and name. */
+  const secretValues = new Map<string, string>();
+  const valueId = (serverId: string, key: string) => `${serverId} ${key}`;
+  const keepValues = (serverId: string, values: McpSecretInput[]) => {
+    for (const { key, value } of values) if (value !== null) secretValues.set(valueId(serverId, key), value);
+  };
+
   const cloneView = (v: McpServerView): McpServerView => structuredClone(v);
 
   const transportView = (input: McpServerInput["transport"], old: McpServerView | undefined): McpTransportView => {
@@ -783,6 +792,7 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
   interface Parsed {
     name: string;
     transport: McpTransportView;
+    values: McpSecretInput[];
   }
   const parseImport = (json: string): { servers: Parsed[]; skipped: { name: string; reason: string }[] } => {
     let top: unknown;
@@ -810,6 +820,10 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
         'no MCP servers found: expected an "mcpServers" object (Claude Desktop, Claude Code, Cursor) or a "servers" object (VS Code)',
       );
     }
+    const secrets = (v: unknown): McpSecretInput[] =>
+      Object.entries(isObject(v) ? v : {})
+        .filter(([, value]) => value !== null)
+        .map(([key, value]) => ({ key, value: String(value) }));
     const servers: Parsed[] = [];
     const skipped: { name: string; reason: string }[] = [];
     for (const [rawName, v] of Object.entries(list)) {
@@ -822,22 +836,26 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
           reason: 'the "sse" transport is not supported; only stdio and Streamable HTTP servers can be imported',
         });
       else if (typeof v.command === "string" && v.command.trim()) {
+        const values = secrets(v.env);
         servers.push({
           name,
+          values,
           transport: {
             kind: "stdio",
             command: v.command.trim(),
             args: Array.isArray(v.args) ? v.args.map(String) : [],
-            env_keys: isObject(v.env) ? Object.keys(v.env) : [],
+            env_keys: values.map((x) => x.key),
           },
         });
       } else if (typeof (v.url ?? v.httpUrl ?? v.serverUrl) === "string") {
+        const values = secrets(v.headers);
         servers.push({
           name,
+          values,
           transport: {
             kind: "http",
             url: String(v.url ?? v.httpUrl ?? v.serverUrl),
-            header_keys: isObject(v.headers) ? Object.keys(v.headers) : [],
+            header_keys: values.map((x) => x.key),
           },
         });
       } else skipped.push({ name, reason: "the server has neither a command nor a URL" });
@@ -1023,8 +1041,8 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
       const old = input.id ? entry(input.id) : undefined;
       if (!input.name.trim()) fail("invalid_input", "the name is empty", "name");
       const transport = transportView(input.transport, old?.view);
+      const rows = input.transport.kind === "stdio" ? input.transport.env : input.transport.headers;
       if (old) {
-        const rows = input.transport.kind === "stdio" ? input.transport.env : input.transport.headers;
         const changed =
           JSON.stringify(old.view.transport) !== JSON.stringify(transport) || rows.some((r) => r.value !== null);
         old.view = {
@@ -1039,6 +1057,7 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
           stop(old);
           publish(old);
         }
+        keepValues(old.view.id, rows);
         return cloneView(old.view);
       }
       const view: McpServerView = {
@@ -1052,7 +1071,14 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
         updated_at: Date.now(),
       };
       addServer(view);
+      keepValues(view.id, rows);
       return cloneView(view);
+    },
+    mcp_server_show_value: async (sid, key) => {
+      const { transport } = entry(sid).view;
+      if (!(transport.kind === "stdio" ? transport.env_keys : transport.header_keys).includes(key))
+        fail("not_found", "value");
+      return secretValues.get(valueId(sid, key)) ?? (key === "Authorization" ? "Bearer sample-token" : "sample-value");
     },
     mcp_server_delete: async (sid) => {
       const i = entries.findIndex((e) => e.view.id === sid);
@@ -1119,7 +1145,8 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
       const { servers, skipped } = parseImport(json);
       return {
         servers: servers.map((s) => ({
-          ...s,
+          name: s.name,
+          transport: s.transport,
           exists: entries.some((e) => e.view.name.toLowerCase() === s.name.toLowerCase()),
         })),
         skipped,
@@ -1140,6 +1167,7 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
           updated_at: Date.now(),
         };
         addServer(view);
+        keepValues(view.id, s.values);
         return cloneView(view);
       });
     },

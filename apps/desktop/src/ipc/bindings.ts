@@ -124,10 +124,7 @@ export const commands = {
 	 *  delay (90 s by default; 0 never clears it) if the clipboard still holds it.
 	 */
 	hostCopyPassword: (id: string) => __TAURI_INVOKE<null>("host_copy_password", { id }),
-	/**
-	 *  The only command that sends a saved password to the WebView (§3.2), of an SSH or a Telnet host:
-	 *  call it only when the user asks to see the password.
-	 */
+	/**  Of an SSH or a Telnet host. Call it only when the user asks to see the password (§3.2). */
 	hostShowPassword: (id: string) => __TAURI_INVOKE<string>("host_show_password", { id }),
 	groupsList: () => __TAURI_INVOKE<GroupView[]>("groups_list"),
 	groupSave: (input: GroupInput) => __TAURI_INVOKE<GroupView>("group_save", { input }),
@@ -156,6 +153,8 @@ export const commands = {
 	 *  default and for its own connections.
 	 */
 	proxyDelete: (id: string) => __TAURI_INVOKE<null>("proxy_delete", { id }),
+	/**  Call it only when the user asks to see the password (§3.2). */
+	proxyShowPassword: (id: string) => __TAURI_INVOKE<string>("proxy_show_password", { id }),
 	keysList: () => __TAURI_INVOKE<KeyView[]>("keys_list"),
 	keyImport: (input: KeyImportInput) => __TAURI_INVOKE<KeyView>("key_import", { input }),
 	keyGenerate: (input: KeyGenerateInput) => __TAURI_INVOKE<KeyView>("key_generate", { input }),
@@ -375,6 +374,8 @@ export const commands = {
 	aiProvidersList: () => __TAURI_INVOKE<AiProviderView[]>("ai_providers_list"),
 	aiProviderSave: (input: AiProviderInput) => __TAURI_INVOKE<AiProviderView>("ai_provider_save", { input }),
 	aiProviderDelete: (id: string) => __TAURI_INVOKE<null>("ai_provider_delete", { id }),
+	/**  A provider that signs in with a ChatGPT account has no key, and its tokens are never shown. */
+	aiProviderShowKey: (id: string) => __TAURI_INVOKE<string>("ai_provider_show_key", { id }),
 	aiProviderModels: (input: AiProviderInput) => __TAURI_INVOKE<AiModel[]>("ai_provider_models", { input }),
 	aiProviderTest: (input: AiProviderInput) => __TAURI_INVOKE<AiTestResult>("ai_provider_test", { input }),
 	/**
@@ -391,6 +392,7 @@ export const commands = {
 	searchProvidersList: () => __TAURI_INVOKE<SearchProviderView[]>("search_providers_list"),
 	searchProviderSave: (input: SearchProviderInput) => __TAURI_INVOKE<SearchProviderView>("search_provider_save", { input }),
 	searchProviderDelete: (id: string) => __TAURI_INVOKE<null>("search_provider_delete", { id }),
+	searchProviderShowKey: (id: string) => __TAURI_INVOKE<string>("search_provider_show_key", { id }),
 	searchProviderTest: (input: SearchProviderInput) => __TAURI_INVOKE<AiTestResult>("search_provider_test", { input }),
 	aiSettingsGet: () => __TAURI_INVOKE<AiSettingsView>("ai_settings_get"),
 	aiSettingsSave: (patch: AiSettingsPatch) => __TAURI_INVOKE<null>("ai_settings_save", { patch }),
@@ -536,6 +538,8 @@ export const commands = {
 	mcpServersList: () => __TAURI_INVOKE<McpServerView[]>("mcp_servers_list"),
 	mcpServerSave: (input: McpServerInput) => __TAURI_INVOKE<McpServerView>("mcp_server_save", { input }),
 	mcpServerDelete: (id: string) => __TAURI_INVOKE<null>("mcp_server_delete", { id }),
+	/**  The saved value of the environment variable or header named `key`. */
+	mcpServerShowValue: (id: string, key: string) => __TAURI_INVOKE<string>("mcp_server_show_value", { id, key }),
 	/**  On this device only. */
 	mcpServerSetEnabled: (id: string, enabled: boolean) => __TAURI_INVOKE<null>("mcp_server_set_enabled", { id, enabled }),
 	mcpServerStatus: (id: string) => __TAURI_INVOKE<McpServerStatus>("mcp_server_status", { id }),
@@ -973,7 +977,7 @@ export type AiProviderInput = {
 	models: AiModel[],
 };
 
-/**  The API key never reaches the WebView: only whether one is saved. */
+/**  Only whether an API key is saved: `ai_provider_show_key` returns the key. */
 export type AiProviderView = {
 	id: string,
 	name: string,
@@ -2431,7 +2435,7 @@ export type McpToolView = {
 
 export type McpTransportInput = { kind: "stdio"; command: string; args: string[]; env: McpSecretInput[] } | { kind: "http"; url: string; headers: McpSecretInput[] };
 
-/**  Environment and header values never reach the WebView, only their names. */
+/**  Only the names of environment and header values: `mcp_server_show_value` returns one value. */
 export type McpTransportView = { kind: "stdio"; command: string; args: string[]; env_keys: string[] } | { kind: "http"; url: string; header_keys: string[] };
 
 /**  One mounted filesystem's space, in bytes, as `df -P` reports it. */

@@ -1,6 +1,7 @@
-//! Environment and header values go one way, WebView → Rust, like API keys: views carry only their
-//! names, and an input value of `null` keeps the saved one. They, the pasted import text and the
-//! servers' messages are never logged.
+//! Views carry only the names of environment and header values, and an input value of `null` keeps
+//! the saved one. A saved value goes to the WebView only from `mcp_server_show_value`, when the
+//! user asks to see it (§3.2). The values, the pasted import text and the servers' messages are
+//! never logged.
 
 use std::collections::HashSet;
 
@@ -425,6 +426,30 @@ pub async fn mcp_server_delete(
     sync::local_change(&app);
     state.mcp.forget(&state.vault, &id).await;
     Ok(())
+}
+
+/// The saved value of the environment variable or header named `key`.
+#[tauri::command]
+#[specta::specta]
+pub async fn mcp_server_show_value(
+    state: State<'_, AppState>,
+    id: String,
+    key: String,
+) -> AppResult<String> {
+    state
+        .with_unlocked_blocking(move |v| saved_value(v, &id, &key))
+        .await
+}
+
+fn saved_value(v: &Vault, id: &str, key: &str) -> AppResult<String> {
+    let values = match find_server(v, id)?.transport {
+        McpTransport::Stdio { env, .. } => env,
+        McpTransport::Http { headers, .. } => headers,
+    };
+    values
+        .get(key)
+        .map(|value| value.to_string())
+        .ok_or_else(|| AppError::not_found("value"))
 }
 
 /// On this device only.

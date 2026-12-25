@@ -36,7 +36,7 @@ function fillSecrets() {
     if (filled.has(input) || input.value || input.disabled || input.readOnly) return;
     // Once per field, so one the visitor cleared stays clear.
     filled.add(input);
-    // A host's saved password, which filling the field would replace.
+    // A saved secret, which filling the field would replace.
     if (input.dataset.saved) return;
     setValue.call(input, SAMPLE_SECRET);
     input.dispatchEvent(new Event("input", { bubbles: true }));

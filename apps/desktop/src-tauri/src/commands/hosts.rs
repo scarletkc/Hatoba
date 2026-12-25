@@ -628,8 +628,7 @@ pub async fn host_copy_password(app: AppHandle, id: String) -> AppResult<()> {
     copy_saved_password(app, id).await
 }
 
-/// The only command that sends a saved password to the WebView (§3.2), of an SSH or a Telnet host:
-/// call it only when the user asks to see the password.
+/// Of an SSH or a Telnet host. Call it only when the user asks to see the password (§3.2).
 #[tauri::command]
 #[specta::specta]
 pub async fn host_show_password(state: State<'_, AppState>, id: String) -> AppResult<String> {

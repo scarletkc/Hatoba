@@ -196,6 +196,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Add Proxy | 添加代理 |
 | Edit Proxy | 编辑代理 |
 | Type | 类型 |
+| Show | 显示 |
 | Default | 默认 |
 
 ### Security

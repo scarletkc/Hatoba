@@ -44,20 +44,8 @@ export function suggestProtocol(baseUrl: string): AiProtocol {
   return "chat_completions";
 }
 
-/** A key that is saved is never loaded into the page. */
-export type KeyMode = "keep" | "replace" | "clear";
-
-export interface KeyDraft {
-  mode: KeyMode;
-  value: string;
-}
-
-export function keyForInput(draft: KeyDraft, hasSaved: boolean): string | null {
-  const typed = draft.value.trim();
-  if (hasSaved && draft.mode === "clear") return "";
-  if (hasSaved && draft.mode === "keep") return null;
-  return typed === "" ? null : typed;
-}
+/** A `null` key is one the user didn't touch, which keeps the saved one. */
+export const keyForInput = (typed: string | null): string | null => typed?.trim() ?? null;
 
 export interface ModelDraft {
   id: string;

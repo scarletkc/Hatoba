@@ -10,7 +10,7 @@ Any other failure, and one that lasts, ends the turn with a banner in the panel 
 
 | Banner | What to do |
 |---|---|
-| "The provider refused the API key or sign-in" (usually 401): the key is wrong, expired or lacks access; for the Anthropic protocol, the wrong **Auth Header** | **Open Settings → AI** opens the provider: **Replace** the key; try the other **Auth Header** |
+| "The provider refused the API key or sign-in" (usually 401): the key is wrong, expired or lacks access; for the Anthropic protocol, the wrong **Auth Header** | **Open Settings → AI** opens the provider: check the key (**Show** it) or enter another; try the other **Auth Header** |
 | "The provider doesn’t offer this model" | **Choose Model** opens the model picker; check the model ID with **Fetch Models** |
 | "The conversation no longer fits the model’s context window" | **Compact and Retry** compacts the conversation, then sends the request again. After a compaction started elsewhere, such as `/compact`, the banner says "The last request still has no answer.", and **Retry** sends it. Or start a **New Conversation**; set the right **Context** value for the model. With "Request too large … tokens per min", the account's rate limit is below the size of the request: a higher usage tier or another model helps too |
 | "The account’s quota is used up" | Add credit at the provider or wait for the quota to reset, or switch to another provider's model |
@@ -114,7 +114,7 @@ Other labels: **Last lines of stderr**, **Start**.
 
 - A server that fails to start, or a Command server that exits by itself, shows **Failed** with the error and the last lines of stderr, in Settings → AI → **MCP Servers** (click its row) and in the panel's **MCP Tools** (+ menu) or `/mcp`; while a server the conversation uses has failed, a red line above the input box names it. Its tool calls return errors meanwhile. Read the stderr, fix the command or the environment, then **Restart**.
 - Command servers are started like a shell would: `npx` finds `npx.cmd` on Windows. Put only the program in **Command** and each argument on its own row; if the whole command line was pasted, use **Split Into Arguments**. A missing program or a wrong `PATH` is the usual cause of a failed start.
-- Servers that need OAuth sign-in are not supported; use a token in **Headers** if the service allows it. When a server with an `Authorization` header fails with "the token is invalid or has expired (HTTP 401)", **Replace** the header's value with a valid token; a token pasted without a scheme is saved with `Bearer ` in front of it.
+- Servers that need OAuth sign-in are not supported; use a token in **Headers** if the service allows it. When a server with an `Authorization` header fails with "the token is invalid or has expired (HTTP 401)", enter a valid token as the header's value; a token pasted without a scheme is saved with `Bearer ` in front of it.
 - Servers start when a conversation first needs their tools and stop on quit or lock; after unlocking they start again when needed. Opening the panel's `/` or `@` menu starts them too, for their prompts and resources. A server switched off for this device, or for the conversation in **MCP Tools** or `/mcp`, offers no tools, prompts or resources.
 - A server added on another device arrives off if it is a Command server, and a Command server turns off here when its command, arguments or environment variable names change on another device (its **Always allow** is cleared too); switch it on here after checking the command.
 

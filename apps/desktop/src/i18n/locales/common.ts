@@ -41,6 +41,7 @@ export default defineMessages({
 
     "field.show": "显示",
     "field.hide": "隐藏",
+    "field.saved": "已保存",
     "field.removeTag": "移除标签 {name}",
     "window.minimize": "最小化",
     "window.maximize": "最大化",
@@ -288,6 +289,7 @@ export default defineMessages({
 
     "field.show": "Show",
     "field.hide": "Hide",
+    "field.saved": "Saved",
     "field.removeTag": "Remove tag {name}",
     "window.minimize": "Minimize",
     "window.maximize": "Maximize",
@@ -560,6 +562,7 @@ export default defineMessages({
 
     "field.show": "表示",
     "field.hide": "非表示",
+    "field.saved": "保存済み",
     "field.removeTag": "タグ {name} を削除",
     "window.minimize": "最小化",
     "window.maximize": "最大化",
@@ -831,6 +834,7 @@ export default defineMessages({
 
     "field.show": "顯示",
     "field.hide": "隱藏",
+    "field.saved": "已儲存",
     "field.removeTag": "移除標籤 {name}",
     "window.minimize": "最小化",
     "window.maximize": "最大化",

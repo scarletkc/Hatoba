@@ -40,7 +40,7 @@ export interface MockState {
   proxies: ProxyView[];
   snippets: SnippetView[];
   prefs: LocalPrefs;
-  /** By host, SSH and Telnet alike. */
+  /** By host, SSH and Telnet alike, or proxy. */
   passwords: Map<string, string>;
 }
 
@@ -98,10 +98,10 @@ export function savedHostFields(state: MockState, input: HostInput | TelnetHostI
   };
 }
 
-/** What `host_show_password` finds for a host of the sample data. */
+/** What Show finds for a host or proxy of the sample data. */
 const SAMPLE_PASSWORD = "correct-horse-battery-staple";
 
-export const savedPassword = (state: MockState, hostId: string) => state.passwords.get(hostId) ?? SAMPLE_PASSWORD;
+export const savedPassword = (state: MockState, itemId: string) => state.passwords.get(itemId) ?? SAMPLE_PASSWORD;
 
 /** How a host signs in: the password method with none saved asks for one, as in the backend. */
 export function signInMethod(

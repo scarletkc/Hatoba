@@ -1,4 +1,5 @@
-//! API keys go one way to Rust: views say only whether a key is saved.
+//! Views say only whether an API key is saved. A saved key goes to the WebView only from
+//! `ai_provider_show_key` and `search_provider_show_key`, when the user asks to see it (§3.2).
 
 use std::sync::Arc;
 
@@ -557,6 +558,22 @@ pub async fn ai_chatgpt_sign_out(
     Ok(revoked)
 }
 
+/// A provider that signs in with a ChatGPT account has no key, and its tokens are never shown.
+#[tauri::command]
+#[specta::specta]
+pub async fn ai_provider_show_key(state: State<'_, AppState>, id: String) -> AppResult<String> {
+    state
+        .with_unlocked_blocking(move |v| shown_key(&find_provider(v, &id)?.api_key))
+        .await
+}
+
+fn shown_key(key: &Zeroizing<String>) -> AppResult<String> {
+    if key.is_empty() {
+        return Err(AppError::invalid("api_key", "no API key is saved"));
+    }
+    Ok(key.to_string())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_provider_models(
@@ -726,6 +743,14 @@ pub async fn search_provider_delete(app: AppHandle, id: String) -> AppResult<()>
         Ok(())
     })
     .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn search_provider_show_key(state: State<'_, AppState>, id: String) -> AppResult<String> {
+    state
+        .with_unlocked_blocking(move |v| shown_key(&find_search_provider(v, &id)?.api_key))
+        .await
 }
 
 #[tauri::command]
@@ -1385,6 +1410,8 @@ mod tests {
         assert!(kept.has_api_key);
         let listed = v.ai_providers();
         assert_eq!(listed[0].1.api_key.as_str(), KEY);
+        assert_eq!(shown_key(&listed[0].1.api_key).unwrap(), KEY);
+        assert!(shown_key(&Zeroizing::new(String::new())).is_err());
 
         let clear = provider_input(Some(view.id.clone()), Some(""));
         assert!(

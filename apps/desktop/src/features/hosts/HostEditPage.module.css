@@ -89,11 +89,6 @@
   color: var(--fg2);
 }
 
-/* The dots that stand for a saved password, which read as text rather than as a hint. */
-.savedPassword input::placeholder {
-  color: var(--fg);
-}
-
 /* The hint above the AI notes. */
 .aiNotes {
   display: flex;

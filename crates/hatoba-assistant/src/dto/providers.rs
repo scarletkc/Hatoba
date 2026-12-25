@@ -54,7 +54,7 @@ pub struct AiModel {
     pub adaptive_thinking: Option<bool>,
 }
 
-/// The API key never reaches the WebView: only whether one is saved.
+/// Only whether an API key is saved: `ai_provider_show_key` returns the key.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct AiProviderView {
     pub id: String,

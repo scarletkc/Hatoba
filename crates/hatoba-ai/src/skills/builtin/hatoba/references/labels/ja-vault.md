@@ -196,6 +196,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Add Proxy | プロキシを追加 |
 | Edit Proxy | プロキシを編集 |
 | Type | 種類 |
+| Show | 表示 |
 | Default | 既定 |
 
 ### Security
