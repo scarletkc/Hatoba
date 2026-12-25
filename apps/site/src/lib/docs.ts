@@ -73,17 +73,25 @@ export function gitRef(ref: string, root = repoRoot()): DocsSource {
   };
 }
 
-export function describe(markdown: string, limit = 160): string {
-  const text = markdown
+/**
+ * The paragraph as a page's description: whole sentences up to the limit, and always the first one.
+ * Search engines shorten a long description to fit themselves, so a sentence is never cut here.
+ */
+export function describe(paragraph: string, limit = 160): string {
+  const [first, ...rest] = paragraph
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/[*_`]/g, "")
     .replace(/\s+/g, " ")
-    .trim();
-  if (text.length <= limit) return text;
-  const cut = text.slice(0, limit - 1);
-  const sentence = cut.lastIndexOf(". ");
-  if (sentence > limit / 2) return cut.slice(0, sentence + 1);
-  return `${cut.slice(0, cut.lastIndexOf(" "))}…`;
+    .trim()
+    // A paragraph that introduces a list ends with a colon, and the list isn't in the description.
+    .replace(/:$/, ".")
+    .split(/(?<=\.) /);
+  let description = first;
+  for (const sentence of rest) {
+    if (description.length + 1 + sentence.length > limit) break;
+    description += ` ${sentence}`;
+  }
+  return description;
 }
 
 function firstParagraph(body: string): string {
