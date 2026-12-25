@@ -21,7 +21,7 @@ group("the docs", () => {
       expect(doc.body, doc.slug).not.toMatch(/`references\/[a-z0-9-]+\.md`/);
       expect(doc.body, doc.slug).not.toContain("{{HATOBA_VERSION}}");
       expect(doc.description.length, doc.slug).toBeGreaterThan(20);
-      expect(doc.description.length, doc.slug).toBeLessThanOrEqual(160);
+      expect(doc.description, doc.slug).toMatch(/\.$/);
     }
     const overview = docs.find((doc) => doc.slug === OVERVIEW)!;
     expect(overview.body).toContain("## Window layout");
@@ -59,9 +59,17 @@ group("describe", () => {
     );
   });
 
-  it("cuts a long paragraph at a sentence or a word", () => {
-    const sentence = "A sentence that is long enough to count. ";
-    expect(describe(sentence.repeat(10))).toMatch(/count\.$/);
-    expect(describe("word ".repeat(60)).endsWith("…")).toBe(true);
+  it("keeps the whole sentences that fit", () => {
+    const sentence = "A sentence that is long enough to count.";
+    expect(describe(Array(10).fill(sentence).join(" "))).toBe(Array(3).fill(sentence).join(" "));
+  });
+
+  it("keeps the first sentence whole, however long", () => {
+    const long = `${"word ".repeat(60)}end.`;
+    expect(describe(`${long} Another sentence.`)).toBe(long);
+  });
+
+  it("ends the introduction of a list with a period", () => {
+    expect(describe("Hatoba forwards ports three ways:")).toBe("Hatoba forwards ports three ways.");
   });
 });
