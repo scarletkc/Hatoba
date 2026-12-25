@@ -16,7 +16,7 @@ use crate::convert::{live_group, telnet_host_view, telnet_host_views};
 use crate::device::{self, DeviceEvent};
 use crate::dto::{LocalOpenOptions, TelnetHostInput, TelnetHostView};
 use crate::error::{AppError, AppResult, SshErrorKind};
-use crate::state::{AppState, blocking};
+use crate::state::AppState;
 use crate::terminal::{TermFrame, clamp_size};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -121,21 +121,7 @@ pub async fn telnet_host_duplicate(app: AppHandle, id: String) -> AppResult<Teln
 #[tauri::command]
 #[specta::specta]
 pub async fn telnet_host_copy_password(app: AppHandle, id: String) -> AppResult<()> {
-    blocking(move || {
-        let state = crate::state::state(&app);
-        let password = state.with_unlocked(|v| {
-            let password = find(v, &id)?.password;
-            if password.is_empty() {
-                return Err(AppError::invalid(
-                    "password",
-                    "this host has no saved password",
-                ));
-            }
-            Ok(password)
-        })?;
-        crate::commands::hosts::copy_secret(&app, &state, password)
-    })
-    .await
+    crate::commands::hosts::copy_saved_password(app, id).await
 }
 
 #[tauri::command]

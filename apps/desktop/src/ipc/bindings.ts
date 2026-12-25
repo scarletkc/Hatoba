@@ -124,6 +124,11 @@ export const commands = {
 	 *  delay (90 s by default; 0 never clears it) if the clipboard still holds it.
 	 */
 	hostCopyPassword: (id: string) => __TAURI_INVOKE<null>("host_copy_password", { id }),
+	/**
+	 *  The only command that sends a saved password to the WebView (§3.2), of an SSH or a Telnet host:
+	 *  call it only when the user asks to see the password.
+	 */
+	hostShowPassword: (id: string) => __TAURI_INVOKE<string>("host_show_password", { id }),
 	groupsList: () => __TAURI_INVOKE<GroupView[]>("groups_list"),
 	groupSave: (input: GroupInput) => __TAURI_INVOKE<GroupView>("group_save", { input }),
 	groupDelete: (id: string) => __TAURI_INVOKE<null>("group_delete", { id }),

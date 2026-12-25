@@ -106,6 +106,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             hosts::host_set_show_stats,
             hosts::dashboard_set_shown,
             hosts::host_copy_password,
+            hosts::host_show_password,
             hosts::groups_list,
             hosts::group_save,
             hosts::group_delete,

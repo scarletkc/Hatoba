@@ -1,6 +1,6 @@
 /**
- * DTOs never carry secrets: the WebView only ever sees metadata such as `has_password`, never
- * the password itself (§3.2, §10.1).
+ * DTOs never carry secrets, only metadata such as `has_password`. A saved host password arrives
+ * alone, from `host_show_password` (§3.2, §10.1).
  *
  * Timestamps are Unix epoch milliseconds.
  */

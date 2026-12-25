@@ -370,7 +370,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Username | 使用者名稱 |
 | Method | 方式 |
 | Password | 密碼 |
-| Replace | 取代 |
+| Show | 顯示 |
 | Key | 金鑰 |
 | Ask Each Time | 每次詢問 |
 | SSH Agent | SSH Agent |

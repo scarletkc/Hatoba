@@ -1,11 +1,10 @@
-import { useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import {
   Button,
   EmptyState,
   FormRow,
   Group,
   HintText,
-  Icon,
   IconButton,
   LinkButton,
   PopupSelect,
@@ -13,9 +12,11 @@ import {
   TagInput,
   TextArea,
   TextField,
+  toast,
   type SelectOption,
 } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
+import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
 import { InstructionsField } from "@/features/ai/InstructionsField";
 import { proxySummary } from "@/features/settings/proxyLogic";
@@ -197,67 +198,96 @@ export function NameAndAddressRows({
   );
 }
 
+/** Stands for a saved password, whatever its length. */
+const SAVED_DOTS = "•".repeat(10);
+
 /**
- * The password row: a saved password shows as saved until the user replaces it (`savedActions` adds other choices),
- * and `keepSaved` offers to go back to it.
+ * The password row. A saved password shows as dots until the user asks to see it or changes it: what the field shows is
+ * what a save keeps, so an emptied field saves none. The row holds a saved password only while it shows it: hiding it,
+ * changing it, a change to the host (`savedAt`), leaving the page and locking all drop it.
  */
 export function PasswordRow({
   id,
   form,
   error,
-  showSaved,
-  keepSaved,
+  hasSaved,
+  savedAt,
   placeholder,
-  savedActions,
-  onKeepSaved,
+  loadSaved,
   patch,
 }: {
   id: string;
   form: SharedHostForm;
   error: string | undefined;
-  showSaved: boolean;
-  keepSaved: boolean;
+  hasSaved: boolean;
+  savedAt: number | undefined;
   placeholder: string;
-  savedActions?: ReactNode;
-  onKeepSaved: () => void;
+  loadSaved: () => Promise<string>;
   patch: Patch<"password">;
 }) {
   const t = useT();
-  const passwordRef = useRef<HTMLInputElement>(null);
+  const [revealed, setRevealed] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+  /** Bumped by whatever makes a password still being loaded unwanted. */
+  const generation = useRef(0);
+  const keeping = hasSaved && form.password === null;
+
+  const drop = () => {
+    generation.current++;
+    setSaved(null);
+  };
+  useEffect(() => () => void generation.current++, []);
+
+  // Sync can bring another password, or none, while the old one shows or loads.
+  const untouched = useRef(true);
+  untouched.current = form.password === null;
+  useEffect(() => {
+    generation.current++;
+    setSaved(null);
+    if (untouched.current) setRevealed(false);
+  }, [savedAt]);
+
+  const reveal = async (show: boolean) => {
+    drop();
+    if (!show || !keeping) return setRevealed(show);
+    const mine = generation.current;
+    try {
+      const password = await loadSaved();
+      if (mine !== generation.current) return;
+      setSaved(password);
+      setRevealed(true);
+    } catch (e) {
+      if (mine === generation.current) toast(errorMessage(t, e), "error");
+    }
+  };
+
+  const change = (password: string) => {
+    drop();
+    patch({ password }, "password");
+  };
+
   return (
     <FormRow label={t("hosts.f.password")} htmlFor={id} error={error}>
-      {showSaved ? (
-        <div className={s.savedRow}>
-          <div className={s.savedField}>
-            <Icon name="check-circle" fill />
-            {t("hosts.f.passwordSaved")}
-          </div>
-          <Button
-            size="sm"
-            onClick={() => {
-              patch({ replacing: true });
-              requestAnimationFrame(() => passwordRef.current?.focus());
-            }}
-          >
-            {t("hosts.f.replace")}
-          </Button>
-          {savedActions}
-        </div>
-      ) : (
-        <div className={s.passwordRow}>
-          <TextField
-            id={id}
-            ref={passwordRef}
-            secret
-            autoComplete="new-password"
-            value={form.password}
-            invalid={!!error}
-            placeholder={form.replacing ? t("hosts.f.passwordNewPlaceholder") : placeholder}
-            onChange={(e) => patch({ password: e.target.value }, "password")}
-          />
-          {keepSaved && <LinkButton onClick={onKeepSaved}>{t("hosts.f.keepSaved")}</LinkButton>}
-        </div>
-      )}
+      <TextField
+        id={id}
+        secret
+        // Tells l from I, and 0 from O.
+        mono={revealed}
+        revealed={revealed}
+        onRevealedChange={(show) => void reveal(show)}
+        autoComplete="new-password"
+        value={form.password ?? saved ?? ""}
+        invalid={!!error}
+        placeholder={keeping ? SAVED_DOTS : placeholder}
+        aria-description={keeping ? t("hosts.f.passwordSaved") : undefined}
+        data-saved={keeping || undefined}
+        fieldClassName={cx(keeping && s.savedPassword)}
+        onChange={(e) => change(e.target.value)}
+        onKeyDown={(e) => {
+          // The dots are a placeholder, which these keys would leave as they are.
+          if (keeping && saved === null && (e.key === "Backspace" || e.key === "Delete")) change("");
+        }}
+      />
     </FormRow>
   );
 }

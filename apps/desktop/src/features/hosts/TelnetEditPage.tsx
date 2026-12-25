@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { FormRow, Group, HintText, LinkButton, Section, TextField, WarningText } from "@hatoba/ui";
+import { FormRow, Group, HintText, Section, TextField, WarningText } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import type { HostDraft } from "@/lib/hostDraft";
 import { useT } from "@/i18n";
@@ -29,10 +29,6 @@ import {
 } from "./useHostEditor";
 import s from "./HostEditPage.module.css";
 
-interface Form extends SharedHostForm {
-  forget: boolean;
-}
-
 type FieldKey = "name" | "address" | "port" | "username" | "password" | "proxy" | "aiNotes";
 type Errors = Partial<Record<FieldKey, string>>;
 
@@ -46,8 +42,8 @@ const BACKEND_FIELDS: Record<string, FieldKey> = {
   ai_notes: "aiNotes",
 };
 
-function initialForm(host: TelnetHostView | undefined, groupId: string | null, draft: HostDraft | undefined): Form {
-  return { ...sharedHostForm(host, groupId, draft, { port: "23" }), forget: false };
+function initialForm(host: TelnetHostView | undefined, groupId: string | null, draft: HostDraft | undefined) {
+  return sharedHostForm(host, groupId, draft, { port: "23" });
 }
 
 export function TelnetEditPage({
@@ -66,9 +62,8 @@ export function TelnetEditPage({
   const proxies = useVaultData((st) => st.proxies);
 
   const host = useMemo(() => telnetHosts.find((h) => h.id === hostId), [telnetHosts, hostId]);
-  const editor = useHostEditor<Form, FieldKey>(back, () => initialForm(host, groupId, draft));
+  const editor = useHostEditor<SharedHostForm, FieldKey>(back, () => initialForm(host, groupId, draft));
   const { form, errors, patch, goBack } = editor;
-  const showSaved = !!host?.has_password && !form.replacing && !form.forget;
 
   const validate = (): Errors => {
     const e: Errors = validateHostFields(t, form);
@@ -82,8 +77,7 @@ export function TelnetEditPage({
     address: form.address.trim(),
     port: Number(form.port),
     username: form.username.trim(),
-    // null keeps the saved password; an empty one removes it.
-    password: form.password ? form.password : form.forget ? "" : null,
+    password: form.password,
     group_id: form.groupId,
     tags: form.tags,
     favorite: form.favorite,
@@ -115,7 +109,7 @@ export function TelnetEditPage({
         hostId={hostId}
         groupId={form.groupId}
         back={back}
-        draft={() => hostDraft(form, "23", form.password, draft)}
+        draft={() => hostDraft(form, "23", form.password ?? "", draft)}
       >
         <NameAndAddressRows idPrefix="telnet" form={form} errors={errors} patch={patch} />
       </BasicSection>
@@ -135,13 +129,10 @@ export function TelnetEditPage({
             id="telnet-password"
             form={form}
             error={errors.password}
-            showSaved={showSaved}
-            keepSaved={form.replacing || form.forget}
+            hasSaved={!!host?.has_password}
+            savedAt={host?.updated_at}
             placeholder={t("hosts.f.telnetPasswordPlaceholder")}
-            savedActions={
-              <LinkButton onClick={() => patch({ forget: true })}>{t("hosts.f.forgetPassword")}</LinkButton>
-            }
-            onKeepSaved={() => patch({ replacing: false, forget: false, password: "" })}
+            loadSaved={() => api.host_show_password(host!.id)}
             patch={patch}
           />
           <FormRow label="">
