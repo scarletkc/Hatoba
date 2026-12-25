@@ -951,6 +951,25 @@
           }
         ]
       },
+      "claude-opus-5-6": {
+        "limit": {
+          "context": 1000000,
+          "output": 128000
+        },
+        "reasoning": true,
+        "reasoning_options": [
+          {
+            "type": "effort",
+            "values": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          }
+        ]
+      },
       "claude-sonnet-4-5": {
         "limit": {
           "context": 200000,
@@ -1022,6 +1041,25 @@
         ]
       },
       "claude-sonnet-5-5": {
+        "limit": {
+          "context": 1000000,
+          "output": 128000
+        },
+        "reasoning": true,
+        "reasoning_options": [
+          {
+            "type": "effort",
+            "values": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          }
+        ]
+      },
+      "claude-sonnet-5-6": {
         "limit": {
           "context": 1000000,
           "output": 128000
@@ -1491,7 +1529,7 @@
       "gemini-4-carbon": {
         "limit": {
           "context": 1048576,
-          "output": 32768
+          "output": 65536
         },
         "reasoning": true,
         "reasoning_options": [
@@ -3223,7 +3261,7 @@
       },
       "glm-4.5v": {
         "limit": {
-          "context": 64000,
+          "context": 65536,
           "output": 16384
         },
         "reasoning": true,
