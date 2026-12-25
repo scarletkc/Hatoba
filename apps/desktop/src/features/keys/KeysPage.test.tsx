@@ -9,6 +9,7 @@ const { t } = await import("@/i18n");
 const { useVaultData } = await import("@/app/data");
 const { ConfirmHost } = await import("@hatoba/ui");
 const { KeysPage } = await import("./KeysPage");
+const { answerSecret, usePrompts } = await import("@/session/prompts");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -140,6 +141,37 @@ describe("importing a key", () => {
     await paste("deploy again");
     const alert = await until(() => document.querySelector("[role=dialog] [role=alert]"));
     expect(alert.textContent).toBe(t("err.key_exists", { name: "deploy" }));
+  });
+});
+
+describe("deploying a key", () => {
+  const prompt = () => {
+    const item = usePrompts.getState().items[0];
+    return item?.kind === "secret" ? item : null;
+  };
+
+  const menuEntries = () => [...document.querySelectorAll("[role=menu] [role^=menuitem]")];
+
+  it("asks for the password of a host that has none saved, and goes back to the dialog on Cancel", async () => {
+    const host = useVaultData.getState().hosts.find((h) => h.auth_kind === "ask")!;
+    click(rows().find((r) => r.dataset.id === "k-deploy")!);
+    click(await until(() => button(t("keys.action.deploy"))));
+    click(await until(() => document.querySelector(`[role=alertdialog] [aria-label="${t("keys.deploy.host")}"]`)));
+    click(await until(() => menuEntries().find((o) => o.textContent?.includes(host.name))));
+
+    const start = () => click(button(t("keys.deploy.action"))!);
+    start();
+    const asked = await until(prompt);
+    expect(asked.request).toMatchObject({ kind: "password", hostName: host.name });
+    await act(async () => answerSecret(asked, null));
+    await until(() => !button(t("keys.deploy.action"))!.disabled || null);
+    expect(document.querySelector("[role=alertdialog] [role=alert]")).toBeNull();
+
+    start();
+    const again = await until(prompt);
+    // The mock, like Rust, refuses this host without the password.
+    await act(async () => answerSecret(again, "pw"));
+    await until(() => !document.querySelector("[role=alertdialog]") || null);
   });
 });
 

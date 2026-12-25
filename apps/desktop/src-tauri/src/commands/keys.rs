@@ -10,7 +10,8 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::convert::{key_view, key_views, known_host_views};
 use crate::dto::{
-    KeyAlgorithm, KeyGenerateInput, KeyImportInput, KeyView, KnownHostView, KnownHostsImportPreview,
+    KeyAlgorithm, KeyGenerateInput, KeyImportInput, KeyView, KnownHostView,
+    KnownHostsImportPreview, SignInOptions,
 };
 use crate::error::{AppError, AppResult, ErrorCode, KeyParseErrorKind};
 use crate::import::known_hosts;
@@ -352,10 +353,12 @@ pub async fn key_deploy(
     state: State<'_, AppState>,
     key_id: String,
     host_id: String,
+    options: SignInOptions,
 ) -> AppResult<()> {
+    let overrides = ssh::Overrides::entered(options.password, options.passphrase);
     let public = key_public(state.clone(), key_id).await?;
     let line = public.lines().next().unwrap_or_default().trim().to_owned();
-    let session = ssh::connect_for_task(&app, &state, &host_id, None).await?;
+    let session = ssh::connect_for_task(&app, &state, &host_id, &overrides).await?;
     const SCRIPT: &str = "umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && read -r key && \
         (grep -qxF \"$key\" ~/.ssh/authorized_keys || printf '%s\\n' \"$key\" >> ~/.ssh/authorized_keys)";
     let result = session

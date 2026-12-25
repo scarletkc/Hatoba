@@ -337,7 +337,7 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
           setTimeout(() => resolve(true), 8000);
         });
         if (pendingAuth.delete(rid)) emit("ssh://auth-prompt-closed", { request_id: rid });
-        if (!signedIn) failWith(appError("ssh", "operation cancelled", { ssh_kind: "cancelled" }));
+        if (!signedIn) failWith(appError("cancelled", "operation cancelled", { ssh_kind: "cancelled" }));
       } else {
         // No ssh-agent here: the server asks for the password.
         const answers = await new Promise<string[] | null>((resolve) => {
@@ -355,7 +355,7 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
             target: `${target.username}@${host}:${target.port}`,
           });
         });
-        if (!answers) failWith(appError("ssh", "operation cancelled", { ssh_kind: "cancelled" }));
+        if (!answers) failWith(appError("cancelled", "operation cancelled", { ssh_kind: "cancelled" }));
         if (answers![0] === "wrong")
           failWith(
             appError("ssh", "the server rejected the password (server accepts: publickey, password)", {

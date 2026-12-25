@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   Button,
   Dialog,
@@ -18,6 +18,7 @@ import { api, isTauri, toAppError } from "@/ipc/api";
 import type { GenerateAlgorithm, HostView, KeyView } from "@/ipc/types";
 import { baseName } from "@/lib/fileName";
 import { pickOpenPath, pickPageFiles } from "@/lib/native";
+import { NO_CREDENTIALS, withHostCredentials } from "@/session/credentials";
 import { Field } from "./Field";
 import s from "./KeyDialogs.module.css";
 
@@ -327,19 +328,25 @@ export function DeployKeyDialog({
   const [error, setError] = useState<string | null>(null);
   const sorted = [...hosts].sort((a, b) => a.name.localeCompare(b.name));
   const host = hosts.find((h) => h.id === hostId);
+  const action = useRef<HTMLButtonElement>(null);
+  // The button is off while it deploys and loses the focus, and Tab would then go to the page behind.
+  useEffect(() => {
+    if (!busy && document.activeElement === document.body) action.current?.focus();
+  }, [busy]);
 
   const deploy = async () => {
     if (!host) return;
     setBusy(true);
     setError(null);
-    try {
-      await api.key_deploy(keyView.id, host.id);
+    const result = await withHostCredentials({ host: () => host, initial: NO_CREDENTIALS }, (creds) =>
+      api.key_deploy(keyView.id, host.id, creds),
+    );
+    if (result.ok) {
       toast(t("keys.deploy.done", { host: host.name }), "success");
-      onClose();
-    } catch (e) {
-      setError(errorMessage(t, e));
-      setBusy(false);
+      return onClose();
     }
+    if (!result.cancelled) setError(errorMessage(t, result.error));
+    setBusy(false);
   };
 
   return (
@@ -353,7 +360,7 @@ export function DeployKeyDialog({
           <Button onClick={onClose} disabled={busy}>
             {t("btn.cancel")}
           </Button>
-          <Button variant="primary" onClick={() => void deploy()} busy={busy} disabled={!host}>
+          <Button ref={action} variant="primary" onClick={() => void deploy()} busy={busy} disabled={!host}>
             {t("keys.deploy.action")}
           </Button>
         </>

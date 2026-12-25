@@ -1,7 +1,7 @@
 import type { HatobaApi } from "../api";
 import type { GenerateAlgorithm, KeyView, KnownHostImportStatus, KnownHostView, ProxyView } from "../types";
 import * as D from "./data";
-import { atAddress, delay, fail, type KnownHostRecord, type MockDeps } from "./shared";
+import { atAddress, delay, fail, signInRefusal, type KnownHostRecord, type MockDeps } from "./shared";
 
 const GENERATED: Record<GenerateAlgorithm, { bits: number; publicPrefix: string; delayMs: number }> = {
   ed25519: { bits: 256, publicPrefix: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI", delayMs: 300 },
@@ -196,7 +196,10 @@ export function createKeysProxiesMock(ctx: MockDeps): KeysProxiesApi {
       ctx.touch();
     },
     key_public: async (kid) => state.keys.find((k) => k.id === kid)?.public_key ?? fail("not_found"),
-    key_deploy: async () => {
+    key_deploy: async (_kid, hostId, options) => {
+      const host = state.hosts.find((h) => h.id === hostId) ?? fail("not_found", "host not found");
+      const refusal = signInRefusal(state.hosts, host, options.password);
+      if (refusal) throw refusal;
       await delay(900);
     },
     known_hosts_list: async () => {
