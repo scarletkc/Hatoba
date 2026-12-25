@@ -78,7 +78,8 @@ export async function withHostCredentials<T>(
         passphrase = answer;
         continue;
       }
-      return { ok: false, cancelled: false, error: err };
+      // Cancel in a question of the server's, such as a two-factor code, ends the attempt this way.
+      return { ok: false, cancelled: err.code === "cancelled", error: err };
     }
   }
 }

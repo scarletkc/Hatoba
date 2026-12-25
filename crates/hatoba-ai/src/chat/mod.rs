@@ -54,13 +54,6 @@ mod sse;
 #[cfg(test)]
 mod tests;
 
-#[cfg(test)]
-pub(crate) mod tests_support {
-    pub(crate) fn responses_error(value: &serde_json::Value) -> crate::error::AiError {
-        super::responses::error_of(value).error
-    }
-}
-
 use std::borrow::Borrow;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
@@ -678,5 +671,12 @@ fn into_entry<E>(
         terminal: None,
         shell: None,
         interrupted: false,
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests_support {
+    pub(crate) fn responses_error(value: &serde_json::Value) -> crate::error::AiError {
+        super::responses::error_of(value).error
     }
 }
