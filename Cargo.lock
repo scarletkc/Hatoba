@@ -2400,6 +2400,7 @@ dependencies = [
  "hatoba-ipc",
  "hatoba-local",
  "hatoba-ssh",
+ "iana-time-zone",
  "reqwest",
  "serde",
  "serde_json",
