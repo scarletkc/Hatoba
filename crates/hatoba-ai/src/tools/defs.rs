@@ -136,8 +136,8 @@ fn read_file_tool() -> ToolDef {
         READ_FILE,
         "Read a text file on the session's host. Returns its lines numbered like `cat -n`, at \
          most 30,000 characters, with the file's line count and the offset to read on from; lines \
-         longer than 2,000 characters are cut. Binary files and anything but regular files are \
-         refused."
+         longer than 2,000 characters are cut. A file of any size can be read a page at a time. \
+         Binary files and anything but regular files are refused."
             .to_owned(),
         json!({
             "type": "object",
@@ -244,7 +244,8 @@ fn grep_tool() -> ToolDef {
                     "type": "string",
                     "description": "The file to search, or the directory to search with its \
                                     subdirectories: an absolute path, or a path from the user's \
-                                    home directory (default: the home directory)."
+                                    home directory, with or without ~/ (default: the home \
+                                    directory)."
                 },
                 "glob": {
                     "type": "string",
@@ -315,13 +316,14 @@ fn glob_tool() -> ToolDef {
             "properties": {
                 "pattern": {
                     "type": "string",
-                    "description": "The glob to match. It can use *, ?, **, [abc] and {a,b}."
+                    "description": "The glob to match: *, ? and [abc] match within one name, \
+                                    ** any number of directories, {a,b} either alternative."
                 },
                 "path": {
                     "type": "string",
                     "description": "The directory to search: an absolute path, or a path \
-                                    from the user's home directory (default: the home \
-                                    directory)."
+                                    from the user's home directory, with or without ~/ \
+                                    (default: the home directory)."
                 }
             },
             "required": ["pattern"]

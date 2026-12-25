@@ -73,7 +73,7 @@ expression: "builtin_tools(&ToolSet::default())"
   },
   {
     "name": "read_file",
-    "description": "Read a text file on the session's host. Returns its lines numbered like `cat -n`, at most 30,000 characters, with the file's line count and the offset to read on from; lines longer than 2,000 characters are cut. Binary files and anything but regular files are refused.",
+    "description": "Read a text file on the session's host. Returns its lines numbered like `cat -n`, at most 30,000 characters, with the file's line count and the offset to read on from; lines longer than 2,000 characters are cut. A file of any size can be read a page at a time. Binary files and anything but regular files are refused.",
     "input_schema": {
       "properties": {
         "limit": {
@@ -193,7 +193,7 @@ expression: "builtin_tools(&ToolSet::default())"
           "type": "string"
         },
         "path": {
-          "description": "The file to search, or the directory to search with its subdirectories: an absolute path, or a path from the user's home directory (default: the home directory).",
+          "description": "The file to search, or the directory to search with its subdirectories: an absolute path, or a path from the user's home directory, with or without ~/ (default: the home directory).",
           "type": "string"
         },
         "pattern": {
@@ -213,11 +213,11 @@ expression: "builtin_tools(&ToolSet::default())"
     "input_schema": {
       "properties": {
         "path": {
-          "description": "The directory to search: an absolute path, or a path from the user's home directory (default: the home directory).",
+          "description": "The directory to search: an absolute path, or a path from the user's home directory, with or without ~/ (default: the home directory).",
           "type": "string"
         },
         "pattern": {
-          "description": "The glob to match. It can use *, ?, **, [abc] and {a,b}.",
+          "description": "The glob to match: *, ? and [abc] match within one name, ** any number of directories, {a,b} either alternative.",
           "type": "string"
         }
       },
