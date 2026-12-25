@@ -65,7 +65,7 @@ Each message sent while a connected session is attached also shows the assistant
 
 ## What Hatoba adds
 
-Besides the attachments, Hatoba adds text of its own to a message for the assistant: today's date, the model's name and its provider's, the session with its host and user and which tools work there, the custom instructions, the host's AI notes, the memories, the names of the MCP tools and skills, the permission mode, and the terminal's screen. A conversation's first message has all that apply, and a later one only what changed since, with the screen each time it is sent.
+Besides the attachments, Hatoba adds text of its own to a message for the assistant: today's date with this computer's time zone, the model's name and its provider's, the session with its host and user and which tools work there, the custom instructions, the host's AI notes, the memories, the names of the MCP tools and skills, the permission mode, and the terminal's screen. A conversation's first message has all that apply, and a later one only what changed since, with the screen each time it is sent.
 
 **View Added Context** (the info button next to one of your messages, shown while the pointer is over it) opens this text word for word, as it goes to the model provider. A message to which nothing was added has no button. The summary of a compacted conversation starts with such text too and has the button at its right. It is stored and synced with the conversation.
 

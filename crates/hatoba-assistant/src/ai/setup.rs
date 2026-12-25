@@ -95,6 +95,7 @@ fn environment_note(v: &Vault, context: &AiTurnContext, server_id: Option<&str>)
     };
     tools::environment_block(&Environment {
         date: &chrono::Local::now().format("%Y-%m-%d").to_string(),
+        time_zone: iana_time_zone::get_timezone().ok().as_deref(),
         model: Model {
             id: &context.model_id,
             name: model.map_or("", |m| m.name.as_str()),

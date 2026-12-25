@@ -1,9 +1,9 @@
 ---
 source: crates/hatoba-ai/tests/tools_snapshots.rs
-expression: "environment_block(&Environment\n{\n    date: \"2026-12-24\", model: Model\n    {\n        id: \"claude-opus-5-5\", name: \"Claude Opus 5.5\", provider: \"Anthropic\",\n    }, host_name: Some(\"prod-db\"), host_user: Some(\"ops\"), session,\n})"
+expression: "environment_block(&Environment\n{\n    date: \"2026-12-24\", time_zone: Some(\"Europe/Berlin\"), model: Model\n    {\n        id: \"claude-opus-5-5\", name: \"Claude Opus 5.5\", provider: \"Anthropic\",\n    }, host_name: Some(\"prod-db\"), host_user: Some(\"ops\"), session,\n})"
 ---
 <environment>
-Today's date is 2026-12-24.
+Today's date is 2026-12-24 in the user's time zone, Europe/Berlin.
 You are the model "Claude Opus 5.5" (claude-opus-5-5), which Hatoba asks for through the provider "Anthropic".
 A session is open in a local terminal on the user's own computer "workstation" (Windows), which runs Ubuntu as the user "ops".
 Ubuntu is a WSL distribution and the session's host: run_command and the file and search tools act inside it, on its Linux paths. When a tool is denied permission, use send_input with sudo in the terminal instead.
