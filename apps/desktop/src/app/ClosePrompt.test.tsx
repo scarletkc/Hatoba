@@ -14,7 +14,7 @@ const backend = vi.hoisted(() => ({
 const app = vi.hoisted(() => ({
   phase: "unlocked",
   info: { package_manager: null as PackageManager | null, installs_on_quit: false },
-  prefs: { close_action: "ask" } as Partial<LocalPrefs>,
+  prefs: { close_action: "ask", appearance: "dark" } as Partial<LocalPrefs>,
   saved: [] as Partial<LocalPrefs>[],
   setPrefs: async (prefs: Partial<LocalPrefs>) => {
     backend.calls.push("save");
@@ -127,7 +127,7 @@ describe("ClosePrompt", () => {
     await click(document.querySelector<HTMLElement>("[role=checkbox]"));
     await click(button("Quit Hatoba"));
     expect(backend.calls).toEqual(["save", "quit"]);
-    expect(app.saved).toEqual([{ close_action: "quit" }]);
+    expect(app.saved).toEqual([{ close_action: "quit", appearance: "dark" }]);
   });
 
   it("asks again without the box ticked after a cancel", async () => {
@@ -246,6 +246,7 @@ describe("useTrayMenu", () => {
         stop_forward: "Stop",
         on_server: "{addr} on the server",
         socks_proxy: "SOCKS proxy",
+        appearance: "dark",
       },
     ]);
   });
