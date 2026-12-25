@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { FormRow, Group, HintText, LinkButton, Section, TextField, WarningText } from "@hatoba/ui";
+import { FormRow, Group, HintText, Section, TextField, WarningText } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import type { HostDraft } from "@/lib/hostDraft";
 import { useT } from "@/i18n";
@@ -68,7 +68,7 @@ export function TelnetEditPage({
   const host = useMemo(() => telnetHosts.find((h) => h.id === hostId), [telnetHosts, hostId]);
   const editor = useHostEditor<Form, FieldKey>(back, () => initialForm(host, groupId, draft));
   const { form, errors, patch, goBack } = editor;
-  const showSaved = !!host?.has_password && !form.replacing && !form.forget;
+  const hasSaved = !!host?.has_password;
 
   const validate = (): Errors => {
     const e: Errors = validateHostFields(t, form);
@@ -135,14 +135,12 @@ export function TelnetEditPage({
             id="telnet-password"
             form={form}
             error={errors.password}
-            showSaved={showSaved}
-            keepSaved={form.replacing || form.forget}
+            hasSaved={hasSaved}
+            forgotten={form.forget}
             placeholder={t("hosts.f.telnetPasswordPlaceholder")}
-            savedActions={
-              <LinkButton onClick={() => patch({ forget: true })}>{t("hosts.f.forgetPassword")}</LinkButton>
-            }
             loadSaved={() => api.host_show_password(host!.id)}
-            onKeepSaved={() => patch({ replacing: false, forget: false, password: "" })}
+            onForget={() => patch({ forget: true })}
+            onKeepSaved={() => patch({ forget: false, password: "" }, "password")}
             patch={patch}
           />
           <FormRow label="">

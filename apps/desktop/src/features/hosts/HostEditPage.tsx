@@ -128,26 +128,15 @@ export function HostEditPage({
   const envProblems = validateEnvRows(form.env);
   const envLarge = envTooLarge(form.env);
   const envBlocked = envProblems.some(Boolean) || envLarge;
-  const hasSavedPassword = !!host?.has_password;
-  const showSaved = form.authKind === "password" && hasSavedPassword && !form.replacing;
 
   const patch = (p: Partial<Form>, field?: FieldKey) => {
     editor.patch(p, field);
     // A test result describes the old connection settings.
     if (
       Object.keys(p).some((k) =>
-        [
-          "address",
-          "port",
-          "username",
-          "authKind",
-          "password",
-          "keyId",
-          "jumpHostId",
-          "proxyMode",
-          "proxyId",
-          "replacing",
-        ].includes(k),
+        ["address", "port", "username", "authKind", "password", "keyId", "jumpHostId", "proxyMode", "proxyId"].includes(
+          k,
+        ),
       )
     ) {
       generation.current++;
@@ -318,11 +307,10 @@ export function HostEditPage({
               id="host-password"
               form={form}
               error={errors.password}
-              showSaved={showSaved}
-              keepSaved={form.replacing}
+              hasSaved={!!host?.has_password}
               placeholder={t("hosts.f.passwordPlaceholder")}
               loadSaved={() => api.host_show_password(host!.id)}
-              onKeepSaved={() => patch({ replacing: false, password: "" })}
+              onKeepSaved={() => patch({ password: "" }, "password")}
               patch={patch}
             />
           )}

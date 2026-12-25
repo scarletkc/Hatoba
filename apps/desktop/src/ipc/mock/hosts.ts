@@ -3,7 +3,16 @@ import type { Platform } from "@/lib/platform";
 import { appError, type HatobaApi } from "../api";
 import type { AppError, GroupView, HostView, ImportProblem } from "../types";
 import * as D from "./data";
-import { allHosts, delay, editHosts, fail, savedHostFields, signInMethod, type MockDeps } from "./shared";
+import {
+  allHosts,
+  delay,
+  editHosts,
+  fail,
+  savedHostFields,
+  savedPassword,
+  signInMethod,
+  type MockDeps,
+} from "./shared";
 
 /** As `PLACE_STEP` in Rust. */
 const PLACE_STEP = 1 << 16;
@@ -117,6 +126,7 @@ export function createHostsMock(ctx: HostsMockDeps): HostsApi & { placeNewHost(a
         dashboard: existing?.dashboard ?? true,
       };
       state.hosts = existing ? state.hosts.map((h) => (h.id === view.id ? view : h)) : [...state.hosts, view];
+      if (view.has_password && input.password) state.passwords.set(view.id, input.password);
       touch();
       return view;
     },
@@ -138,6 +148,7 @@ export function createHostsMock(ctx: HostsMockDeps): HostsApi & { placeNewHost(a
         show_stats: false,
       };
       state.hosts = [...state.hosts, copy];
+      state.passwords.set(copy.id, savedPassword(state, hid));
       touch();
       return copy;
     },
@@ -175,9 +186,11 @@ export function createHostsMock(ctx: HostsMockDeps): HostsApi & { placeNewHost(a
       state.groups = state.groups.map((g) => (g.id === itemId ? { ...g, dashboard: shown } : g));
     },
     host_copy_password: async () => {},
-    host_show_password: async () => {
+    host_show_password: async (hid) => {
       needUnlocked();
-      return "correct-horse-battery-staple";
+      const h = [...state.hosts, ...state.telnetHosts].find((x) => x.id === hid) ?? fail("not_found", "host");
+      if (!h.has_password) fail("invalid_input", "this host has no saved password", { field: "password" });
+      return savedPassword(state, hid);
     },
     groups_list: async () => state.groups.map((g) => ({ ...g })),
     group_save: async (input) => {

@@ -3,7 +3,7 @@ import type { FrameHandler, HatobaApi } from "../api";
 import { FRAME_CLOSED, FRAME_DATA, type TelnetHostView } from "../types";
 import * as D from "./data";
 import { FakeConsole } from "./fakeConsole";
-import { delay, fail, frame, savedHostFields, sessionStates, type MockDeps } from "./shared";
+import { delay, fail, frame, savedHostFields, savedPassword, sessionStates, type MockDeps } from "./shared";
 
 type TelnetApi = Pick<
   HatobaApi,
@@ -75,6 +75,7 @@ export function createTelnetMock(ctx: MockDeps): TelnetApi {
       state.telnetHosts = existing
         ? state.telnetHosts.map((h) => (h.id === view.id ? view : h))
         : [...state.telnetHosts, view];
+      if (input.password) state.passwords.set(view.id, input.password);
       ctx.touch();
       return view;
     },
@@ -93,6 +94,7 @@ export function createTelnetMock(ctx: MockDeps): TelnetApi {
         last_connected_at: null,
       };
       state.telnetHosts = [...state.telnetHosts, copy];
+      state.passwords.set(copy.id, savedPassword(state, hid));
       ctx.touch();
       return copy;
     },

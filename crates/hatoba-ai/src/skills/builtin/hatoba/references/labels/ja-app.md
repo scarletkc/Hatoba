@@ -162,10 +162,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Key | 鍵 |
 | Ask Each Time | 毎回入力 |
 | SSH Agent | SSH Agent |
-| Saved | 保存済み |
 | Show | 表示 |
 | Hide | 非表示 |
-| Replace | 置き換え |
 | Keep Saved Password | 保存済みのパスワードを使う |
 | Choose a key… | 鍵を選択… |
 | Manage Keys | 鍵を管理 |

@@ -112,6 +112,7 @@ export function createMockApi(): HatobaApi {
     knownHosts: demo === "empty" ? [] : D.KNOWN_HOSTS.map((k) => ({ ...k })),
     proxies: demo === "empty" ? [] : D.PROXIES.map((p) => ({ ...p })),
     snippets: demo === "empty" ? [] : D.SNIPPETS.map((x) => ({ ...x })),
+    passwords: new Map(),
     // The demo keeps prefs only until the page reloads, so a reload starts it over.
     prefs: VISITOR
       ? { ...DEFAULT_PREFS, ai_panel_open: true }

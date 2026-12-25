@@ -20,6 +20,7 @@ const mockApi = {
   group_save: vi.fn(),
   telnet_host_save: vi.fn(),
   telnet_host_delete: vi.fn(),
+  host_show_password: vi.fn(async () => "s3cret pw"),
 };
 
 vi.mock("@/ipc/api", async (importActual) => ({
@@ -117,6 +118,25 @@ const button = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label);
 
 describe("TelnetEditPage", () => {
+  it("removes a saved password, also while it is shown, unless the user keeps it after all", async () => {
+    useVaultData.setState({ telnetHosts: [{ ...TELNET_HOST, has_password: true }] });
+    mount();
+    const field = () => document.getElementById("telnet-password") as HTMLInputElement;
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>(`button[aria-label="${t("field.show")}"]`)!.click(),
+    );
+    expect(field().value).toBe("s3cret pw");
+
+    act(() => button(t("hosts.f.forgetPassword"))!.click());
+    expect(field().value).toBe("");
+    act(() => button(t("hosts.f.keepSaved"))!.click());
+    expect(field().value).toBe("");
+
+    act(() => button(t("hosts.f.forgetPassword"))!.click());
+    await act(async () => button(t("btn.save"))!.click());
+    expect(mockApi.telnet_host_save.mock.calls[0][0].password).toBe("");
+  });
+
   it("saves with Ctrl+S and navigates back", async () => {
     mount();
     await act(async () => {

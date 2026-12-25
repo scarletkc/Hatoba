@@ -370,7 +370,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Username | 用户名 |
 | Method | 方式 |
 | Password | 密码 |
-| Replace | 替换 |
+| Show | 显示 |
 | Key | 密钥 |
 | Ask Each Time | 每次询问 |
 | SSH Agent | SSH Agent |

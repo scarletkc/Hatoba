@@ -29,9 +29,8 @@ export interface SharedHostForm extends CommonHostForm {
   address: string;
   port: string;
   username: string;
-  /** The saved password is never loaded. */
+  /** A new password; empty keeps the saved one, which never gets in here. */
   password: string;
-  replacing: boolean;
   proxyMode: ProxyMode;
   proxyId: string | null;
 }
@@ -72,7 +71,6 @@ export function sharedHostForm(
     port: host ? String(host.port) : (draft?.port ?? fallback.port),
     username: host?.username ?? draft?.username ?? fallback.username ?? "",
     password: draft?.password ?? "",
-    replacing: false,
     proxyMode: host?.proxy_mode ?? draft?.proxyMode ?? "device_default",
     proxyId: host?.proxy_id ?? draft?.proxyId ?? null,
   };

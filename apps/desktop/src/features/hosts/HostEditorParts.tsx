@@ -1,11 +1,10 @@
-import { useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import {
   Button,
   EmptyState,
   FormRow,
   Group,
   HintText,
-  Icon,
   IconButton,
   LinkButton,
   PopupSelect,
@@ -199,108 +198,97 @@ export function NameAndAddressRows({
   );
 }
 
+/** Stands for a saved password, whatever its length. */
+const SAVED_DOTS = "•".repeat(10);
+
 /**
- * The password row: a saved password shows as saved until the user replaces it (`savedActions` adds other choices),
- * and `keepSaved` offers to go back to it.
+ * The password row. A saved password shows as dots until the user asks to see it or types another one, and emptying the
+ * field goes back to it. With `onForget`, it can be removed too. The row holds a saved password only while it shows it:
+ * hiding it, changing or removing it, leaving the page and locking all drop it.
  */
 export function PasswordRow({
   id,
   form,
   error,
-  showSaved,
-  keepSaved,
+  hasSaved,
+  forgotten = false,
   placeholder,
-  savedActions,
   loadSaved,
+  onForget,
   onKeepSaved,
   patch,
 }: {
   id: string;
   form: SharedHostForm;
   error: string | undefined;
-  showSaved: boolean;
-  keepSaved: boolean;
+  hasSaved: boolean;
+  forgotten?: boolean;
   placeholder: string;
-  savedActions?: ReactNode;
   loadSaved: () => Promise<string>;
+  onForget?: () => void;
   onKeepSaved: () => void;
   patch: Patch<"password">;
 }) {
   const t = useT();
-  const passwordRef = useRef<HTMLInputElement>(null);
-  return (
-    <FormRow label={t("hosts.f.password")} htmlFor={id} error={error}>
-      {showSaved ? (
-        <div className={s.savedRow}>
-          <SavedPassword load={loadSaved} />
-          <Button
-            size="sm"
-            onClick={() => {
-              patch({ replacing: true });
-              requestAnimationFrame(() => passwordRef.current?.focus());
-            }}
-          >
-            {t("hosts.f.replace")}
-          </Button>
-          {savedActions}
-        </div>
-      ) : (
-        <div className={s.passwordRow}>
-          <TextField
-            id={id}
-            ref={passwordRef}
-            secret
-            autoComplete="new-password"
-            value={form.password}
-            invalid={!!error}
-            placeholder={form.replacing ? t("hosts.f.passwordNewPlaceholder") : placeholder}
-            onChange={(e) => patch({ password: e.target.value }, "password")}
-          />
-          {keepSaved && <LinkButton onClick={onKeepSaved}>{t("hosts.f.keepSaved")}</LinkButton>}
-        </div>
-      )}
-    </FormRow>
-  );
-}
+  const [revealed, setRevealed] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+  /** Bumped by whatever makes a password still being loaded unwanted. */
+  const generation = useRef(0);
+  const keeping = hasSaved && !forgotten && !form.password;
 
-/** Holds the password only while it is shown: hiding it, replacing it, leaving the page and locking all drop it. */
-function SavedPassword({ load }: { load: () => Promise<string> }) {
-  const t = useT();
-  const [password, setPassword] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const shown = password !== null;
+  const drop = () => {
+    generation.current++;
+    setSaved(null);
+  };
+  useEffect(() => () => void generation.current++, []);
 
-  const toggle = async () => {
-    if (shown) return setPassword(null);
-    setLoading(true);
+  const reveal = async (show: boolean) => {
+    drop();
+    if (!show || !keeping) return setRevealed(show);
+    const mine = generation.current;
     try {
-      setPassword(await load());
+      const password = await loadSaved();
+      if (mine !== generation.current) return;
+      setSaved(password);
+      setRevealed(true);
     } catch (e) {
-      toast(errorMessage(t, e), "error");
-    } finally {
-      setLoading(false);
+      if (mine === generation.current) toast(errorMessage(t, e), "error");
     }
   };
 
+  /** Goes on with the saved password hidden, or without it. */
+  const leave = (then: () => void) => () => {
+    drop();
+    setRevealed(false);
+    then();
+  };
+
   return (
-    <div className={s.savedField}>
-      {shown ? (
-        <span className={s.savedPassword}>{password}</span>
-      ) : (
-        <>
-          <Icon name="check-circle" fill />
-          <span className={s.savedLabel}>{t("hosts.f.passwordSaved")}</span>
-        </>
-      )}
-      <IconButton
-        small
-        icon={shown ? "eye-slash" : "eye"}
-        size={14}
-        label={shown ? t("field.hide") : t("field.show")}
-        disabled={loading}
-        onClick={() => void toggle()}
-      />
-    </div>
+    <FormRow label={t("hosts.f.password")} htmlFor={id} error={error}>
+      <div className={s.passwordRow}>
+        <TextField
+          id={id}
+          secret
+          // Tells l from I, and 0 from O.
+          mono={revealed}
+          revealed={revealed}
+          onRevealedChange={(show) => void reveal(show)}
+          autoComplete="new-password"
+          value={keeping ? (saved ?? "") : form.password}
+          invalid={!!error}
+          placeholder={keeping ? SAVED_DOTS : placeholder}
+          aria-description={keeping ? t("hosts.f.passwordSaved") : undefined}
+          data-saved={keeping || undefined}
+          fieldClassName={cx(keeping && s.savedPassword)}
+          onChange={(e) => {
+            drop();
+            patch({ password: e.target.value }, "password");
+          }}
+        />
+        {hasSaved && !keeping && <LinkButton onClick={leave(onKeepSaved)}>{t("hosts.f.keepSaved")}</LinkButton>}
+        {keeping && onForget && <LinkButton onClick={leave(onForget)}>{t("hosts.f.forgetPassword")}</LinkButton>}
+      </div>
+    </FormRow>
   );
 }
 

@@ -156,24 +156,60 @@ describe("HostEditPage", () => {
     expect(useApp.getState().page).toMatchObject({ kind: "host-edit", hostId: HOST.id });
   });
 
-  it("shows the saved password when asked, and drops it when it is hidden or replaced", async () => {
-    useVaultData.setState({ hosts: [{ ...HOST, auth_kind: "password", has_password: true }] });
-    mount();
-    const eye = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
-    expect(mockApi.host_show_password).not.toHaveBeenCalled();
+  describe("with a saved password", () => {
+    const field = () => document.getElementById("host-password") as HTMLInputElement;
+    const eye = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    const show = () => act(async () => eye(t("field.show")).click());
+    const save = async () => {
+      await act(async () => button(t("btn.save"))!.click());
+      return mockApi.host_save.mock.calls[0][0].password;
+    };
 
-    await act(async () => eye(t("field.show"))!.click());
-    expect(mockApi.host_show_password).toHaveBeenCalledWith(HOST.id);
-    expect(document.body.textContent).toContain("s3cret pw");
+    beforeEach(() => {
+      useVaultData.setState({ hosts: [{ ...HOST, auth_kind: "password", has_password: true }] });
+      mount();
+    });
 
-    act(() => eye(t("field.hide"))!.click());
-    expect(document.body.textContent).not.toContain("s3cret pw");
+    it("loads it only to show it, and drops it once hidden", async () => {
+      expect(mockApi.host_show_password).not.toHaveBeenCalled();
+      expect(field().value).toBe("");
+      await show();
+      expect(mockApi.host_show_password).toHaveBeenCalledWith(HOST.id);
+      expect([field().type, field().value]).toEqual(["text", "s3cret pw"]);
 
-    await act(async () => eye(t("field.show"))!.click());
-    act(() => button(t("hosts.f.replace"))!.click());
-    act(() => button(t("hosts.f.keepSaved"))!.click());
-    expect(document.body.textContent).not.toContain("s3cret pw");
-    expect(document.body.textContent).toContain(t("hosts.f.passwordSaved"));
+      act(() => eye(t("field.hide")).click());
+      expect([field().type, field().value]).toEqual(["password", ""]);
+      await show();
+      expect(await save()).toBeNull();
+    });
+
+    it("saves what is typed over it", async () => {
+      await show();
+      setInput("host-password", "s3cret pw2");
+      expect(field().value).toBe("s3cret pw2");
+      expect(await save()).toBe("s3cret pw2");
+    });
+
+    it("goes back to it when the field is emptied or the link is pressed", async () => {
+      setInput("host-password", "new");
+      setInput("host-password", "");
+      expect(button(t("hosts.f.keepSaved"))).toBeUndefined();
+      await show();
+      setInput("host-password", "other");
+      act(() => button(t("hosts.f.keepSaved"))!.click());
+      expect([field().type, field().value]).toEqual(["password", ""]);
+      expect(await save()).toBeNull();
+    });
+
+    it("does not show one that arrives after the user typed another", async () => {
+      let arrive = (_: string) => {};
+      mockApi.host_show_password.mockReturnValueOnce(new Promise((r) => (arrive = r)));
+      await show();
+      setInput("host-password", "new");
+      await act(async () => arrive("s3cret pw"));
+      setInput("host-password", "");
+      expect([field().type, field().value]).toEqual(["password", ""]);
+    });
   });
 
   it("asks for confirmation before deleting", async () => {
