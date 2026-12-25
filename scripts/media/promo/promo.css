@@ -32,8 +32,6 @@
   --deep: #0d4590;
   --foam: #e3eeff;
   --ink: #0f1d3d;
-  --ink2: #4b5a7a;
-  --mist: #eef3fb;
 
   /* The app's dark theme (packages/ui/src/styles/tokens.css, the terminal's in apps/desktop/src/styles/tokens.css) */
   --win: #1e1e20;
@@ -106,35 +104,6 @@ body {
   flex: 1;
 }
 
-/* ---------- light background ---------- */
-
-.bg {
-  background: linear-gradient(180deg, #f6f9fe 0%, #e9f0fb 100%);
-  overflow: hidden;
-}
-
-.blob {
-  position: absolute;
-  left: 0;
-  top: 0;
-  border-radius: 50%;
-}
-
-.bg-waves {
-  position: absolute;
-  left: -112px;
-  right: -112px;
-  bottom: 0;
-  height: 380px;
-  background: var(--harbor);
-  opacity: 0.08;
-  -webkit-mask:
-    url("../../../apps/site/src/assets/seigaiha.svg") 0 0 / 112px 56px repeat,
-    linear-gradient(180deg, transparent, #000);
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
-}
-
 /* ---------- words ---------- */
 
 .words {
@@ -172,8 +141,8 @@ body {
 .sub {
   font-family: var(--display);
   font-size: 30px;
-  font-weight: 450;
-  color: var(--ink2);
+  font-weight: 500;
+  color: #2f3e66;
   line-height: 1.3;
 }
 
@@ -210,9 +179,9 @@ body {
 
 .tagline {
   font-family: var(--display);
-  font-size: 36px;
-  font-weight: 480;
-  color: var(--ink2);
+  font-size: 38px;
+  font-weight: 540;
+  color: #2b3a62;
 }
 
 .icon-shadow {
@@ -302,49 +271,68 @@ body {
 
 .screen {
   position: absolute;
-  border-radius: 26px;
-  background: var(--foam);
-  box-shadow: 0 30px 60px rgba(3, 8, 25, 0.45);
-  padding: 14px;
+  left: -274px;
+  top: -155px;
+  border-radius: 24px;
+  background: linear-gradient(180deg, #f3f7ff, #c9d8f3);
+  box-shadow: 0 30px 70px rgba(3, 8, 25, 0.55);
+  padding: 12px;
 }
 
+/* The app's hosts page at MINI (promo.js) */
 .screen-in {
   position: relative;
-  width: 100%;
-  height: 100%;
-  border-radius: 14px;
-  background: #16224a;
+  width: 524px;
+  height: 277px;
+  border-radius: 13px;
+  background: #1e1e20;
   overflow: hidden;
 }
 
-.screen-in .strip {
+.screen-in .dim {
   position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 62px;
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.screen-in .strip i {
-  display: block;
-  width: 30px;
-  height: 8px;
-  margin: 18px 0 0 16px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.16);
+  inset: 0;
+  background: #0d1735;
 }
 
 .base {
   position: absolute;
-  border-radius: 6px 6px 22px 22px;
-  background: linear-gradient(180deg, #f3f7ff, #c6d5f0);
+  left: -330px;
+  top: 146px;
+  width: 660px;
+  height: 26px;
+  border-radius: 5px 5px 22px 22px;
+  background: linear-gradient(180deg, #f3f7ff, #b7c8e8);
   box-shadow: 0 20px 40px rgba(3, 8, 25, 0.4);
+}
+
+.base::after {
+  content: "";
+  position: absolute;
+  left: 280px;
+  width: 100px;
+  height: 9px;
+  border-radius: 0 0 9px 9px;
+  background: #a9bbdd;
 }
 
 .stand {
   position: absolute;
-  background: linear-gradient(180deg, #e3eeff, #b9c9e8);
+  left: -34px;
+  top: 140px;
+  width: 68px;
+  height: 58px;
+  background: linear-gradient(180deg, #93a7cf, #c9d8f3);
+}
+
+.foot {
+  position: absolute;
+  left: -110px;
+  top: 194px;
+  width: 220px;
+  height: 18px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #f3f7ff, #b7c8e8);
 }
 
 .chip {
@@ -402,36 +390,48 @@ body {
   color: #e3eeff;
 }
 
-.cloud-label {
+.cloud-labels {
   position: absolute;
   left: 0;
   top: 0;
+  width: 1920px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.cloud-labels > div {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 52px;
-  padding: 0 10px 0 20px;
-  border-radius: 26px;
-  background: rgba(227, 238, 255, 0.1);
-  box-shadow: 0 0 0 1.5px rgba(227, 238, 255, 0.16) inset;
+  height: 54px;
+  padding: 0 11px 0 20px;
+  border-radius: 27px;
+  background: #22315f;
+  box-shadow: 0 0 0 1.5px rgba(227, 238, 255, 0.2) inset;
   color: #fff;
-  font-size: 21px;
+  font-size: 22px;
   font-weight: 600;
   white-space: nowrap;
 }
 
-.cloud-label > i {
-  font-size: 26px;
+.cloud-labels i {
+  font-size: 27px;
   color: #f6a04d;
 }
 
-.cloud-label b {
+.cloud-labels .own i {
+  color: #6cc4f2;
+}
+
+.cloud-labels b {
   height: 34px;
   display: grid;
   place-items: center;
   padding: 0 14px;
   border-radius: 17px;
-  background: rgba(227, 238, 255, 0.12);
+  background: rgba(227, 238, 255, 0.13);
   font-family: var(--mono);
   font-size: 16px;
   font-weight: 600;
@@ -508,6 +508,10 @@ body {
 }
 
 /* ---------- effects ---------- */
+
+.fire {
+  mix-blend-mode: screen;
+}
 
 .confetti {
   position: absolute;
