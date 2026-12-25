@@ -300,6 +300,8 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   mono?: boolean;
   large?: boolean;
   invalid?: boolean;
+  /** Keeps line breaks, which an `<input>` drops from its value. A `secret` field does so only while it shows its text. */
+  multiline?: boolean;
   secret?: boolean;
   /** Whether a `secret` field shows its text, for a caller that has to know; without it the field keeps track itself. */
   revealed?: boolean;
@@ -314,6 +316,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
     mono,
     large,
     invalid,
+    multiline,
     secret,
     revealed: controlled,
     onRevealedChange,
@@ -333,10 +336,14 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
     setOwn(!revealed);
     onRevealedChange?.(!revealed);
   };
+  const lines = multiline && (!secret || revealed);
+  // Both take the props and events a field uses, so callers see one type.
+  const Input = (lines ? "textarea" : "input") as "input";
   return (
     <div
       className={cx(
         s.field,
+        lines && s.fieldMultiline,
         large && s.fieldLarge,
         mono && s.fieldMono,
         invalid && s.fieldInvalid,
@@ -345,9 +352,9 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
       )}
     >
       {leading && <span className={s.fieldAdornment}>{leading}</span>}
-      <input
+      <Input
         ref={ref}
-        type={secret ? (revealed ? "text" : "password") : (type ?? "text")}
+        type={lines ? undefined : secret ? (revealed ? "text" : "password") : (type ?? "text")}
         spellCheck={false}
         autoComplete="off"
         autoCorrect="off"

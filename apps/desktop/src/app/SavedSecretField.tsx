@@ -40,6 +40,8 @@ export function SavedSecretField({
   const t = useT();
   const [revealed, setRevealed] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
+  /** Decided when it is shown, so the field stays the same one while the user edits the lines. */
+  const [multiline, setMultiline] = useState(false);
   /** Bumped by whatever makes a secret still being loaded unwanted. */
   const generation = useRef(0);
   const untouched = value === null;
@@ -58,11 +60,15 @@ export function SavedSecretField({
   const reveal = async (show: boolean) => {
     const mine = ++generation.current;
     setSaved(null);
-    if (!show || !keeping) return setRevealed(show);
+    if (!show || !keeping) {
+      setMultiline(!!value?.includes("\n"));
+      return setRevealed(show);
+    }
     try {
       const secret = await loadSaved();
       if (mine !== generation.current) return;
       setSaved(secret);
+      setMultiline(secret.includes("\n"));
       setRevealed(true);
     } catch (e) {
       if (mine === generation.current) toast(errorMessage(t, e), "error");
@@ -75,6 +81,7 @@ export function SavedSecretField({
       secret
       // Tells l from I, and 0 from O.
       mono={revealed}
+      multiline={multiline}
       revealed={revealed}
       onRevealedChange={(show) => void reveal(show)}
       autoComplete="new-password"

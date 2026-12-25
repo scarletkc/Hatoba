@@ -112,4 +112,16 @@ describe("McpSection", () => {
     await until(() => saved);
     expect(await api.mcp_server_show_value(server.id, "B")).toBe("second");
   });
+
+  it("shows an imported value with its line breaks", async () => {
+    const pem = "-----BEGIN KEY-----\nabc\n-----END KEY-----";
+    const json = JSON.stringify({ mcpServers: { app: { command: "npx", env: { KEY: pem } } } });
+    expect(JSON.stringify(await api.mcp_import_preview(json))).not.toContain("abc");
+    const [server] = await act(() => api.mcp_import(json));
+    render(<McpServerDialog server={server} otherNames={[]} onClose={() => {}} onSaved={() => {}} />);
+    const label = `[aria-label="KEY ${t("aiSettings.mcp.f.valuePlaceholder")}"]`;
+    const button = document.querySelector(label)!.closest("div")!.querySelector("button")!;
+    act(() => button.click());
+    expect((await until(() => document.querySelector<HTMLTextAreaElement>(`textarea${label}`))).value).toBe(pem);
+  });
 });

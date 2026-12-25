@@ -269,6 +269,26 @@
   font-size: inherit;
 }
 
+.field.fieldMultiline {
+  height: auto;
+  align-items: flex-start;
+  padding-block: 6px;
+}
+
+.fieldMultiline textarea {
+  flex: 1;
+  min-width: 0;
+  height: 96px;
+  min-height: 48px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  outline: none;
+  font: inherit;
+  line-height: 1.55;
+  resize: vertical;
+}
+
 .field input::placeholder,
 .textarea::placeholder {
   color: var(--fg3);
