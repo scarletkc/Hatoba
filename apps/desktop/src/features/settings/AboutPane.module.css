@@ -18,13 +18,27 @@
   letter-spacing: -0.01em;
 }
 
-.version {
+.facts {
+  display: flex;
+  align-items: baseline;
   margin-top: 2px;
-  padding: 1px 6px;
+  color: var(--fg2);
   font-size: var(--text-sm);
+}
+
+/* The margin takes back the padding of the hover background, so the line is centered by its text. */
+.version {
+  margin-left: -6px;
+  padding: 1px 6px;
+  font-size: inherit;
   font-variant-numeric: tabular-nums;
   -webkit-user-select: text;
   user-select: text;
+}
+
+.free::before {
+  content: "·";
+  margin-right: 6px;
 }
 
 /* The download's numbers keep their width as they count. */

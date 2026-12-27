@@ -107,6 +107,8 @@ export const en = {
     license: "Hatoba is released under the MIT license.",
   },
   download: {
+    official:
+      "Hatoba is free and open source. The only official downloads are the ones listed here and on GitHub Releases.",
     released: (version: string, date: string) => `Version ${version}, released ${date}.`,
     notes: "Release notes",
     preview: (version: string) => `A preview of version ${version} is out.`,

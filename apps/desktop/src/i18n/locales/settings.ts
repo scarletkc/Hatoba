@@ -166,6 +166,7 @@ export default defineMessages({
 
     "settings.about.version": "版本 {version}",
     "settings.about.copyVersion": "复制版本号",
+    "settings.about.free": "免费开源",
     "settings.about.update": "软件更新",
     "settings.about.checking": "正在检查…",
     "settings.about.latest": "已是最新版本。",
@@ -414,6 +415,7 @@ export default defineMessages({
 
     "settings.about.version": "Version {version}",
     "settings.about.copyVersion": "Copy version",
+    "settings.about.free": "Free and open source",
     "settings.about.update": "Software Update",
     "settings.about.checking": "Checking…",
     "settings.about.latest": "Hatoba is up to date.",
@@ -670,6 +672,7 @@ export default defineMessages({
 
     "settings.about.version": "バージョン {version}",
     "settings.about.copyVersion": "バージョンをコピー",
+    "settings.about.free": "無料のオープンソース",
     "settings.about.update": "ソフトウェアアップデート",
     "settings.about.checking": "確認しています…",
     "settings.about.latest": "最新バージョンです。",
@@ -920,6 +923,7 @@ export default defineMessages({
 
     "settings.about.version": "版本 {version}",
     "settings.about.copyVersion": "複製版本號",
+    "settings.about.free": "免費開源",
     "settings.about.update": "軟體更新",
     "settings.about.checking": "正在檢查…",
     "settings.about.latest": "已是最新版本。",
