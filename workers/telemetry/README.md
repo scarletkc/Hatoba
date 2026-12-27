@@ -29,7 +29,7 @@ Then, and after every change:
 npm run deploy
 ```
 
-It applies the migrations and deploys the Worker to `telemetry.hatoba.fog.moe`. Cloudflare creates the DNS record and a certificate for that name by itself, and no other DNS record may use the name. The certificate takes a few minutes the first time, and `curl -i https://telemetry.hatoba.fog.moe/` answers 404 once it works.
+It applies the migrations and deploys the Worker to `telemetry.hatoba.fog.moe`. Cloudflare creates the DNS record and a certificate for that name by itself, and no other DNS record may use the name. The certificate takes a few minutes the first time, and once it works, https://telemetry.hatoba.fog.moe opens the privacy policy.
 
 Deploy before releasing a version of the app that sends something new, or the new values aren't counted. The address is built into every released app, so it has to stay.
 

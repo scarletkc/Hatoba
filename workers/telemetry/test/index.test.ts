@@ -130,6 +130,13 @@ describe("a report", () => {
   });
 });
 
+it("tells whoever opens the address what it is for", async () => {
+  const answer = await entry.default.fetch(new Request("https://telemetry.example/"), env);
+  expect(answer.status).toBe(302);
+  expect(answer.headers.get("Location")).toMatch(/PRIVACY\.md#usage-statistics$/);
+  expect(await days()).toEqual([]);
+});
+
 describe("a flood", () => {
   it("writes nothing more once the day has its reports", async () => {
     await env.DB.prepare("INSERT INTO days VALUES (?, ?, '{}')").bind(today(), MAX_REPORTS_PER_DAY).run();

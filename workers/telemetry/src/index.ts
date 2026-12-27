@@ -12,6 +12,9 @@ export interface Env {
 
 const MAX_BODY_BYTES = 4096;
 
+/** For someone who finds the address in a firewall's log and opens it. */
+const ABOUT = "https://github.com/scarletkc/Hatoba/blob/main/PRIVACY.md#usage-statistics";
+
 const answer = (status: number) => new Response(null, { status });
 
 async function readReport(request: Request): Promise<string[] | null> {
@@ -32,7 +35,9 @@ async function readReport(request: Request): Promise<string[] | null> {
 
 export default {
   async fetch(request, env): Promise<Response> {
-    if (new URL(request.url).pathname !== "/v1/report") return answer(404);
+    const { pathname } = new URL(request.url);
+    if (pathname === "/" && ["GET", "HEAD"].includes(request.method)) return Response.redirect(ABOUT, 302);
+    if (pathname !== "/v1/report") return answer(404);
     if (request.method !== "POST") return answer(405);
     const { success } = await env.LIMITER.limit({ key: request.headers.get("CF-Connecting-IP") ?? "unknown" });
     if (!success) return answer(429);
