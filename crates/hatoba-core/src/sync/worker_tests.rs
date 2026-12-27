@@ -700,10 +700,7 @@ async fn server_errors_and_garbage_are_mapped() {
 
 #[tokio::test]
 async fn unreachable_server_is_offline() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    drop(listener);
-    let b = WorkerBackend::new(&format!("http://127.0.0.1:{port}")).unwrap();
+    let b = WorkerBackend::new("http://127.0.0.1:1").unwrap();
     assert!(matches!(b.health().await, Err(Error::Offline)));
     assert!(matches!(b.prelogin().await, Err(Error::Offline)));
     assert!(matches!(

@@ -258,12 +258,8 @@ async fn http_401_says_the_token_was_refused_when_one_was_sent() {
 
 #[tokio::test]
 async fn http_errors_name_no_secret_or_url() {
-    let port = {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.local_addr().unwrap().port()
-    };
     let cfg = McpTransportConfig::Http {
-        url: format!("http://127.0.0.1:{port}/mcp?token=url-secret"),
+        url: "http://127.0.0.1:1/mcp?token=url-secret".into(),
         headers: Vec::new(),
     };
     let err = McpConnection::connect(&cfg, &http_client(), CONNECT)

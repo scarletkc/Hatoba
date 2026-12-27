@@ -1,6 +1,5 @@
-use std::net::TcpListener;
-
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpSocket;
 use tokio::sync::mpsc;
 
 use super::*;
@@ -295,9 +294,11 @@ async fn each_attempt_goes_where_the_settings_say_by_then() {
 
 #[tokio::test]
 async fn no_connection_uses_up_no_attempt() {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap();
-    drop(listener);
+    // Refuses until it listens, and keeps the port from the other tests.
+    let socket = TcpSocket::new_v4().unwrap();
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let address = socket.local_addr().unwrap();
+    let mut socket = Some(socket);
     let provider =
         crate::test_support::provider(Protocol::ChatCompletions, format!("http://{address}"), KEY);
     // The server comes up during the twelfth wait, and refuses once.
@@ -305,8 +306,8 @@ async fn no_connection_uses_up_no_attempt() {
     let http = http_client();
     let run = run_through(&http, &provider, Output::Shown, move |n| {
         if n == 12 {
-            let server = std::net::TcpListener::bind(address).unwrap();
-            up.send(server).unwrap();
+            let server = socket.take().unwrap().listen(16).unwrap();
+            up.send(server.into_std().unwrap()).unwrap();
         }
     });
     let serve = async {

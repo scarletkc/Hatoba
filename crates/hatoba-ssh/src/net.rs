@@ -857,10 +857,7 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let live = listener.local_addr().unwrap();
         let accept = tokio::spawn(async move { listener.accept().await });
-        let refused = {
-            let dead = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            dead.local_addr().unwrap()
-        };
+        let refused = "127.0.0.1:1".parse().unwrap();
 
         let (stream, rtt) = connect_first(&[refused, live]).await.unwrap();
         assert_eq!(stream.peer_addr().unwrap(), live);
