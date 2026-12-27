@@ -5,7 +5,7 @@ description: "How Hatoba works: its windows, menus, settings and features, and w
 
 # Hatoba
 
-Hatoba is a desktop SSH client (Tauri 2, Rust and React). It keeps hosts, SSH keys and settings in an encrypted vault on the device, and offers terminal sessions over SSH and in the shells of this computer, an SFTP file panel, port forwarding (local, remote and SOCKS), optional end-to-end encrypted sync, and an AI assistant panel. Windows is the first platform; macOS and Linux follow. The interface is available in Simplified Chinese (zh-CN), Traditional Chinese (zh-TW), English (en) and Japanese (ja).
+Hatoba is a desktop SSH client (Tauri 2, Rust and React). It keeps hosts, SSH keys and settings in an encrypted vault on the device, and offers terminal sessions over SSH and in the shells of this computer, an SFTP file panel, port forwarding (local, remote and SOCKS), optional end-to-end encrypted sync, and an AI assistant panel. It runs on Windows, macOS and Linux. The interface is available in Simplified Chinese (zh-CN), Traditional Chinese (zh-TW), English (en) and Japanese (ja).
 
 - Local first: everything works offline. Usage statistics can be turned off (`references/settings.md`).
 - Sync is optional. It goes through a Worker and a D1 database in the user's own Cloudflare account, straight to D1, or a sync server the user runs with Docker. The cloud holds only ciphertext.
