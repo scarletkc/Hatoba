@@ -1512,7 +1512,7 @@
       "gemini-4-argon": {
         "limit": {
           "context": 1048576,
-          "output": 32768
+          "output": 65536
         },
         "reasoning": true,
         "reasoning_options": [

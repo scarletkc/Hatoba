@@ -634,7 +634,10 @@ mod tests {
             assert!(read > 0);
         });
         sent.unwrap();
-        drop(server);
+        // Bound without listening: a closed port could go to another test's server, which answers.
+        let refusing = tokio::net::TcpSocket::new_v4().unwrap();
+        refusing.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let endpoint = format!("http://{}/v1/report", refusing.local_addr().unwrap());
         send(&endpoint, &report, None).await.unwrap_err();
     }
 }
