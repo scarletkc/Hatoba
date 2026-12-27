@@ -23,6 +23,7 @@ use crate::dto::{
 use crate::error::{AppError, AppResult, ErrorCode, SshErrorKind};
 use crate::ssh::{Overrides, build_config, connect_with};
 use crate::state::{AppState, MutexExt, now_ms, state};
+use crate::telemetry::{self, UsedFeature};
 
 /// OpenSSH allows 10 sessions on a connection by default (`MaxSessions`), and each tab may also
 /// hold one for SFTP, besides the resource usage readouts of the tab in front and of the dashboard.
@@ -464,6 +465,7 @@ async fn open_forward(state: &AppState, conn: &Connection, forward_id: &str) -> 
         let running = open_kind(&conn.session, &f).await?;
         let port = running.handle.port();
         conn.add_forward(state, forward_id, running)?;
+        telemetry::used(state, UsedFeature::PortForwarding);
         Ok::<_, AppError>(port)
     }
     .await;

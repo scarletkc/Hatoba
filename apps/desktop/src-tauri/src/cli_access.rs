@@ -34,6 +34,7 @@ use crate::dto::{
 use crate::error::{AppError, AppResult, ErrorCode, SshErrorKind};
 use crate::ssh::{self, Asking, OnAsk, OnBanner, Overrides, Unattended};
 use crate::state::{MutexExt, now_ms, state};
+use crate::telemetry::{self, UsedFeature};
 
 pub(crate) use hosts::{find_host, host_list};
 pub use server::sync;
@@ -152,6 +153,7 @@ impl CliAccess {
             });
             activity.truncate(ACTIVITY);
         }
+        telemetry::used(&state(app), UsedFeature::Command);
         self.emit(app);
         id
     }

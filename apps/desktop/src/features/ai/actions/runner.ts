@@ -1,5 +1,6 @@
 import { toast } from "@hatoba/ui";
 import { isDeviceTab } from "@/app/tabs";
+import { aiUsed, used } from "@/app/telemetry";
 import { api, toAppError } from "@/ipc/api";
 import type {
   AiAutoVerdict,
@@ -203,6 +204,7 @@ export class TurnRunner {
     this.onEnd = onEnd;
     this.ready = new Promise((resolve) => (this.resolveReady = resolve));
     if (convId) this.resolveReady(convId);
+    aiUsed(useAi.getState().catalog.providers.find((p) => p.id === context.provider_id));
   }
 
   get active(): boolean {
@@ -670,6 +672,7 @@ export class TurnRunner {
         if (!result || !this.active) return;
         return this.report(convId, call.id, { ...result, edited_arguments: edited, judged });
       }
+      if (kind === "mcp") used("mcp");
       // Tools use the tab's current session, so they follow a reconnect.
       const sessionId = target?.tab.status === "connected" ? target.tab.sessionId : null;
       const { entry, dropped_file_changes } = await api.ai_tool_run(convId, call.id, sessionId, edited, judged);

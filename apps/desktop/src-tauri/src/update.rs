@@ -632,7 +632,7 @@ fn pick_manifest(list: &[Release], downloads: &str) -> Option<Url> {
         .and_then(|(_, url)| url.parse().ok())
 }
 
-fn client(proxy: Option<reqwest::Proxy>) -> AppResult<reqwest::Client> {
+pub(crate) fn client(proxy: Option<reqwest::Proxy>) -> AppResult<reqwest::Client> {
     // reqwest is built without a bundled crypto provider; this installs the ring provider that
     // hatoba-core's sync transport and the updater also use. Whichever installs it first wins,
     // and all agree.

@@ -1,4 +1,5 @@
 import { useApp } from "@/app/store";
+import { used } from "@/app/telemetry";
 import { api, toAppError } from "@/ipc/api";
 import type { AppError, FileEntry, FileStat } from "@/ipc/types";
 import { onUploadDone } from "@/session/transfers";
@@ -214,6 +215,7 @@ export function browseDirectory(sessionId: string, view: Listing, options: Optio
         lastMtime = null;
       }
       recheckDir = knownMtime !== undefined ? dir : null;
+      if (foreground) used("sftp");
       view.listed(dir, entries, cwd);
       cwd = dir;
       if (requested === dir) view.error(null);

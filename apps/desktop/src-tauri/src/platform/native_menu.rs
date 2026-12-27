@@ -169,7 +169,7 @@ pub fn set_theme(dark: Option<bool>) {
     *DARK.lock_unpoisoned() = dark;
 }
 
-fn windows_build() -> u32 {
+pub(super) fn windows_build() -> u32 {
     winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
         .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
         .and_then(|key| key.get_value::<String, _>("CurrentBuildNumber"))

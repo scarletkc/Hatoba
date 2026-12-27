@@ -21,6 +21,7 @@ use crate::dto::{
 use crate::error::{AppError, AppResult};
 use crate::ssh::{LiveSession, Overrides, build_config, connect_with, resolve_proxy};
 use crate::state::AppState;
+use crate::telemetry;
 use crate::terminal::{
     FRAME_CLOSED, FRAME_DATA, FRAME_ERROR, FRAME_SESSION, FRAME_SKIPPED, OutputCredits, TermFrame,
     clamp_size, emit_state,
@@ -216,6 +217,7 @@ async fn open_terminal(
         }
         return Err(err);
     }
+    telemetry::ssh_used(state, live.session.server_os());
     let settled = live.session.settled_latency_ms();
     emit_state(app, session_id, host_id, SessionState::Connected, |e| {
         e.latency_ms = settled;

@@ -360,6 +360,14 @@ export const commands = {
 	/**  The first read records when this device started waiting. */
 	starPromptGet: () => __TAURI_INVOKE<StarPrompt>("star_prompt_get"),
 	starPromptDone: () => __TAURI_INVOKE<null>("star_prompt_done"),
+	/**  For what only the page knows was used. */
+	telemetryUsed: (feature: UsedFeature) => __TAURI_INVOKE<void>("telemetry_used", { feature }),
+	/**  `provider` is a template's brand, or `other`. */
+	telemetryAiUsed: (provider: string) => __TAURI_INVOKE<void>("telemetry_ai_used", { provider }),
+	/**  Sends today's usage statistics, unless they are off or have gone out. */
+	telemetryReport: (locale: TelemetryLocale) => __TAURI_INVOKE<null>("telemetry_report", { locale }),
+	/**  The next report as JSON. */
+	telemetryPreview: (locale: TelemetryLocale) => __TAURI_INVOKE<string>("telemetry_preview", { locale }),
 	/**  `owner` is the host's id, or `local:` and the shell's id (`LocalShellView.id`). */
 	commandHistoryList: (owner: string) => __TAURI_INVOKE<string[]>("command_history_list", { owner }),
 	/**
@@ -2214,6 +2222,10 @@ export type LocalPrefs = {
 	 *  `auto_update_check` is on.
 	 */
 	auto_update_install: boolean,
+	/**  Send usage statistics (PRIVACY.md). Counts only once `usage_notice_seen` is on. */
+	usage_statistics: boolean,
+	/**  The user has closed the notice about the usage statistics, or set their switch. */
+	usage_notice_seen: boolean,
 	/**  The permission mode new conversations start in on this device. */
 	ai_permission_mode: AiPermissionMode,
 	/**  The user confirmed the first switch to bypass on this device. */
@@ -2986,6 +2998,14 @@ export type TagCount = {
 	count: number,
 };
 
+/**  What a report of the usage statistics takes from the page. */
+export type TelemetryLocale = {
+	/**  The interface's, also when the preference is the system's. */
+	language: string,
+	/**  The first language of the system, without its region, and with the script for Chinese. */
+	system_language: string,
+};
+
 export type TelnetHostInput = {
 	id: string | null,
 	name: string,
@@ -3188,6 +3208,11 @@ export type UpgradeWorkerAction = "upgrade" |
 "no_vault" | 
 /**  The Worker is newer than the bundled version: the upgrade stops. */
 "newer";
+
+/**  `workers/telemetry/src/values.json` names each value that the Worker counts. */
+export type UsedFeature = "ssh" | "telnet" | "serial" | "local_terminal" | "sftp" | "port_forwarding" | "snippets" | "ai" | "mcp" | "sync" | 
+/**  The `hatoba` command on a saved host. */
+"command";
 
 /**
  *  The vault's items changed, here or by a sync round. Sent apart from [`SyncStatus`], so a

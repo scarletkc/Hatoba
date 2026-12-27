@@ -612,6 +612,22 @@ export const SERVER_COMMANDS: string[] = [
   "vim",
 ];
 
+/** As Rust writes it, for a computer on Windows. */
+export const USAGE_REPORT = {
+  version: "0.9.4",
+  os: "windows",
+  distribution: null,
+  os_version: "11",
+  arch: "x86_64",
+  install: "nsis",
+  language: "en",
+  system_language: "en",
+  in_use_for: "under_6_months",
+  first_this_week: false,
+  first_this_month: false,
+  last_day_used: { features: ["ssh", "sftp", "ai"], ai_providers: ["anthropic"], servers: ["ubuntu", "other"] },
+};
+
 export const AVAILABLE_UPDATE: AvailableUpdate = {
   version: "0.2.0",
   notes: [

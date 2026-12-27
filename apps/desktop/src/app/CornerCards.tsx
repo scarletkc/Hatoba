@@ -1,8 +1,10 @@
 import { useEffect } from "react";
 import { useT } from "@/i18n";
 import { StarPrompt } from "./StarPrompt";
+import { useApp } from "./store";
 import { UpdateFailedCard } from "./UpdateFailedCard";
 import { UpgradeCard } from "./UpgradeCard";
+import { UsageNotice } from "./UsageNotice";
 import { useUpgradeNotice } from "./upgrade";
 import s from "./CornerCard.module.css";
 
@@ -10,6 +12,8 @@ import s from "./CornerCard.module.css";
 export function CornerCards() {
   const t = useT();
   const { notice, failed } = useUpgradeNotice();
+  // As the star prompt, not before the answer.
+  const usage = useApp((st) => !st.prefs.usage_notice_seen) && failed === null;
   useEffect(() => {
     void useUpgradeNotice.getState().load();
   }, []);
@@ -20,12 +24,15 @@ export function CornerCards() {
       <span className={s.announced} role="status">
         {failed
           ? t("settings.about.upgradeFailed", { version: failed })
-          : notice && t("settings.about.upgraded", { version: notice.version })}
+          : usage
+            ? t("usage.notice.title")
+            : notice && t("settings.about.upgraded", { version: notice.version })}
       </span>
       {failed && <UpdateFailedCard version={failed} />}
-      {!failed && notice && <UpgradeCard notice={notice} />}
+      {usage && <UsageNotice />}
+      {!failed && !usage && notice && <UpgradeCard notice={notice} />}
       {/* Not before the answer: the star prompt could show for a moment and then give way. */}
-      {failed === null && notice === null && <StarPrompt />}
+      {failed === null && !usage && notice === null && <StarPrompt />}
     </>
   );
 }

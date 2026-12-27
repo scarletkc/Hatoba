@@ -29,6 +29,10 @@ type AppApi = Pick<
   | "autostart_set"
   | "star_prompt_get"
   | "star_prompt_done"
+  | "telemetry_used"
+  | "telemetry_ai_used"
+  | "telemetry_report"
+  | "telemetry_preview"
   | "window_snap_overlay"
   | "window_floating"
   | "window_zoom"
@@ -167,6 +171,10 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
     star_prompt_done: async () => {
       starPrompt.done = true;
     },
+    telemetry_used: async () => {},
+    telemetry_ai_used: async () => {},
+    telemetry_report: async () => {},
+    telemetry_preview: async (locale) => JSON.stringify({ ...D.USAGE_REPORT, ...locale }, null, 2),
 
     window_snap_overlay: async () => {},
     window_floating: async () => false,

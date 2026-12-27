@@ -59,6 +59,8 @@ base64.workspace = true
 keyring = { version = "3.6", features = ["windows-native", "apple-native", "sync-secret-service", "crypto-rust"] }
 dirs = "7"
 bytes.workspace = true
+# The days, weeks and months of the usage statistics. The version hatoba-assistant already builds.
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 async-trait.workspace = true
 futures.workspace = true
 # Whether a copy of a remote file changed since it was last written back.

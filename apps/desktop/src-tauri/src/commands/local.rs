@@ -10,6 +10,7 @@ use crate::dto::{LocalOpenOptions, LocalShellKind, LocalShellView, SessionEnd, S
 use crate::error::{AppError, AppResult};
 use crate::local::{LocalLive, shell_env, tools_env};
 use crate::state::AppState;
+use crate::telemetry::{self, UsedFeature};
 use crate::terminal::{FRAME_CLOSED, FRAME_DATA, FRAME_SESSION, TermFrame, clamp_size, emit_state};
 
 pub(crate) fn shell_view(shell: &Shell, default: bool) -> LocalShellView {
@@ -77,6 +78,7 @@ pub async fn local_open(
         return Err(err);
     }
     tracing::info!(shell = %live.session.shell.name, "local terminal started");
+    telemetry::used(&state, UsedFeature::LocalTerminal);
     emit_state(&app, &session_id, None, SessionState::Connected, |_| {});
     pump(app, session_id.clone(), live, events, channel);
     Ok(session_id)

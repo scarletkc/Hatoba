@@ -4,7 +4,7 @@ Open Settings with the gear at the bottom of the sidebar or with Ctrl+, (⌘, on
 
 ## General
 
-Language and **Launch at login** come first, then three sections: **Window and Notifications** (**Notifications** on macOS), **Command Line** and **Host Monitoring**. **Export Encrypted Backup** is last.
+Language and **Launch at login** come first, then four sections: **Window and Notifications** (**Notifications** on macOS), **Command Line**, **Host Monitoring** and **Privacy**. **Export Encrypted Backup** is last.
 
 - **Language**: **System Default** (the system language if it is Chinese, Japanese or English, otherwise English; Chinese for Taiwan, Hong Kong and Macau is Traditional), **简体中文**, **繁體中文**, **English** or **日本語**. It takes effect immediately. Host names, commands and terminal output are never translated.
 - **Launch at login**: off by default. Opens Hatoba when you sign in to your computer. The switch shows what the system has: turning Hatoba off in Task Manager's Startup apps on Windows, or in the desktop's autostart settings on Linux, shows it off here. When macOS blocks it, turning it on says to allow Hatoba in Login Items in System Settings. Kept on this device.
@@ -14,6 +14,7 @@ Language and **Launch at login** come first, then three sections: **Window and N
 - **Use the hatoba command in terminals**: off by default. Adds the `hatoba` command, which opens hosts in Hatoba from a terminal. **Let coding agents and scripts use saved hosts**, shown while it is on and off by default, lets them run commands and copy files on the saved hosts through it, and **Recent use** counts what they ran until Hatoba locks, with each one under **Details**. See `references/command-line.md`.
 - **Show host reachability**: on by default. Every 60 seconds Hatoba tries a TCP connection to the hosts in the list (no login) and colors the dot. A host with a proxy is tried through it, and counts as reachable once its SSH server answers.
 - **Refresh interval** (3 s by default) and the three thresholds below it (CPU, memory and disk use, 90% by default, or **Off**) belong to resource usage on the hosts page; see `references/resource-usage.md`.
+- **Send usage statistics**: on by default, but nothing is recorded or sent until the user closes the card that tells about it or uses this switch. At most once a day Hatoba sends its developer its version, the system and language, roughly how long it has been in use, and the features, AI providers and server system names (such as Ubuntu) used the last day; no addresses, commands, conversations or ID. **View What’s Sent** shows the next report. Turning it off deletes what was not sent. Kept on this device.
 - **Export Encrypted Backup** → **Export**: saves the vault as one file that only the master password opens. There is no import in the app.
 
 ## Appearance

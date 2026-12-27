@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { HostView, UpgradeNotice } from "@/ipc/types";
+import type { HostView, LocalPrefs, UpgradeNotice } from "@/ipc/types";
 
 const backend = vi.hoisted(() => ({
   asked: 0,
@@ -9,6 +9,7 @@ const backend = vi.hoisted(() => ({
   failed: null as (() => Promise<string | null>) | null,
   retries: [] as string[],
   opened: [] as string[],
+  saved: [] as LocalPrefs[],
 }));
 
 vi.mock("@/ipc/api", async (importActual) => ({
@@ -21,6 +22,8 @@ vi.mock("@/ipc/api", async (importActual) => ({
     update_take_failed: () => backend.failed!(),
     star_prompt_get: async () => ({ first_seen_at: Date.now() - 2 * 24 * 60 * 60 * 1000, done: false }),
     star_prompt_done: async () => {},
+    prefs_save: async (prefs: LocalPrefs) => void backend.saved.push(prefs),
+    telemetry_preview: async () => '{"version": "0.10.0"}',
   },
 }));
 
@@ -40,9 +43,11 @@ const notice: UpgradeNotice = {
 let unmount: (() => void) | null = null;
 
 /** The home page with the star prompt due. */
-async function show() {
+async function show({ told = true } = {}) {
   const { CornerCards } = await import("./CornerCards");
   const { useVaultData } = await import("./data");
+  const { useApp } = await import("./store");
+  if (told) useApp.setState((st) => ({ prefs: { ...st.prefs, usage_notice_seen: true } }));
   useVaultData.setState({ hosts: [{ id: "h1", last_connected_at: 1 } as HostView] });
   const container = document.createElement("div");
   const root = createRoot(container);
@@ -66,6 +71,7 @@ beforeEach(async () => {
   backend.failed = async () => null;
   backend.retries = [];
   backend.opened = [];
+  backend.saved = [];
 });
 
 afterEach(() => {
@@ -143,6 +149,38 @@ describe("CornerCards", () => {
     backend.failed = async () => "0.11.0";
     expect(title(await show())).toBe("Couldn’t update to v0.11.0");
     warn.mockRestore();
+  });
+
+  it("tells of the usage statistics before the upgrade, and keeps them on when closed", async () => {
+    for (const button of ["Got It", "Close"]) {
+      vi.resetModules();
+      (await import("@/i18n")).setLocale("en");
+      backend.answer = async () => notice;
+      backend.saved = [];
+      const page = await show({ told: false });
+      expect(title(page)).toBe("Hatoba sends usage statistics");
+      expect(page.querySelectorAll("section")).toHaveLength(1);
+      await press(page, button);
+      expect(backend.saved).toEqual([expect.objectContaining({ usage_statistics: true, usage_notice_seen: true })]);
+      expect(title(page)).toBe("Hatoba updated to v0.10.0");
+      unmount?.();
+    }
+  });
+
+  it("turns the usage statistics off from the notice", async () => {
+    backend.answer = async () => null;
+    const page = await show({ told: false });
+    await press(page, "Turn Off");
+    expect(backend.saved).toEqual([expect.objectContaining({ usage_statistics: false, usage_notice_seen: true })]);
+    expect(title(page)).toBe("Enjoying Hatoba?");
+  });
+
+  it("shows what would be sent without answering the notice", async () => {
+    backend.answer = async () => null;
+    const page = await show({ told: false });
+    await press(page, "View What’s Sent");
+    expect(document.querySelector("pre")!.textContent).toBe('{"version": "0.10.0"}');
+    expect(backend.saved).toEqual([]);
   });
 
   it("shows the star prompt when the backend fails", async () => {

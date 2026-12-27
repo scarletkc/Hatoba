@@ -44,6 +44,115 @@ fn computer_name() -> Option<String> {
     None
 }
 
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct OsVersion {
+    /// On Linux: one of `DISTRIBUTIONS`, or `other`.
+    pub distribution: Option<&'static str>,
+    pub number: Option<String>,
+}
+
+/// Windows numbers both 10 and 11 as 10.0, which leaves the build to tell them apart.
+#[cfg(windows)]
+pub fn os_version() -> OsVersion {
+    let version = if super::native_menu::windows_build() >= 22000 {
+        "11"
+    } else {
+        "10"
+    };
+    OsVersion {
+        number: Some(version.to_owned()),
+        ..OsVersion::default()
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn os_version() -> OsVersion {
+    let version = std::process::Command::new("/usr/bin/sw_vers")
+        .arg("-productVersion")
+        .output()
+        .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+        .unwrap_or_default();
+    let major = version.trim().split('.').next().unwrap_or_default();
+    OsVersion {
+        number: (!major.is_empty()).then(|| major.to_owned()),
+        ..OsVersion::default()
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub fn os_version() -> OsVersion {
+    let read = std::fs::read_to_string;
+    linux_version(
+        &read("/etc/os-release")
+            .or_else(|_| read("/usr/lib/os-release"))
+            .unwrap_or_default(),
+    )
+}
+
+/// The `ID`s of common distributions. Any other goes by `other`, because a rare one could tell who
+/// its user is.
+#[cfg(any(target_os = "linux", test))]
+pub const DISTRIBUTIONS: &[&str] = &[
+    "ubuntu",
+    "debian",
+    "linuxmint",
+    "fedora",
+    "arch",
+    "manjaro",
+    "endeavouros",
+    "cachyos",
+    "opensuse-tumbleweed",
+    "opensuse-leap",
+    "pop",
+    "zorin",
+    "elementary",
+    "neon",
+    "kali",
+    "nixos",
+    "gentoo",
+    "void",
+    "deepin",
+    "uos",
+    "openkylin",
+    "steamos",
+    "bazzite",
+    "rhel",
+    "centos",
+    "rocky",
+    "almalinux",
+];
+
+#[cfg(any(target_os = "linux", test))]
+fn linux_version(os_release: &str) -> OsVersion {
+    let value = |name: &str| {
+        os_release.lines().find_map(|line| {
+            let value = line.trim().strip_prefix(name)?.strip_prefix('=')?;
+            Some(value.trim_matches(['"', '\'']))
+        })
+    };
+    let known = DISTRIBUTIONS.iter().find(|id| value("ID") == Some(id));
+    OsVersion {
+        distribution: Some(known.copied().unwrap_or("other")),
+        number: known
+            .and_then(|_| value("VERSION_ID"))
+            .and_then(release_number),
+    }
+}
+
+/// `3.7` of `3.7.13`. None for the date of a snapshot, as openSUSE Tumbleweed has.
+#[cfg(any(target_os = "linux", test))]
+fn release_number(version: &str) -> Option<String> {
+    let mut parts = version.split('.');
+    let numeric = |part: &str, max: usize| {
+        (1..=max).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit())
+    };
+    let major = parts.next().filter(|part| numeric(part, 4))?;
+    Some(match parts.next().filter(|part| numeric(part, 2)) {
+        Some(minor) => format!("{major}.{minor}"),
+        None => major.to_owned(),
+    })
+}
+
 /// macOS asks the system, because a Finder-launched app has no `LANG` or `LC_ALL`.
 pub fn locale() -> String {
     first_non_blank([preferred_language(), env_locale()])
@@ -72,6 +181,33 @@ fn preferred_language() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linux_is_named_by_a_common_distribution_and_its_release() {
+        let named = |text: &str| {
+            let version = linux_version(text);
+            (version.distribution.unwrap(), version.number)
+        };
+        let number = |text: &str| Some(text.to_owned());
+        assert_eq!(
+            named("NAME=\"Ubuntu\"\nVERSION_ID=\"24.04\"\nID=ubuntu\nID_LIKE=debian\n"),
+            ("ubuntu", number("24.04"))
+        );
+        assert_eq!(
+            named("ID='steamos'\nVERSION_ID=3.7.13"),
+            ("steamos", number("3.7"))
+        );
+        assert_eq!(named("ID=arch\nBUILD_ID=rolling"), ("arch", None));
+        assert_eq!(
+            named("ID=\"opensuse-tumbleweed\"\nVERSION_ID=\"20261224\""),
+            ("opensuse-tumbleweed", None)
+        );
+        assert_eq!(
+            named("ID=homemade\nID_LIKE=arch\nVERSION_ID=7"),
+            ("other", None)
+        );
+        assert_eq!(named(""), ("other", None));
+    }
 
     #[test]
     fn the_first_candidate_with_text_wins() {

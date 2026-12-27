@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { IconButton, isImeEvent, overlayStyles, useExitAnimation, useOverlaysLocked, windowSurface } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { useApp } from "@/app/store";
+import { used } from "@/app/telemetry";
 import { useT } from "@/i18n";
 import type { SnippetView } from "@/ipc/types";
 import { cx } from "@/lib/cx";
@@ -143,6 +144,7 @@ export function SuggestionList({
   const pick = (command: string | undefined) => {
     if (command === undefined) return;
     onClose();
+    if (snippets.some((x) => x.command === command)) used("snippets");
     void session.acceptListed(command);
   };
 

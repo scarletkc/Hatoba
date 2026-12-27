@@ -8,7 +8,7 @@ use crate::dto::{
 };
 use crate::error::{AppError, AppResult};
 use crate::state::{AppState, blocking, now_ms};
-use crate::{lock, sync};
+use crate::{lock, sync, telemetry};
 
 /// Keys that builds before the terminal behaviour was synced kept in `local_prefs`.
 const LEGACY_RIGHT_CLICK: &str = "right_click";
@@ -156,6 +156,10 @@ pub async fn prefs_save(app: AppHandle, mut prefs: LocalPrefs) -> AppResult<()> 
         {
             let mut vault = state.vault();
             let json = merge_prefs(vault.local_prefs()?.as_deref(), &prefs)?;
+            // First, so that a failure can't leave the statistics off with a record still kept.
+            if !prefs.usage_statistics {
+                telemetry::forget(&mut vault)?;
+            }
             vault.set_local_prefs(&json)?;
             state.set_ui_zoom(prefs.ui_zoom);
         }
@@ -252,7 +256,7 @@ pub async fn star_prompt_done(state: State<'_, AppState>) -> AppResult<()> {
         .await
 }
 
-fn load_star_prompt(vault: &mut Vault) -> AppResult<StarPrompt> {
+pub(crate) fn load_star_prompt(vault: &mut Vault) -> AppResult<StarPrompt> {
     if let Some(prompt) = vault
         .star_prompt()?
         .and_then(|j| serde_json::from_str(&j).ok())

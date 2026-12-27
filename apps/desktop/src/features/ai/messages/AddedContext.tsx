@@ -1,10 +1,9 @@
 import { useEffect } from "react";
 import { create } from "zustand";
-import { Button, FooterSpacer, IconButton, Sheet, SheetHeader, useOverlaysLocked } from "@hatoba/ui";
+import { IconButton, useOverlaysLocked } from "@hatoba/ui";
 import { useT } from "@/i18n";
-import { cx } from "@/lib/cx";
+import { TextSheet } from "@/lib/TextSheet";
 import messages from "./Messages.module.css";
-import s from "./AddedContext.module.css";
 
 const useShown = create<{ notes: string | null }>(() => ({ notes: null }));
 
@@ -36,23 +35,5 @@ export function AddedContextHost() {
     if (locked) close();
   }, [locked]);
   if (notes === null || locked) return null;
-  return (
-    <Sheet
-      width={640}
-      onClose={close}
-      footer={
-        <>
-          <FooterSpacer />
-          <Button variant="primary" onClick={close}>
-            {t("btn.close")}
-          </Button>
-        </>
-      }
-    >
-      <SheetHeader title={t("ai.added.title")} subtitle={t("ai.added.subtitle")} />
-      <pre className={cx(s.notes, "selectable")} tabIndex={0}>
-        {notes}
-      </pre>
-    </Sheet>
-  );
+  return <TextSheet title={t("ai.added.title")} subtitle={t("ai.added.subtitle")} text={notes} onClose={close} />;
 }

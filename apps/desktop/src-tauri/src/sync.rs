@@ -26,6 +26,7 @@ use crate::dto::{
 };
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::state::{AppState, MutexExt, state};
+use crate::telemetry;
 
 const INTERVAL: Duration = Duration::from_secs(60);
 const DEBOUNCE: Duration = Duration::from_secs(2);
@@ -700,6 +701,7 @@ pub async fn run_round(app: &AppHandle) -> AppResult<()> {
                 inner.too_large = report.too_large;
             });
             if current {
+                telemetry::synced(&st);
                 adopt_legacy_prefs(app);
             }
             Ok(())

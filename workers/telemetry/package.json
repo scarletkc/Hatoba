@@ -1,0 +1,31 @@
+{
+  "name": "@hatoba/telemetry-worker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Counts the usage statistics that Hatoba's apps send (Cloudflare Workers + D1)",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "npm run db:migrate:remote && wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "stats": "node scripts/stats.mjs",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.4.0",
+    "@cloudflare/workers-types": "^5.20261007.1",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.149.0"
+  },
+  "overrides": {
+    "undici": "^7.30.1",
+    "zod": "^4.6.7"
+  }
+}
