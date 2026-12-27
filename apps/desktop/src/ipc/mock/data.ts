@@ -616,6 +616,7 @@ export const SERVER_COMMANDS: string[] = [
 export const USAGE_REPORT = {
   version: "0.9.4",
   os: "windows",
+  distribution: null,
   os_version: "11",
   arch: "x86_64",
   install: "nsis",

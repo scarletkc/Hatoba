@@ -63,6 +63,8 @@ struct Record {
 struct Report {
     version: String,
     os: &'static str,
+    /// On Linux.
+    distribution: Option<&'static str>,
     os_version: Option<String>,
     arch: &'static str,
     install: Option<&'static str>,
@@ -98,10 +100,12 @@ impl Record {
 
     fn report(&self, today: NaiveDate, about: About) -> Report {
         let month = |d: NaiveDate| (d.year(), d.month());
+        let system = platform::system::os_version();
         Report {
             version: about.version,
             os: platform::platform_name(),
-            os_version: platform::system::os_major_version(),
+            distribution: system.distribution,
+            os_version: system.number,
             arch: std::env::consts::ARCH,
             install: about.install,
             language: about.locale.language,
@@ -477,6 +481,10 @@ mod tests {
             assert!(list.iter().any(|v| v == value), "{name}: {value}");
         };
         listed("os", platform::platform_name());
+        for distribution in platform::system::DISTRIBUTIONS {
+            listed("distributions", distribution);
+        }
+        listed("distributions", OTHER);
         listed("arch", std::env::consts::ARCH);
         listed("servers", OTHER);
         for os in [
@@ -500,10 +508,12 @@ mod tests {
         })
         .unwrap();
         let report = report_on(&mut vault, day(1));
+        let system = platform::system::os_version();
         let body = json!({
             "version": "0.9.4",
             "os": platform::platform_name(),
-            "os_version": platform::system::os_major_version(),
+            "distribution": system.distribution,
+            "os_version": system.number,
             "arch": std::env::consts::ARCH,
             "install": "nsis",
             "language": "en",

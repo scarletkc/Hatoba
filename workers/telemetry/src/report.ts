@@ -4,6 +4,7 @@ import values from "./values.json";
 interface Report {
   version: string;
   os: string;
+  distribution: string | null;
   os_version: string | null;
   arch: string;
   install: string;
@@ -15,7 +16,7 @@ interface Report {
 }
 
 const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}(-(alpha|beta|rc)\.\d{1,3})?$/;
-const OS_VERSION = /^\d{1,2}$/;
+const OS_VERSION = /^\d{1,4}(\.\d{1,2})?$/;
 /** An ISO 639 code, with the script for Chinese. */
 const SYSTEM_LANGUAGE = /^([a-z]{2,3}|zh-Han[st])$/;
 
@@ -27,6 +28,13 @@ const matches = (pattern: RegExp, value: unknown): value is string => typeof val
 const listed = (name: string, list: readonly string[], sent: unknown): string[] =>
   Array.isArray(sent) ? list.filter((value) => sent.includes(value)).map((value) => `${name}/${value}`) : [];
 
+/** "windows 11", "linux ubuntu 24.04" or, for a distribution without release numbers, "linux arch". */
+function system({ os, distribution, os_version }: Partial<Record<keyof Report, unknown>>): string {
+  const version = matches(OS_VERSION, os_version) ? ` ${os_version}` : "";
+  if (os === "linux") return known(values.distributions, distribution) ? `linux ${distribution}${version}` : "";
+  return version && `${os}${version}`;
+}
+
 /** The counters a report raises by one, or null when it isn't a report. */
 export function counters(body: unknown): string[] | null {
   if (typeof body !== "object" || body === null) return null;
@@ -35,7 +43,8 @@ export function counters(body: unknown): string[] | null {
   if (!matches(VERSION, version) || !known(values.os, os)) return null;
 
   const keys = [`version/${version} ${os}`];
-  if (matches(OS_VERSION, report.os_version)) keys.push(`os/${os} ${report.os_version}`);
+  const named = system(report);
+  if (named) keys.push(`os/${named}`);
   if (matches(SYSTEM_LANGUAGE, report.system_language)) keys.push(`system_language/${report.system_language}`);
   for (const name of ["arch", "install", "language"] as const)
     if (known(values[name], report[name])) keys.push(`${name}/${report[name]}`);

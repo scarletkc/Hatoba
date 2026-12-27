@@ -9,6 +9,7 @@ import values from "../src/values.json";
 const REPORT = {
   version: "0.9.4",
   os: "windows",
+  distribution: null,
   os_version: "11",
   arch: "x86_64",
   install: "nsis",
@@ -103,6 +104,17 @@ describe("a report", () => {
       "last_day_used",
       "feature/ssh",
     ]);
+  });
+
+  it("names a Linux system by its distribution", () => {
+    const linux = (distribution: unknown, os_version: unknown) =>
+      counters({ ...REPORT, os: "linux", distribution, os_version })?.filter((key) => key.startsWith("os/"));
+    expect(linux("ubuntu", "24.04")).toEqual(["os/linux ubuntu 24.04"]);
+    expect(linux("arch", null)).toEqual(["os/linux arch"]);
+    expect(linux("other", null)).toEqual(["os/linux other"]);
+    expect(linux("homemade", "7")).toEqual([]);
+    expect(linux(null, "6.12")).toEqual([]);
+    expect(counters({ ...REPORT, distribution: "ubuntu" })).toContain("os/windows 11");
   });
 
   it("is refused when it isn't one", async () => {
