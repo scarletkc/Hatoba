@@ -1,4 +1,4 @@
-/** Room left in D1's free plan, 100,000 rows written per day, which the whole account shares. */
+/** Limits how much is written to the database each day, whoever sends the reports. */
 export const MAX_REPORTS_PER_DAY = 50_000;
 /** Made-up version numbers are the only counters a stranger can add. */
 export const MAX_COUNTS_LENGTH = 100_000;

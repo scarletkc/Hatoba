@@ -45,7 +45,5 @@ npm run stats -- --days 30
 
 ## Limits
 
-The Worker stays within Cloudflare's free plan, whose limits the whole account shares:
-
-- A report writes one row, and a day stops counting at `MAX_REPORTS_PER_DAY` in `src/count.ts`, half of the rows that the plan lets the account write to D1 each day.
+- A report writes one row, and a day stops counting at `MAX_REPORTS_PER_DAY` in `src/count.ts`, which limits how much is written to the database each day.
 - One IP address can send 20 reports a minute, counted by each Cloudflare location for itself. The address is not stored, and Workers Logs stay off in `wrangler.toml` for the same reason.
