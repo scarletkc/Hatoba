@@ -215,7 +215,7 @@ export function browseDirectory(sessionId: string, view: Listing, options: Optio
         lastMtime = null;
       }
       recheckDir = knownMtime !== undefined ? dir : null;
-      if (cwd === null) used("sftp");
+      if (foreground) used("sftp");
       view.listed(dir, entries, cwd);
       cwd = dir;
       if (requested === dir) view.error(null);

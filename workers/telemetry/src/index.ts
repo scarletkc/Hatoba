@@ -10,15 +10,21 @@ export interface Env {
   LIMITER: RateLimit;
 }
 
-const MAX_BODY_LENGTH = 4096;
+const MAX_BODY_BYTES = 4096;
 
 const answer = (status: number) => new Response(null, { status });
 
 async function readReport(request: Request): Promise<string[] | null> {
-  const body = await request.text();
-  if (body.length > MAX_BODY_LENGTH) return null;
+  let bytes = 0;
+  const limit = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      bytes += chunk.byteLength;
+      if (bytes > MAX_BODY_BYTES) controller.error(new Error("too long"));
+      else controller.enqueue(chunk);
+    },
+  });
   try {
-    return counters(JSON.parse(body));
+    return counters(await new Response(request.body?.pipeThrough(limit)).json());
   } catch {
     return null;
   }

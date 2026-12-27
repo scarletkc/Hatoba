@@ -228,17 +228,29 @@ pub async fn report(app: &AppHandle, locale: TelemetryLocale) -> AppResult<()> {
     }
     let state = crate::state::state(app);
     let today = today();
-    let due = state
-        .with_unlocked_blocking(move |v| due(v, today, about))
+    let taken = state
+        .with_unlocked_blocking(move |v| take(v, today, about))
         .await?;
-    let Some(report) = due else {
+    let Some(taken) = taken else {
         return Ok(());
     };
-    send(ENDPOINT, &report, state.app_proxy.reqwest()).await?;
-    state.vault_blocking(move |v| sent(v, today)).await
+    let sent = send(ENDPOINT, &taken.report, state.app_proxy.reqwest()).await;
+    if sent.is_err() {
+        state
+            .vault_blocking(move |v| put_back(v, today, taken))
+            .await?;
+    }
+    sent
 }
 
-fn due(vault: &mut Vault, today: NaiveDate, about: About) -> AppResult<Option<Report>> {
+struct Taken {
+    report: Report,
+    sent_before: Option<NaiveDate>,
+}
+
+/// Counts the report as sent before it is, so that neither a second call meanwhile nor the next
+/// launch after a crash sends it again.
+fn take(vault: &mut Vault, today: NaiveDate, about: About) -> AppResult<Option<Taken>> {
     if !on(&prefs::read(vault)?) {
         return Ok(None);
     }
@@ -247,34 +259,55 @@ fn due(vault: &mut Vault, today: NaiveDate, about: About) -> AppResult<Option<Re
         return Ok(None);
     }
     record.start_day(today);
+    let report = record.report(today, about);
+    let sent_before = record.sent_on.replace(today);
+    record.before = None;
     record.write(vault)?;
-    Ok(Some(record.report(today, about)))
+    Ok(Some(Taken {
+        report,
+        sent_before,
+    }))
 }
 
-fn sent(vault: &mut Vault, today: NaiveDate) -> AppResult<()> {
+/// For a report that the Worker did not count.
+fn put_back(vault: &mut Vault, today: NaiveDate, taken: Taken) -> AppResult<()> {
     let mut record = Record::read(vault)?;
-    record.sent_on = Some(today);
-    record.before = None;
+    if record.sent_on != Some(today) {
+        return Ok(());
+    }
+    record.sent_on = taken.sent_before;
+    // Another day has begun, or the statistics were turned off: what it held is dropped.
+    if record.day == Some(today) {
+        record.before = taken.report.last_day_used;
+    }
     record.write(vault)
 }
 
+/// Fails only when the Worker did not count the report. One whose answer got lost may have been
+/// counted, and with no ID in it, the Worker could not tell a second one apart.
 async fn send(endpoint: &str, report: &Report, proxy: Option<reqwest::Proxy>) -> AppResult<()> {
     let body = serde_json::to_vec(report).map_err(|e| AppError::internal(e.to_string()))?;
-    let status = update::client(proxy)?
+    let answer = update::client(proxy)?
         .post(endpoint)
         .header("Content-Type", "application/json")
         .body(body)
         .send()
-        .await
-        .map_err(|e| update::unreachable(&e))?
-        .status();
-    // Any other answer would be the same the next time.
-    if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS {
-        return Err(AppError::internal(format!(
-            "the usage statistics answered HTTP {status}"
-        )));
+        .await;
+    let failure = match answer {
+        Ok(answer) => {
+            let status = answer.status();
+            // Any other answer would be the same the next time.
+            let again = status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS;
+            again.then(|| format!("answered HTTP {status}"))
+        }
+        Err(e) => e.is_connect().then(|| "could not be reached".to_owned()),
+    };
+    match failure {
+        Some(failure) => Err(AppError::internal(format!(
+            "the usage statistics' server {failure}"
+        ))),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 /// The next report as it would go out now.
@@ -299,6 +332,7 @@ pub async fn preview(app: &AppHandle, locale: TelemetryLocale) -> AppResult<Stri
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
+    use tokio::io::AsyncReadExt;
     use wiremock::matchers::{body_json, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -337,6 +371,14 @@ mod tests {
         .unwrap();
     }
 
+    fn taken(vault: &mut Vault, day: NaiveDate) -> Option<Taken> {
+        take(vault, day, about()).unwrap()
+    }
+
+    fn report_on(vault: &mut Vault, day: NaiveDate) -> Report {
+        taken(vault, day).unwrap().report
+    }
+
     fn features(report: &Report) -> Option<Vec<UsedFeature>> {
         let used = report.last_day_used.as_ref()?;
         Some(used.features.iter().copied().collect())
@@ -350,7 +392,7 @@ mod tests {
         ] {
             let mut vault = vault(prefs);
             use_on(&mut vault, day(0), UsedFeature::Ssh);
-            assert!(due(&mut vault, day(0), about()).unwrap().is_none());
+            assert!(taken(&mut vault, day(0)).is_none());
             assert_eq!(vault.telemetry().unwrap(), None);
         }
     }
@@ -358,23 +400,21 @@ mod tests {
     #[test]
     fn a_day_has_one_report_with_what_the_last_day_of_use_used() {
         let mut vault = seen();
-        let first = due(&mut vault, day(0), about()).unwrap().unwrap();
+        let first = report_on(&mut vault, day(0));
         assert!(first.first_this_week && first.first_this_month);
         assert_eq!(features(&first), None);
-        sent(&mut vault, day(0)).unwrap();
         use_on(&mut vault, day(0), UsedFeature::Ssh);
         use_on(&mut vault, day(0), UsedFeature::Sftp);
-        assert!(due(&mut vault, day(0), about()).unwrap().is_none());
+        assert!(taken(&mut vault, day(0)).is_none());
 
         // Nobody used Hatoba on Tuesday.
-        let next = due(&mut vault, day(2), about()).unwrap().unwrap();
+        let next = report_on(&mut vault, day(2));
         assert!(!next.first_this_week && !next.first_this_month);
         assert_eq!(
             features(&next),
             Some(vec![UsedFeature::Ssh, UsedFeature::Sftp])
         );
-        sent(&mut vault, day(2)).unwrap();
-        let last = due(&mut vault, day(7), about()).unwrap().unwrap();
+        let last = report_on(&mut vault, day(7));
         assert!(last.first_this_week && last.first_this_month);
         assert_eq!(features(&last), Some(vec![]));
     }
@@ -384,23 +424,43 @@ mod tests {
         let mut vault = seen();
         use_on(&mut vault, day(0), UsedFeature::Ssh);
         for _ in 0..2 {
-            let report = due(&mut vault, day(1), about()).unwrap().unwrap();
-            assert_eq!(features(&report), Some(vec![UsedFeature::Ssh]));
+            let failed = taken(&mut vault, day(1)).unwrap();
+            assert!(failed.report.first_this_week);
+            assert_eq!(features(&failed.report), Some(vec![UsedFeature::Ssh]));
+            // Not while it is on its way.
+            assert!(taken(&mut vault, day(1)).is_none());
+            put_back(&mut vault, day(1), failed).unwrap();
         }
         use_on(&mut vault, day(1), UsedFeature::Ai);
-        let report = due(&mut vault, day(2), about()).unwrap().unwrap();
+        let report = report_on(&mut vault, day(2));
         assert_eq!(features(&report), Some(vec![UsedFeature::Ai]));
     }
 
     #[test]
     fn turning_it_off_deletes_what_was_not_sent() {
         let mut vault = seen();
-        sent(&mut vault, day(0)).unwrap();
+        report_on(&mut vault, day(0));
         use_on(&mut vault, day(0), UsedFeature::Ssh);
         forget(&mut vault).unwrap();
-        assert!(due(&mut vault, day(0), about()).unwrap().is_none());
-        let next = due(&mut vault, day(1), about()).unwrap().unwrap();
+        assert!(taken(&mut vault, day(0)).is_none());
+        let next = report_on(&mut vault, day(1));
         assert_eq!(features(&next), None);
+    }
+
+    #[test]
+    fn a_report_that_fails_too_late_brings_nothing_back() {
+        let mut vault = seen();
+        use_on(&mut vault, day(0), UsedFeature::Ssh);
+        let failed = taken(&mut vault, day(1)).unwrap();
+        use_on(&mut vault, day(1), UsedFeature::Ai);
+        use_on(&mut vault, day(2), UsedFeature::Sftp);
+        put_back(&mut vault, day(1), failed).unwrap();
+        let next = taken(&mut vault, day(2)).unwrap();
+        assert_eq!(features(&next.report), Some(vec![UsedFeature::Ai]));
+
+        forget(&mut vault).unwrap();
+        put_back(&mut vault, day(2), next).unwrap();
+        assert_eq!(features(&report_on(&mut vault, day(2))), None);
     }
 
     #[test]
@@ -439,7 +499,7 @@ mod tests {
             used.ai_providers.insert("openai".into());
         })
         .unwrap();
-        let report = due(&mut vault, day(1), about()).unwrap().unwrap();
+        let report = report_on(&mut vault, day(1));
         let body = json!({
             "version": "0.9.4",
             "os": platform::platform_name(),
@@ -464,5 +524,21 @@ mod tests {
             let sent = send(&format!("{}/v1/report", server.uri()), &report, None).await;
             assert_eq!(sent.is_ok(), done, "{status}");
         }
+    }
+
+    #[tokio::test]
+    async fn only_a_report_that_never_arrived_goes_again() {
+        let mut vault = seen();
+        let report = report_on(&mut vault, day(0));
+        let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}/v1/report", server.local_addr().unwrap());
+        let (sent, ()) = tokio::join!(send(&endpoint, &report, None), async {
+            let (mut connection, _) = server.accept().await.unwrap();
+            let read = connection.read(&mut [0; 1024]).await.unwrap();
+            assert!(read > 0);
+        });
+        sent.unwrap();
+        drop(server);
+        send(&endpoint, &report, None).await.unwrap_err();
     }
 }

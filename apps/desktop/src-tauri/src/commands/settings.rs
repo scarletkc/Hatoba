@@ -156,10 +156,11 @@ pub async fn prefs_save(app: AppHandle, mut prefs: LocalPrefs) -> AppResult<()> 
         {
             let mut vault = state.vault();
             let json = merge_prefs(vault.local_prefs()?.as_deref(), &prefs)?;
-            vault.set_local_prefs(&json)?;
+            // First, so that a failure can't leave the statistics off with a record still kept.
             if !prefs.usage_statistics {
                 telemetry::forget(&mut vault)?;
             }
+            vault.set_local_prefs(&json)?;
             state.set_ui_zoom(prefs.ui_zoom);
         }
         lock::refresh_policy(&state);

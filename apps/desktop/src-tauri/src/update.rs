@@ -654,7 +654,7 @@ pub(crate) fn client(proxy: Option<reqwest::Proxy>) -> AppResult<reqwest::Client
 
 /// No HTTP answer at all (DNS, connection, TLS, timeout, a dropped download): the "offline"
 /// code that the sync transport also reports.
-pub(crate) fn unreachable(err: &reqwest::Error) -> AppError {
+fn unreachable(err: &reqwest::Error) -> AppError {
     tracing::info!("update: GitHub unreachable: {err}");
     let detail = if err.is_timeout() {
         "GitHub did not answer in time"

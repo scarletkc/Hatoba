@@ -21,7 +21,7 @@ Each of these services sees your IP address and handles what it receives under i
 
 ## Usage statistics
 
-The usage statistics help decide which systems and features to work on first, and are used for nothing else. Hatoba tells you about them before it keeps or sends any: until you close that notice, there are none.
+The usage statistics help decide which systems and features to work on first, and are used for nothing else. Hatoba tells you about them before it keeps or sends any: until you close that notice or use the switch in Settings, there are none.
 
 While you use Hatoba, it sends a report at most once a day, with:
 

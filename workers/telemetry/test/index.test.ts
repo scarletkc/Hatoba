@@ -108,7 +108,7 @@ describe("a report", () => {
   it("is refused when it isn't one", async () => {
     for (const body of ["", "{", "null", "[]", {}, { ...REPORT, version: "1.0" }, { ...REPORT, os: "plan9" }])
       expect(await send(body)).toBe(400);
-    expect(await send({ ...REPORT, padding: "x".repeat(5000) })).toBe(400);
+    expect(await send({ ...REPORT, padding: "é".repeat(2100) })).toBe(400);
     expect(await send(REPORT, { path: "/" })).toBe(404);
     expect(await send(REPORT, { method: "GET" })).toBe(405);
     expect(await days()).toEqual([]);
