@@ -40,6 +40,8 @@ pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
 CI runs these suites on pull requests, so locally run only the tests you added or edited, each by its own name.
 
+Don't write flaky tests: a test gives the same result on every run, on a slow machine too and while the other tests run beside it. So it waits for a condition instead of a fixed time, sets the clock and the random seed it depends on, and relies on nothing that another test can take, such as a port it has just closed.
+
 `hatoba-desktop` embeds the frontend build output at compile time, so build the frontend once before your first `cargo` command:
 
 ```sh

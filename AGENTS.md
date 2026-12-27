@@ -62,6 +62,7 @@ Stated only here, for the owner's sessions.
 - Still compile the Rust you changed, once, after your last edit: `cargo check -p <crate>`, with
   `--tests` when you changed test code that none of the tests you run compiles. The command for the
   bindings compiles too, so it takes the plain check's place when you run it.
+- Write no flaky tests: [what a test may rely on](docs/development.md#testing).
 - CI fails on stale TypeScript bindings and on a Worker change without a new Worker version:
   [bindings](docs/development.md#update-the-typescript-bindings),
   [Worker version](docs/development.md#raise-the-worker-version).
