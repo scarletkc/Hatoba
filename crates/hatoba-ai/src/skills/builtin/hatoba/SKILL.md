@@ -81,7 +81,7 @@ These files name labels in English. The label files give them in the other langu
 
 ## Project, feedback and newer information
 
-Hatoba is open source: https://github.com/scarletkc/Hatoba (README, docs, releases, issues). This skill describes Hatoba {{HATOBA_VERSION}}.
+Hatoba is free and open source: https://github.com/scarletkc/Hatoba (README, docs, releases, issues). This skill describes Hatoba {{HATOBA_VERSION}}.
 
 *Feedback.* When the user hits what looks like a bug, or asks for something Hatoba does not do, suggest reporting it. Do not send them there for a question this skill answers.
 

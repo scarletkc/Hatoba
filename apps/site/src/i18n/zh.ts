@@ -100,6 +100,7 @@ export const zh: Messages = {
     license: "Hatoba 以 MIT 许可证发布。",
   },
   download: {
+    official: "Hatoba 免费开源，官方渠道只有本页列出的下载方式和 GitHub Releases。",
     released: (version, date) => `版本 ${version}，发布于 ${date}。`,
     notes: "发布说明",
     preview: (version) => `${version} 预览版已经发布。`,
