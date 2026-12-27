@@ -185,13 +185,20 @@ fn on(prefs: &LocalPrefs) -> bool {
 }
 
 pub fn used(state: &AppState, feature: UsedFeature) {
-    note(state, move |used| {
+    note(state, By::User, move |used| {
         used.features.insert(feature);
     });
 }
 
+/// Sync also runs by itself while nobody is at the window.
+pub fn synced(state: &AppState) {
+    note(state, By::Itself, |used| {
+        used.features.insert(UsedFeature::Sync);
+    });
+}
+
 pub fn ai_used(state: &AppState, provider: String) {
-    note(state, move |used| {
+    note(state, By::User, move |used| {
         used.features.insert(UsedFeature::Ai);
         used.ai_providers.insert(provider);
     });
@@ -199,30 +206,47 @@ pub fn ai_used(state: &AppState, provider: String) {
 
 /// `os` is what the server names in its SSH identification string.
 pub fn ssh_used(state: &AppState, os: Option<ServerOs>) {
-    note(state, move |used| {
+    note(state, By::User, move |used| {
         used.features.insert(UsedFeature::Ssh);
         used.servers
             .insert(os.map_or(OTHER, ServerOs::as_str).to_owned());
     });
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum By {
+    User,
+    /// Counts on a day the user uses Hatoba, but makes no day one: it would take the place of the
+    /// last day of use before that was sent.
+    Itself,
+}
+
 /// In the background: the caller may hold the vault, or be about to answer the user.
-fn note(state: &AppState, add: impl FnOnce(&mut Used) + Send + 'static) {
+fn note(state: &AppState, by: By, add: impl FnOnce(&mut Used) + Send + 'static) {
     let vault = Arc::clone(&state.vault);
     tauri::async_runtime::spawn_blocking(move || {
-        if let Err(e) = add_to(&mut vault.lock_unpoisoned(), today(), add) {
+        if let Err(e) = add_to(&mut vault.lock_unpoisoned(), today(), by, add) {
             tracing::debug!("use not recorded for the statistics: {}", e.detail);
         }
     });
 }
 
-fn add_to(vault: &mut Vault, today: NaiveDate, add: impl FnOnce(&mut Used)) -> AppResult<()> {
+fn add_to(
+    vault: &mut Vault,
+    today: NaiveDate,
+    by: By,
+    add: impl FnOnce(&mut Used),
+) -> AppResult<()> {
     if !on(&prefs::read(vault)?) {
         return Ok(());
     }
     let stored = Record::read(vault)?;
     let mut record = stored.clone();
-    record.start_day(today);
+    if by == By::User {
+        record.start_day(today);
+    } else if record.day != Some(today) {
+        return Ok(());
+    }
     add(&mut record.used);
     if record == stored {
         return Ok(());
@@ -393,7 +417,7 @@ mod tests {
     }
 
     fn use_on(vault: &mut Vault, day: NaiveDate, feature: UsedFeature) {
-        add_to(vault, day, |used| {
+        add_to(vault, day, By::User, |used| {
             used.features.insert(feature);
         })
         .unwrap();
@@ -492,6 +516,24 @@ mod tests {
     }
 
     #[test]
+    fn a_day_with_only_sync_is_no_day_of_use() {
+        let mut vault = seen();
+        let sync_on = |vault: &mut Vault, day| {
+            add_to(vault, day, By::Itself, |used| {
+                used.features.insert(UsedFeature::Sync);
+            })
+            .unwrap();
+        };
+        use_on(&mut vault, day(0), UsedFeature::Sftp);
+        sync_on(&mut vault, day(0));
+        sync_on(&mut vault, day(1));
+        assert_eq!(
+            features(&report_on(&mut vault, day(2))),
+            Some(vec![UsedFeature::Sftp, UsedFeature::Sync])
+        );
+    }
+
+    #[test]
     fn a_device_in_use_before_the_statistics_is_not_new() {
         let mut vault = seen();
         for (n, range) in [
@@ -545,7 +587,7 @@ mod tests {
     #[tokio::test]
     async fn a_busy_worker_gets_the_report_again_and_a_refusal_ends_it() {
         let mut vault = seen();
-        add_to(&mut vault, day(0), |used| {
+        add_to(&mut vault, day(0), By::User, |used| {
             used.features.insert(UsedFeature::Ai);
             used.ai_providers.insert("openai".into());
         })

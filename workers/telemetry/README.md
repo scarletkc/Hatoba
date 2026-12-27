@@ -6,7 +6,7 @@ It keeps one row per day with the day's totals, and never a report by itself. Wh
 
 ## Test
 
-Run every command on this page in this directory (`workers/telemetry`). They need Node.js 22.13 or later.
+Run every command on this page in this directory (`workers/telemetry`). They need Node.js 24 or later, or 22.19 and later in version 22.
 
 ```sh
 npm install
