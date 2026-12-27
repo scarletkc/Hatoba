@@ -14,6 +14,7 @@ import {
 } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
+import { UsagePreviewLink } from "@/app/UsageNotice";
 import { formatDateTime, formatRelative, useT } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { CliActivity, CliCommandView, CloseAction, Language } from "@/ipc/types";
@@ -130,6 +131,23 @@ export function GeneralPane() {
             />
           </SettingRow>
         ))}
+      </Section>
+
+      <Section title={t("settings.section.privacy")}>
+        <SettingRow
+          label={t("settings.usage")}
+          hint={
+            <>
+              {t("settings.usage.hint")} <UsagePreviewLink />
+            </>
+          }
+        >
+          <Switch
+            label={t("settings.usage")}
+            checked={prefs.usage_statistics}
+            onChange={(usage_statistics) => setPrefs({ usage_statistics, usage_notice_seen: true })}
+          />
+        </SettingRow>
       </Section>
 
       <Group>

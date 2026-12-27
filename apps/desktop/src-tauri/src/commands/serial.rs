@@ -15,6 +15,7 @@ use crate::dto::{
 };
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::state::AppState;
+use crate::telemetry::{self, UsedFeature};
 use crate::terminal::TermFrame;
 
 const MAX_PORT_CHARS: usize = 255;
@@ -196,6 +197,7 @@ pub async fn serial_open(
         SerialSession::start(port)
     })?;
     tracing::info!("serial port opened");
+    telemetry::used(&state, UsedFeature::Serial);
     Ok(session_id)
 }
 

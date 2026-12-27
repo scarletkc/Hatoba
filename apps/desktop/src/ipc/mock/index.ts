@@ -37,7 +37,7 @@ import { version as appVersion } from "../../../package.json";
  *   ?manager=scoop | aur | other            (the package manager that installed Hatoba)
  *   ?deploy=fail | waiting | vault | foreign | nosub | accounts | permission | nobundle |
  *     signinwait | signinfail | nobrowser | expired | expiredrun
- *   ?star=due
+ *   ?star=due                               ?usage=due
  *   ?worker=available | required | custom | app   ?selfhost=on
  *   ?ssh=timeout | refused | dns | unreachable | auth_failed | disconnected |
  *     proxy_unreachable | proxy_auth | proxy
@@ -60,8 +60,8 @@ import { version as appVersion } from "../../../package.json";
  * deploy@10.0.0.5`. The `hatoba` command starts off; with `?cli=offpath`, its folder is not on
  * the PATH, as on Linux before the next sign-in. With `?platform=macos`, the page draws the
  * traffic lights where the native window has them. With `?star=due`, the star prompt's day has
- * passed, so it shows after the first connection. With `?close=prompt`, the window's close
- * button asks whether to minimize to the tray, once the window listens for it; with `?ai=running`
+ * passed, so it shows after the first connection. With `?usage=due`, the notice about the usage
+ * statistics shows. With `?close=prompt`, the window's close button asks whether to minimize to the tray, once the window listens for it; with `?ai=running`
  * too, it names the conversation that quitting would interrupt. Exit in the app menu asks about
  * such conversations and about edited files, and then does nothing. With `?pin`, a
  * PIN is set: `on` works until the app restarts, `persist` after one too. The mock's PIN is
@@ -120,6 +120,8 @@ export function createMockApi(): HatobaApi {
   };
   const lang = passedLocale();
   if (lang) state.prefs = { ...state.prefs, language: lang };
+  // Hidden unless asked for: the notice would lie over every page in the lower right corner.
+  state.prefs = { ...state.prefs, usage_notice_seen: VISITOR || q.get("usage") !== "due" };
   const storePrefs = () => {
     if (!VISITOR) localStorage.setItem("hatoba.mock.prefs", JSON.stringify(state.prefs));
   };

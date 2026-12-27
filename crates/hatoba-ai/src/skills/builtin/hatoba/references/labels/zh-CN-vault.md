@@ -142,6 +142,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Notifications | 通知 |
 | Command Line | 命令行 |
 | Host Monitoring | 主机监控 |
+| Privacy | 隐私 |
 | Language | 语言 |
 | System Default | 跟随系统 |
 | 简体中文 | 简体中文 |
@@ -162,6 +163,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | Recent use | 最近使用 |
 | Details | 详情 |
 | Refresh interval | 刷新间隔 |
+| Send usage statistics | 发送使用统计 |
+| View What’s Sent | 查看发送内容 |
 | Export Encrypted Backup | 导出加密备份 |
 | Export | 导出 |
 

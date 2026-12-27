@@ -44,6 +44,34 @@ fn computer_name() -> Option<String> {
     None
 }
 
+/// Windows numbers both 10 and 11 as 10.0, which leaves the build to tell them apart.
+#[cfg(windows)]
+pub fn os_major_version() -> Option<String> {
+    let version = if super::native_menu::windows_build() >= 22000 {
+        "11"
+    } else {
+        "10"
+    };
+    Some(version.to_owned())
+}
+
+#[cfg(target_os = "macos")]
+pub fn os_major_version() -> Option<String> {
+    let out = std::process::Command::new("/usr/bin/sw_vers")
+        .arg("-productVersion")
+        .output()
+        .ok()?;
+    let version = String::from_utf8_lossy(&out.stdout);
+    let major = version.trim().split('.').next()?;
+    (!major.is_empty()).then(|| major.to_owned())
+}
+
+/// Distributions number their versions apart, so a number alone says nothing.
+#[cfg(target_os = "linux")]
+pub fn os_major_version() -> Option<String> {
+    None
+}
+
 /// macOS asks the system, because a Finder-launched app has no `LANG` or `LC_ALL`.
 pub fn locale() -> String {
     first_non_blank([preferred_language(), env_locale()])

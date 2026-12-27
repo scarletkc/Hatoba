@@ -8,7 +8,7 @@ use crate::dto::{
 };
 use crate::error::{AppError, AppResult};
 use crate::state::{AppState, blocking, now_ms};
-use crate::{lock, sync};
+use crate::{lock, sync, telemetry};
 
 /// Keys that builds before the terminal behaviour was synced kept in `local_prefs`.
 const LEGACY_RIGHT_CLICK: &str = "right_click";
@@ -157,6 +157,9 @@ pub async fn prefs_save(app: AppHandle, mut prefs: LocalPrefs) -> AppResult<()> 
             let mut vault = state.vault();
             let json = merge_prefs(vault.local_prefs()?.as_deref(), &prefs)?;
             vault.set_local_prefs(&json)?;
+            if !prefs.usage_statistics {
+                telemetry::forget(&mut vault)?;
+            }
             state.set_ui_zoom(prefs.ui_zoom);
         }
         lock::refresh_policy(&state);

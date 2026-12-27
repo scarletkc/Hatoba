@@ -14,6 +14,7 @@ import { SessionDialogs } from "@/features/terminal/SessionDialogs";
 import { TerminalView } from "@/features/terminal/TerminalView";
 import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
+import { useActivity } from "@/lib/activity";
 import { lazyModule, useLazyModule, type LazyModule } from "@/lib/lazyModule";
 import { startForwardListeners } from "@/session/forwards";
 import { CornerCards } from "./CornerCards";
@@ -27,6 +28,7 @@ import { Sidebar } from "./Sidebar";
 import { useSidebarAutoFold, useSidebarMode, useSidebarWidth } from "./sidebarLayout";
 import { useApp, type Page } from "./store";
 import { useTabs } from "./tabs";
+import { useUsageReports } from "./telemetry";
 import { TitleBar } from "./TitleBar";
 import { useAutoUpdateCheck } from "./update";
 import { UpdateDialog } from "./UpdateDialog";
@@ -63,7 +65,8 @@ export function WorkspaceMain() {
 
   useAiLifecycle();
   useFeedMenuBar();
-  useActivityPing(unlocked);
+  useActivity(unlocked, 20_000, () => void api.activity_ping().catch(() => {}));
+  useUsageReports(unlocked);
   useAutoUpdateCheck(unlocked);
   useLaunches(unlocked);
   usePrewarm(unlocked);
@@ -247,25 +250,4 @@ function usePrewarm(unlocked: boolean) {
     const handle = window.requestIdleCallback(warmAll, { timeout: 5000 });
     return () => window.cancelIdleCallback(handle);
   }, [unlocked]);
-}
-
-function useActivityPing(enabled: boolean) {
-  const last = useRef(0);
-  useEffect(() => {
-    if (!enabled) return;
-    const ping = () => {
-      const now = Date.now();
-      if (now - last.current < 20_000) return;
-      last.current = now;
-      void api.activity_ping().catch(() => {});
-    };
-    window.addEventListener("keydown", ping, true);
-    window.addEventListener("mousedown", ping, true);
-    window.addEventListener("wheel", ping, { capture: true, passive: true });
-    return () => {
-      window.removeEventListener("keydown", ping, true);
-      window.removeEventListener("mousedown", ping, true);
-      window.removeEventListener("wheel", ping, true);
-    };
-  }, [enabled]);
 }

@@ -41,6 +41,10 @@
   color: var(--green);
 }
 
+.accent {
+  color: var(--accent);
+}
+
 .title {
   flex: 1;
   min-width: 0;
@@ -52,6 +56,10 @@
   margin: 6px 0 0;
   color: var(--fg2);
   line-height: 1.45;
+}
+
+.link {
+  margin-top: 6px;
 }
 
 .actions {

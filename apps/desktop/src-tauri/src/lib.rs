@@ -27,6 +27,7 @@ mod ssh;
 mod ssh_agent;
 mod state;
 mod sync;
+mod telemetry;
 mod terminal;
 mod tray;
 mod update;
@@ -35,7 +36,8 @@ use commands::{
     ai as ai_cmd, allowances, app, cli, dashboard as dashboard_cmd, deploy as deploy_cmd, forwards,
     history, hosts, import as import_cmd, keys, local as local_cmd, mcp as mcp_cmd,
     memory as memory_cmd, proxies, quick, serial as serial_cmd, settings, sftp, skills, snippets,
-    ssh as ssh_cmd, sync as sync_cmd, telnet as telnet_cmd, terminal as terminal_cmd, vault,
+    ssh as ssh_cmd, sync as sync_cmd, telemetry as telemetry_cmd, telnet as telnet_cmd,
+    terminal as terminal_cmd, vault,
 };
 // `crate::error`: `AppError`, which every command returns, is in a crate the assistant's shares.
 use hatoba_ipc::error;
@@ -237,6 +239,10 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             settings::autostart_set,
             settings::star_prompt_get,
             settings::star_prompt_done,
+            telemetry_cmd::telemetry_used,
+            telemetry_cmd::telemetry_ai_used,
+            telemetry_cmd::telemetry_report,
+            telemetry_cmd::telemetry_preview,
             history::command_history_list,
             history::command_history_add,
             history::command_history_remove,

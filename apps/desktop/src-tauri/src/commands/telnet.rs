@@ -17,6 +17,7 @@ use crate::device::{self, DeviceEvent};
 use crate::dto::{LocalOpenOptions, TelnetHostInput, TelnetHostView};
 use crate::error::{AppError, AppResult, SshErrorKind};
 use crate::state::AppState;
+use crate::telemetry::{self, UsedFeature};
 use crate::terminal::{TermFrame, clamp_size};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -220,6 +221,7 @@ async fn open(
         TelnetSession::start(stream, cols, rows, negotiate, login)
     })?;
     tracing::info!("telnet connected");
+    telemetry::used(state, UsedFeature::Telnet);
     Ok(session_id)
 }
 

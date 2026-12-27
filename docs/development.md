@@ -108,6 +108,10 @@ SETUP_TOKEN=local-setup-token-0123456789 npm run start:server
 
 `docker build -t hatoba-sync .` builds its image.
 
+### Statistics Worker
+
+`workers/telemetry` counts the [usage statistics](../PRIVACY.md#usage-statistics), in the project's own Cloudflare account. Its [README](../workers/telemetry/README.md) covers testing, deploying, and reading them. Development builds send none.
+
 ### In-app deployment
 
 `pnpm tauri build` packages the Worker for [in-app deployment](hatoba-spec.md#67-in-app-deployment) with `scripts/worker/bundle.mjs`, and `build.rs` embeds the package. Other builds, such as `pnpm tauri dev` and `cargo test`, embed the package from the last run of `pnpm worker:bundle`, and without one the deploy commands report that the build has no Worker bundle. Run it again after changing the Worker. `pnpm worker:bundle --no-install` skips `npm ci` and uses the dependencies already installed in `workers/sync`.

@@ -142,6 +142,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Notifications | 通知 |
 | Command Line | 命令列 |
 | Host Monitoring | 主機監控 |
+| Privacy | 隱私權 |
 | Language | 語言 |
 | System Default | 跟隨系統 |
 | 简体中文 | 简体中文 |
@@ -162,6 +163,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | Recent use | 最近使用 |
 | Details | 詳細資訊 |
 | Refresh interval | 重新整理間隔 |
+| Send usage statistics | 傳送使用統計 |
+| View What’s Sent | 檢視傳送內容 |
 | Export Encrypted Backup | 匯出加密備份 |
 | Export | 匯出 |
 

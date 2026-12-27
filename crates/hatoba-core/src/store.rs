@@ -1,5 +1,6 @@
 //! The database holds only ciphertext (plus a few non-secret counters, the opaque `local_prefs`,
-//! `star_prompt` and `mcp_device_state` strings, and the ids that key the file snapshots).
+//! `star_prompt`, `telemetry` and `mcp_device_state` strings, and the ids that key the file
+//! snapshots).
 //! `secure_delete` is on so freed pages do not keep old rows around.
 
 use std::collections::HashMap;
@@ -38,6 +39,7 @@ pub mod meta {
     pub const UNLOCK_LAST_FAILURE_AT: &str = "unlock_last_failure_at";
     pub const LOCAL_PREFS: &str = "local_prefs";
     pub const STAR_PROMPT: &str = "star_prompt";
+    pub const TELEMETRY: &str = "telemetry";
     /// Opaque plaintext JSON of the device-local MCP server state. Never holds a secret.
     pub const MCP_DEVICE_STATE: &str = "mcp_device_state";
     /// Envelope JSON: `recovery_auth` sealed under the vault key, so sync setup can upload it.

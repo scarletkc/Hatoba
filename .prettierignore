@@ -4,5 +4,6 @@
 # Generated
 pnpm-lock.yaml
 workers/sync/package-lock.json
+workers/telemetry/package-lock.json
 apps/desktop/src/ipc/bindings.ts
 crates/hatoba-ai/src/models/models-dev.json

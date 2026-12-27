@@ -10,13 +10,16 @@ export function CornerCard({
   tone,
   title,
   body,
+  link,
   actions,
   onClose,
 }: {
   icon: string;
-  tone: "orange" | "green";
+  tone: "orange" | "green" | "accent";
   title: string;
   body?: string;
+  /** Leads to more than the body says. */
+  link?: ReactNode;
   actions: ReactNode;
   onClose: () => void;
 }) {
@@ -35,6 +38,7 @@ export function CornerCard({
           <WordBreaks>{body}</WordBreaks>
         </p>
       )}
+      {link && <div className={s.link}>{link}</div>}
       <div className={s.actions}>{actions}</div>
     </section>
   );

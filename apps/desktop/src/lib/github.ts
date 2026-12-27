@@ -1,6 +1,7 @@
 import type { AppInfo } from "@/ipc/types";
 
 export const REPO_URL = "https://github.com/scarletkc/Hatoba";
+export const PRIVACY_URL = `${REPO_URL}/blob/main/PRIVACY.md`;
 export const WEBSITE_URL = "https://hatoba.fog.moe";
 
 const OS_NAMES: Partial<Record<AppInfo["platform"], string>> = { windows: "Windows", macos: "macOS", linux: "Linux" };

@@ -142,6 +142,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Notifications | 通知 |
 | Command Line | コマンドライン |
 | Host Monitoring | ホストの監視 |
+| Privacy | プライバシー |
 | Language | 言語 |
 | System Default | システムの設定 |
 | 简体中文 | 简体中文 |
@@ -162,6 +163,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Recent use | 最近の利用 |
 | Details | 詳細 |
 | Refresh interval | 更新間隔 |
+| Send usage statistics | 使用統計を送信 |
+| View What’s Sent | 送信内容を表示 |
 | Export Encrypted Backup | 暗号化バックアップをエクスポート |
 | Export | エクスポート |
 

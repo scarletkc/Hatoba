@@ -1,0 +1,36 @@
+{
+  "os": ["windows", "macos", "linux"],
+  "arch": ["x86_64", "aarch64"],
+  "install": ["nsis", "scoop", "aur", "deb", "appimage", "app", "package_manager"],
+  "language": ["zh-CN", "zh-TW", "en", "ja"],
+  "features": [
+    "ssh",
+    "telnet",
+    "serial",
+    "local_terminal",
+    "sftp",
+    "port_forwarding",
+    "snippets",
+    "ai",
+    "mcp",
+    "sync",
+    "command"
+  ],
+  "ai_providers": [
+    "anthropic",
+    "openai",
+    "googlegemini",
+    "spacexsi",
+    "openrouter",
+    "deepseek",
+    "mistralai",
+    "zdotai",
+    "moonshotai",
+    "alibabacloud",
+    "kimi",
+    "ollama",
+    "lmstudio",
+    "other"
+  ],
+  "servers": ["ubuntu", "debian", "raspbian", "freebsd", "netbsd", "windows", "other"]
+}

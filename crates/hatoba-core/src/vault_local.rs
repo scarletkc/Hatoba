@@ -130,6 +130,16 @@ impl Vault {
     }
 
     /// Plaintext JSON owned by the shell. Works while locked.
+    pub fn telemetry(&self) -> Result<Option<String>> {
+        self.store.get_meta(meta::TELEMETRY)
+    }
+
+    /// Works while locked. Must not contain secrets or name hosts.
+    pub fn set_telemetry(&mut self, json: &str) -> Result<()> {
+        self.store.set_meta(meta::TELEMETRY, json)
+    }
+
+    /// Plaintext JSON owned by the shell. Works while locked.
     pub fn mcp_device_state(&self) -> Result<Option<String>> {
         self.store.get_meta(meta::MCP_DEVICE_STATE)
     }

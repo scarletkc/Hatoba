@@ -131,6 +131,10 @@ pub struct LocalPrefs {
     /// Download the release a check finds and install it when the user quits. Counts only while
     /// `auto_update_check` is on.
     pub auto_update_install: bool,
+    /// Send usage statistics (PRIVACY.md). Counts only once `usage_notice_seen` is on.
+    pub usage_statistics: bool,
+    /// The user has closed the notice about the usage statistics, or set their switch.
+    pub usage_notice_seen: bool,
     /// The permission mode new conversations start in on this device.
     pub ai_permission_mode: AiPermissionMode,
     /// The user confirmed the first switch to bypass on this device.
@@ -198,6 +202,8 @@ impl Default for LocalPrefs {
             host_probe: true,
             auto_update_check: true,
             auto_update_install: true,
+            usage_statistics: true,
+            usage_notice_seen: false,
             ai_permission_mode: AiPermissionMode::Manual,
             ai_bypass_confirmed: false,
             ai_notifications: true,
@@ -227,6 +233,15 @@ impl Default for LocalPrefs {
             sftp_panel_width: 360,
         }
     }
+}
+
+/// What a report of the usage statistics takes from the page.
+#[derive(Debug, Clone, Deserialize, Type)]
+pub struct TelemetryLocale {
+    /// The interface's, also when the preference is the system's.
+    pub language: String,
+    /// The first language of the system, without its region, and with the script for Chinese.
+    pub system_language: String,
 }
 
 /// Also sent as `window://zoom` when the window moves to a screen that changes it.
