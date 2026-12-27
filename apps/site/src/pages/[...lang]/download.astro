@@ -42,7 +42,7 @@ const storeBadge = (theme: "dark" | "light") =>
 >
   <NightBand class="head" sea="20px">
     <div class="container">
-      <SectionHeader as="h1" title={t.meta.downloadTitle}>
+      <SectionHeader as="h1" title={t.meta.downloadTitle} lead={t.download.official}>
         <p class="released">
           {t.download.released(release.version, formatDate(locale, release.publishedAt))}
           <a href={release.url}>{t.download.notes}</a>

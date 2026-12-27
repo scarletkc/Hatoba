@@ -100,6 +100,7 @@ export const zhTW: Messages = {
     license: "Hatoba 以 MIT 授權條款發布。",
   },
   download: {
+    official: "Hatoba 免費開源，官方管道只有本頁列出的下載方式和 GitHub Releases。",
     released: (version, date) => `版本 ${version}，發布於 ${date}。`,
     notes: "版本說明",
     preview: (version) => `${version} 預覽版已經發布。`,

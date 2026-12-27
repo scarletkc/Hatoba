@@ -103,6 +103,7 @@ export function AboutPane() {
         >
           {t("settings.about.version", { version })}
         </LinkButton>
+        <p className={s.free}>{t("settings.about.free")}</p>
       </div>
 
       <Group>

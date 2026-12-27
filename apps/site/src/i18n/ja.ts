@@ -104,6 +104,8 @@ export const ja: Messages = {
     license: "Hatoba は MIT ライセンスで公開しています。",
   },
   download: {
+    official:
+      "Hatoba は無料のオープンソースです。公式のダウンロード先は、このページに載せているものと GitHub Releases だけです。",
     released: (version, date) => `バージョン ${version}（${date} リリース）`,
     notes: "リリースノート",
     preview: (version) => `バージョン ${version} のプレビュー版も公開しています。`,
