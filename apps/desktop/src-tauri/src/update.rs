@@ -938,14 +938,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_unreachable_endpoint_is_offline() {
-        // A port that nothing listens on (wiremock keeps a dropped server listening for reuse).
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
-        let endpoint = format!("http://127.0.0.1:{port}/latest.json");
-        let err = check_endpoint(&endpoint, &Updates::default())
+        let err = check_endpoint("http://127.0.0.1:1/latest.json", &Updates::default())
             .await
             .unwrap_err();
         assert_eq!(err.code, ErrorCode::SyncOffline);

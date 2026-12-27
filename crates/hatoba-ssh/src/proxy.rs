@@ -738,16 +738,11 @@ mod tests {
 
     #[tokio::test]
     async fn unreachable_proxy_is_its_own_kind() {
-        // A port that was free a moment ago: the connection is refused.
-        let port = {
-            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            listener.local_addr().unwrap().port()
-        };
-        let proxy = ProxyConfig::new(ProxyKind::Socks5, "127.0.0.1", port);
+        let proxy = ProxyConfig::new(ProxyKind::Socks5, "127.0.0.1", 1);
         let err = open_tunnel(&proxy, "example.com", 22, &ConnectClock::new())
             .await
             .unwrap_err();
         assert_eq!(err.kind, SshErrorKind::ProxyUnreachable, "{err}");
-        assert!(err.message.contains(&format!("127.0.0.1:{port}")), "{err}");
+        assert!(err.message.contains("127.0.0.1:1"), "{err}");
     }
 }

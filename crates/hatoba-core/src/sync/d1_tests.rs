@@ -923,16 +923,8 @@ async fn push_fails_when_a_batch_statement_failed() {
 
 #[tokio::test]
 async fn offline_is_reported() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    drop(listener);
-    let b = D1Backend::with_base_url(
-        &format!("http://127.0.0.1:{port}/client/v4"),
-        ACCOUNT,
-        DATABASE,
-        TOKEN,
-    )
-    .unwrap();
+    let b =
+        D1Backend::with_base_url("http://127.0.0.1:1/client/v4", ACCOUNT, DATABASE, TOKEN).unwrap();
     assert!(matches!(b.health().await, Err(Error::Offline)));
 }
 
