@@ -256,7 +256,7 @@ pub async fn star_prompt_done(state: State<'_, AppState>) -> AppResult<()> {
         .await
 }
 
-fn load_star_prompt(vault: &mut Vault) -> AppResult<StarPrompt> {
+pub(crate) fn load_star_prompt(vault: &mut Vault) -> AppResult<StarPrompt> {
     if let Some(prompt) = vault
         .star_prompt()?
         .and_then(|j| serde_json::from_str(&j).ok())

@@ -28,6 +28,7 @@ While you use Hatoba, it sends a report at most once a day, with:
 - Hatoba's version and how it was installed, such as by the installer or a package manager
 - the operating system and its version, such as Windows 11, macOS 26, or Ubuntu 24.04, and the processor type; a Linux distribution that isn't a common one is only called "other"
 - the language Hatoba is shown in, and the system's language without its region
+- roughly how long Hatoba has been in use on this computer: under a week, under a month, under six months, or longer
 - whether this is the first report of the week or the month from this computer
 - for the last day you used Hatoba before that: which features you used, such as SFTP or port forwarding; the AI providers you used, by name only if Hatoba has a template for them; and the names of the operating systems of the servers you connected to over SSH, such as Ubuntu, without their versions or how many there were
 

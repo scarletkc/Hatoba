@@ -15,6 +15,7 @@ const REPORT = {
   install: "nsis",
   language: "zh-CN",
   system_language: "zh-Hans",
+  in_use_for: "under_a_month",
   first_this_week: true,
   first_this_month: false,
   last_day_used: { features: ["ssh", "ai"], ai_providers: ["openai"], servers: ["ubuntu"] },
@@ -66,6 +67,7 @@ describe("a report", () => {
           "arch/x86_64": 2,
           "install/nsis": 2,
           "language/zh-CN": 2,
+          "in_use_for/under_a_month": 2,
           "system_language/zh-Hans": 2,
           first_this_week: 1,
           last_day_used: 1,
@@ -81,7 +83,7 @@ describe("a report", () => {
   it("writes one row, also with every value in it", async () => {
     const { features, ai_providers, servers } = values;
     const keys = counters({ ...REPORT, first_this_month: true, last_day_used: { features, ai_providers, servers } });
-    expect(keys).toHaveLength(9 + features.length + ai_providers.length + servers.length);
+    expect(keys).toHaveLength(10 + features.length + ai_providers.length + servers.length);
     expect((await count(env.DB, keys!, today())).meta.rows_written).toBe(1);
     expect((await count(env.DB, keys!, today())).meta.rows_written).toBe(1);
   });
@@ -100,6 +102,7 @@ describe("a report", () => {
       "os/windows 11",
       "install/nsis",
       "language/zh-CN",
+      "in_use_for/under_a_month",
       "first_this_week",
       "last_day_used",
       "feature/ssh",

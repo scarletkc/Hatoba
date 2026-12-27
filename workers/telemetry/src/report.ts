@@ -10,6 +10,7 @@ interface Report {
   install: string;
   language: string;
   system_language: string;
+  in_use_for: string;
   first_this_week: boolean;
   first_this_month: boolean;
   last_day_used: { features: string[]; ai_providers: string[]; servers: string[] } | null;
@@ -46,7 +47,7 @@ export function counters(body: unknown): string[] | null {
   const named = system(report);
   if (named) keys.push(`os/${named}`);
   if (matches(SYSTEM_LANGUAGE, report.system_language)) keys.push(`system_language/${report.system_language}`);
-  for (const name of ["arch", "install", "language"] as const)
+  for (const name of ["arch", "install", "language", "in_use_for"] as const)
     if (known(values[name], report[name])) keys.push(`${name}/${report[name]}`);
   if (report.first_this_week === true) keys.push("first_this_week");
   if (report.first_this_month === true) keys.push("first_this_month");

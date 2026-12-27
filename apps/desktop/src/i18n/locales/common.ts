@@ -114,7 +114,7 @@ export default defineMessages({
     "sidebar.star.report": "反馈问题",
     "usage.notice.title": "Hatoba 会发送使用统计",
     "usage.notice.body":
-      "每天最多一次，帮助决定先做哪些系统和功能。包括版本、系统和语言、用过的功能、AI 服务商，以及连接过的服务器系统名（如 Ubuntu）。不含服务器地址、命令和对话内容，也没有能认出你的 ID。",
+      "每天最多一次，帮助决定先做哪些系统和功能。包括版本、系统和语言、大致装了多久、用过的功能、AI 服务商，以及连接过的服务器系统名（如 Ubuntu）。不含服务器地址、命令和对话内容，也没有能认出你的 ID。",
     "usage.notice.ok": "知道了",
     "usage.notice.off": "关闭统计",
     "usage.preview.open": "查看发送内容",
@@ -372,7 +372,7 @@ export default defineMessages({
     "sidebar.star.report": "Report a Problem",
     "usage.notice.title": "Hatoba sends usage statistics",
     "usage.notice.body":
-      "At most once a day, to help decide which systems and features come first. They cover the version, your system and language, the features and AI providers you use, and the system names of servers you connect to, such as Ubuntu. They hold no server addresses, commands or conversations, and no ID that could identify you.",
+      "At most once a day, to help decide which systems and features come first. They cover the version, your system and language, roughly how long you’ve had Hatoba, the features and AI providers you use, and the system names of servers you connect to, such as Ubuntu. They hold no server addresses, commands or conversations, and no ID that could identify you.",
     "usage.notice.ok": "Got It",
     "usage.notice.off": "Turn Off",
     "usage.preview.open": "View What’s Sent",
@@ -654,7 +654,7 @@ export default defineMessages({
     "sidebar.star.report": "問題を報告",
     "usage.notice.title": "Hatoba は使用統計を送信します",
     "usage.notice.body":
-      "送信は 1 日 1 回までで、優先するシステムや機能を決めるために使います。バージョン、システムと言語、使った機能、AI プロバイダー、接続したサーバーのシステム名（Ubuntu など）が含まれます。サーバーのアドレス、コマンド、会話の内容や、個人を特定できる ID は含まれません。",
+      "送信は 1 日 1 回までで、優先するシステムや機能を決めるために使います。バージョン、システムと言語、使い始めてからのおおよその期間、使った機能、AI プロバイダー、接続したサーバーのシステム名（Ubuntu など）が含まれます。サーバーのアドレス、コマンド、会話の内容や、個人を特定できる ID は含まれません。",
     "usage.notice.ok": "OK",
     "usage.notice.off": "オフにする",
     "usage.preview.open": "送信内容を表示",
@@ -934,7 +934,7 @@ export default defineMessages({
     "sidebar.star.report": "回報問題",
     "usage.notice.title": "Hatoba 會傳送使用統計",
     "usage.notice.body":
-      "每天最多一次，用來決定先做哪些系統和功能。包括版本、系統和語言、用過的功能、AI 供應商，以及連線過的伺服器系統名稱（如 Ubuntu）。不含伺服器位址、命令和對話內容，也沒有能認出你的 ID。",
+      "每天最多一次，用來決定先做哪些系統和功能。包括版本、系統和語言、大致安裝了多久、用過的功能、AI 供應商，以及連線過的伺服器系統名稱（如 Ubuntu）。不含伺服器位址、命令和對話內容，也沒有能認出你的 ID。",
     "usage.notice.ok": "知道了",
     "usage.notice.off": "關閉統計",
     "usage.preview.open": "檢視傳送內容",

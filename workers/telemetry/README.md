@@ -41,6 +41,7 @@ npm run stats -- --days 30
 ```
 
 - **Devices per day, week, and month** are the reports of a day, and the reports of a week or month that say they are the first.
+- **Everything a report says of its device**, such as its system or how long Hatoba has been in use there, counts reports. Over several days, a device used every day weighs more than one used once.
 - **Features, AI providers, and server systems** count days of use, not how often something was used that day.
 
 ## Limits

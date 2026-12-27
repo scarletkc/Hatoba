@@ -622,6 +622,7 @@ export const USAGE_REPORT = {
   install: "nsis",
   language: "en",
   system_language: "en",
+  in_use_for: "under_6_months",
   first_this_week: false,
   first_this_month: false,
   last_day_used: { features: ["ssh", "sftp", "ai"], ai_providers: ["anthropic"], servers: ["ubuntu", "other"] },

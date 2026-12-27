@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use chrono::{Datelike, Days, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
 use hatoba_core::vault::Vault;
 use hatoba_ssh::ServerOs;
 use reqwest::StatusCode;
@@ -14,6 +14,7 @@ use specta::Type;
 use tauri::utils::config::BundleType;
 use tauri::{AppHandle, Runtime};
 
+use crate::commands::settings::load_star_prompt;
 use crate::dto::{LocalPrefs, PackageManager, TelemetryLocale};
 use crate::error::{AppError, AppResult};
 use crate::state::{AppState, MutexExt};
@@ -70,6 +71,7 @@ struct Report {
     install: Option<&'static str>,
     language: String,
     system_language: String,
+    in_use_for: &'static str,
     first_this_week: bool,
     first_this_month: bool,
     last_day_used: Option<Used>,
@@ -98,7 +100,7 @@ impl Record {
         self.day = Some(today);
     }
 
-    fn report(&self, today: NaiveDate, about: About) -> Report {
+    fn report(&self, today: NaiveDate, first_used: NaiveDate, about: About) -> Report {
         let month = |d: NaiveDate| (d.year(), d.month());
         let system = platform::system::os_version();
         Report {
@@ -110,6 +112,7 @@ impl Record {
             install: about.install,
             language: about.locale.language,
             system_language: about.locale.system_language,
+            in_use_for: in_use_for(first_used, today),
             first_this_week: self
                 .sent_on
                 .is_none_or(|d| d.iso_week() != today.iso_week()),
@@ -153,6 +156,23 @@ fn install_channel<R: Runtime>(app: &AppHandle<R>) -> Option<&'static str> {
         BundleType::AppImage => Some("appimage"),
         BundleType::App => Some("app"),
         _ => None,
+    }
+}
+
+/// The day from which the star prompt waits. Every release so far has kept it, so a device that had
+/// Hatoba before the statistics doesn't count as new. It is not synced: each device has its own.
+fn first_used(vault: &mut Vault) -> AppResult<NaiveDate> {
+    let at = load_star_prompt(vault)?.first_seen_at;
+    Ok(DateTime::from_timestamp_millis(at).map_or_else(today, |at| at.date_naive()))
+}
+
+/// Coarse, so that it says whether new users stay and not when someone started.
+fn in_use_for(first_used: NaiveDate, today: NaiveDate) -> &'static str {
+    match (today - first_used).num_days() {
+        ..7 => "under_a_week",
+        7..30 => "under_a_month",
+        30..180 => "under_6_months",
+        180.. => "over_6_months",
     }
 }
 
@@ -263,7 +283,7 @@ fn take(vault: &mut Vault, today: NaiveDate, about: About) -> AppResult<Option<T
         return Ok(None);
     }
     record.start_day(today);
-    let report = record.report(today, about);
+    let report = record.report(today, first_used(vault)?, about);
     let sent_before = record.sent_on.replace(today);
     record.before = None;
     record.write(vault)?;
@@ -327,7 +347,7 @@ pub async fn preview(app: &AppHandle, locale: TelemetryLocale) -> AppResult<Stri
                 today
             };
             record.start_day(day);
-            serde_json::to_string_pretty(&record.report(day, about))
+            serde_json::to_string_pretty(&record.report(day, first_used(v)?, about))
                 .map_err(|e| AppError::internal(e.to_string()))
         })
         .await
@@ -354,7 +374,11 @@ mod tests {
     }
 
     fn seen() -> Vault {
-        vault(json!({"usage_notice_seen": true}))
+        let mut vault = vault(json!({"usage_notice_seen": true}));
+        let first_seen_at = day(0).and_time(chrono::NaiveTime::MIN).and_utc();
+        let prompt = json!({"first_seen_at": first_seen_at.timestamp_millis(), "done": false});
+        vault.set_star_prompt(&prompt.to_string()).unwrap();
+        vault
     }
 
     fn about() -> About {
@@ -468,6 +492,22 @@ mod tests {
     }
 
     #[test]
+    fn a_device_in_use_before_the_statistics_is_not_new() {
+        let mut vault = seen();
+        for (n, range) in [
+            (0, "under_a_week"),
+            (6, "under_a_week"),
+            (7, "under_a_month"),
+            (29, "under_a_month"),
+            (30, "under_6_months"),
+            (179, "under_6_months"),
+            (180, "over_6_months"),
+        ] {
+            assert_eq!(report_on(&mut vault, day(n)).in_use_for, range, "{n}");
+        }
+    }
+
+    #[test]
     fn the_worker_counts_every_value_the_app_sends() {
         let values: Value = serde_json::from_str(include_str!(
             "../../../../workers/telemetry/src/values.json"
@@ -486,6 +526,9 @@ mod tests {
         }
         listed("distributions", OTHER);
         listed("arch", std::env::consts::ARCH);
+        for days in [0, 7, 30, 180] {
+            listed("in_use_for", in_use_for(day(0), day(days)));
+        }
         listed("servers", OTHER);
         for os in [
             ServerOs::Ubuntu,
@@ -518,6 +561,7 @@ mod tests {
             "install": "nsis",
             "language": "en",
             "system_language": "ko",
+            "in_use_for": "under_a_week",
             "first_this_week": true,
             "first_this_month": true,
             "last_day_used": {"features": ["ai"], "ai_providers": ["openai"], "servers": []},
