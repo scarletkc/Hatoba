@@ -21,8 +21,10 @@ issue, screenshots, branch names, and a change that keeps to its issue.
 - Never edit an existing migration, and never change the app version outside a
   [release](docs/releasing.md): [CONTRIBUTING.md](CONTRIBUTING.md#open-a-pull-request).
 - Stated only here: no `Co-authored-by` trailer that credits a coding agent, in a commit or a pull
-  request body. A squash merge copies those trailers from the branch's commits into the commit on
-  `main`.
+  request body, and no commit with an agent as its author. A squash merge copies those trailers from
+  the branch's commits into the commit on `main`, and adds one for each author of those commits.
+  Where git's own identity is the agent's, as in a cloud session, commit with `--author` set to the
+  person you work for, and check `git log --format='%an <%ae>' origin/main..` before you push.
 
 ## Guides by task
 
