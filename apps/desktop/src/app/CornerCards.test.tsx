@@ -158,7 +158,7 @@ describe("CornerCards", () => {
       backend.answer = async () => notice;
       backend.saved = [];
       const page = await show({ told: false });
-      expect(title(page)).toBe("Hatoba sends usage statistics");
+      expect(title(page)).toBe("Help Improve Hatoba");
       expect(page.querySelectorAll("section")).toHaveLength(1);
       await press(page, button);
       expect(backend.saved).toEqual([expect.objectContaining({ usage_statistics: true, usage_notice_seen: true })]);
@@ -180,6 +180,14 @@ describe("CornerCards", () => {
     const page = await show({ told: false });
     await press(page, "View What’s Sent");
     expect(document.querySelector("pre")!.textContent).toBe('{"version": "0.10.0"}');
+    await press(document.body, "Client Source");
+    await press(document.body, "Server Source");
+    await press(document.body, "Privacy Policy");
+    expect(backend.opened).toEqual([
+      "https://github.com/scarletkc/Hatoba/blob/main/apps/desktop/src-tauri/src/telemetry.rs",
+      "https://github.com/scarletkc/Hatoba/tree/main/workers/telemetry",
+      "https://github.com/scarletkc/Hatoba/blob/main/PRIVACY.md",
+    ]);
     expect(backend.saved).toEqual([]);
   });
 

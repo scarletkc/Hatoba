@@ -164,7 +164,11 @@ The labels that these files name in English, as the interface shows them in Simp
 | Details | 详情 |
 | Refresh interval | 刷新间隔 |
 | Send usage statistics | 发送使用统计 |
+| Help Improve Hatoba | 帮助改进 Hatoba |
 | View What’s Sent | 查看发送内容 |
+| Client Source | 客户端源码 |
+| Server Source | 服务端源码 |
+| Privacy Policy | 隐私政策 |
 | Export Encrypted Backup | 导出加密备份 |
 | Export | 导出 |
 

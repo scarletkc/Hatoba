@@ -4,7 +4,7 @@ import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { LocalPrefs } from "@/ipc/types";
 import { openExternal } from "@/lib/external";
-import { PRIVACY_URL } from "@/lib/github";
+import { PRIVACY_URL, USAGE_CLIENT_URL, USAGE_SERVER_URL } from "@/lib/github";
 import { TextSheet } from "@/lib/TextSheet";
 import { CornerCard } from "./CornerCard";
 import { errorMessage } from "./errors";
@@ -76,9 +76,17 @@ function UsagePreview({ onClose }: { onClose: () => void }) {
       subtitle={t("usage.preview.subtitle")}
       text={report}
       link={
-        <LinkButton icon="arrow-up-right" onClick={() => void openExternal(PRIVACY_URL)}>
-          {t("usage.preview.policy")}
-        </LinkButton>
+        <>
+          <LinkButton icon="arrow-up-right" onClick={() => void openExternal(USAGE_CLIENT_URL)}>
+            {t("usage.preview.client")}
+          </LinkButton>
+          <LinkButton icon="arrow-up-right" onClick={() => void openExternal(USAGE_SERVER_URL)}>
+            {t("usage.preview.server")}
+          </LinkButton>
+          <LinkButton icon="arrow-up-right" onClick={() => void openExternal(PRIVACY_URL)}>
+            {t("usage.preview.policy")}
+          </LinkButton>
+        </>
       }
       onClose={onClose}
     />

@@ -8,6 +8,7 @@ import {
   PopupSelect,
   StatusLine,
   Switch,
+  WordBreaks,
   toast,
   useMenu,
   type MenuEntry,
@@ -137,9 +138,9 @@ export function GeneralPane() {
         <SettingRow
           label={t("settings.usage")}
           hint={
-            <>
-              {t("settings.usage.hint")} <UsagePreviewLink />
-            </>
+            <span className={s.usageHint}>
+              <WordBreaks>{t("settings.usage.hint")}</WordBreaks> <UsagePreviewLink />
+            </span>
           }
         >
           <Switch
