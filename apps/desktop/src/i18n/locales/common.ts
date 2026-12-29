@@ -112,14 +112,17 @@ export default defineMessages({
     "sidebar.star.body": "在 GitHub 上点个 Star，能帮更多人发现它。",
     "sidebar.star.star": "点 Star",
     "sidebar.star.report": "反馈问题",
-    "usage.notice.title": "Hatoba 会发送使用统计",
+    "usage.notice.title": "帮助改进 Hatoba",
     "usage.notice.body":
-      "每天最多一次，帮助决定先做哪些系统和功能。包括版本、系统和语言、大致装了多久、用过的功能、AI 服务商，以及连接过的服务器系统名（如 Ubuntu）。不含服务器地址、命令和对话内容，也没有能认出你的 ID。",
+      "Hatoba 每天最多发送一次匿名使用统计，帮助决定优先改进哪些功能、适配哪些系统。\n统计包括设备环境、功能使用情况、AI 服务商和服务器系统名称。不含服务器地址、命令和对话内容，也没有用户或设备 ID。",
     "usage.notice.ok": "知道了",
     "usage.notice.off": "关闭统计",
     "usage.preview.open": "查看发送内容",
     "usage.preview.title": "发送内容",
-    "usage.preview.subtitle": "下一次发送的数据，按原文显示。",
+    "usage.preview.subtitle":
+      "以下是当前预计发送的数据。服务器只保留每日汇总，不保存单份报告。统计功能的客户端和服务端代码均已开源。",
+    "usage.preview.client": "客户端源码",
+    "usage.preview.server": "服务端源码",
     "usage.preview.policy": "隐私政策",
 
     "sync.footer.synced": "已同步",
@@ -370,14 +373,17 @@ export default defineMessages({
     "sidebar.star.body": "A star on GitHub helps more people find it.",
     "sidebar.star.star": "Star",
     "sidebar.star.report": "Report a Problem",
-    "usage.notice.title": "Hatoba sends usage statistics",
+    "usage.notice.title": "Help Improve Hatoba",
     "usage.notice.body":
-      "At most once a day, to help decide which systems and features come first. They cover the version, your system and language, roughly how long you’ve had Hatoba, the features and AI providers you use, and the system names of servers you connect to, such as Ubuntu. They hold no server addresses, commands or conversations, and no ID that could identify you.",
+      "Hatoba sends anonymous usage statistics at most once a day to help decide which features to improve and which systems to support first.\nReports cover your device, the features and AI providers you use, and server OS names. They exclude server addresses, commands, conversations and user or device IDs.",
     "usage.notice.ok": "Got It",
     "usage.notice.off": "Turn Off",
     "usage.preview.open": "View What’s Sent",
     "usage.preview.title": "What’s Sent",
-    "usage.preview.subtitle": "The next report, word for word.",
+    "usage.preview.subtitle":
+      "This is what Hatoba would send now. The server keeps only daily totals and discards individual reports. The client and server code for usage statistics is open source.",
+    "usage.preview.client": "Client Source",
+    "usage.preview.server": "Server Source",
     "usage.preview.policy": "Privacy Policy",
 
     "sync.footer.synced": "Synced",
@@ -652,14 +658,17 @@ export default defineMessages({
     "sidebar.star.body": "GitHub でスターを付けていただくと、より多くの人に見つけてもらえます。",
     "sidebar.star.star": "スターを付ける",
     "sidebar.star.report": "問題を報告",
-    "usage.notice.title": "Hatoba は使用統計を送信します",
+    "usage.notice.title": "Hatoba の改善にご協力ください",
     "usage.notice.body":
-      "送信は 1 日 1 回までで、優先するシステムや機能を決めるために使います。バージョン、システムと言語、使い始めてからのおおよその期間、使った機能、AI プロバイダー、接続したサーバーのシステム名（Ubuntu など）が含まれます。サーバーのアドレス、コマンド、会話の内容や、個人を特定できる ID は含まれません。",
+      "Hatoba は、機能の改善や OS への対応の優先順位を決めるため、匿名の使用統計を 1 日 1 回まで送信します。\n端末の環境、使った機能、AI プロバイダー、接続先の OS 名が含まれます。サーバーのアドレス、コマンド、会話の内容、ユーザー ID や端末 ID は含まれません。",
     "usage.notice.ok": "OK",
     "usage.notice.off": "オフにする",
     "usage.preview.open": "送信内容を表示",
     "usage.preview.title": "送信内容",
-    "usage.preview.subtitle": "次に送信されるデータの原文です。",
+    "usage.preview.subtitle":
+      "現時点での送信内容です。サーバーには日ごとの集計結果だけが残り、個々のレポートは保存されません。使用統計のクライアント側とサーバー側のソースコードはどちらも公開されています。",
+    "usage.preview.client": "クライアントのソースコード",
+    "usage.preview.server": "サーバーのソースコード",
     "usage.preview.policy": "プライバシーポリシー",
 
     "sync.footer.synced": "同期済み",
@@ -932,14 +941,17 @@ export default defineMessages({
     "sidebar.star.body": "在 GitHub 上點個 Star，能幫更多人發現它。",
     "sidebar.star.star": "點 Star",
     "sidebar.star.report": "回報問題",
-    "usage.notice.title": "Hatoba 會傳送使用統計",
+    "usage.notice.title": "協助改善 Hatoba",
     "usage.notice.body":
-      "每天最多一次，用來決定先做哪些系統和功能。包括版本、系統和語言、大致安裝了多久、用過的功能、AI 供應商，以及連線過的伺服器系統名稱（如 Ubuntu）。不含伺服器位址、命令和對話內容，也沒有能認出你的 ID。",
+      "Hatoba 每天最多傳送一次匿名使用統計，協助決定優先改善哪些功能、支援哪些作業系統。\n統計包含裝置環境、使用的功能、AI 供應商和伺服器的作業系統名稱。不含伺服器位址、命令、對話內容或使用者與裝置 ID。",
     "usage.notice.ok": "知道了",
     "usage.notice.off": "關閉統計",
     "usage.preview.open": "檢視傳送內容",
     "usage.preview.title": "傳送內容",
-    "usage.preview.subtitle": "下一次傳送的資料，以原文顯示。",
+    "usage.preview.subtitle":
+      "以下是目前預計傳送的資料。伺服器只保留每日統計結果，不會儲存個別報告。用戶端和伺服器端的使用統計原始碼皆已公開。",
+    "usage.preview.client": "用戶端原始碼",
+    "usage.preview.server": "伺服器端原始碼",
     "usage.preview.policy": "隱私權政策",
 
     "sync.footer.synced": "已同步",

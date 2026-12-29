@@ -164,7 +164,11 @@ The labels that these files name in English, as the interface shows them in Trad
 | Details | 詳細資訊 |
 | Refresh interval | 重新整理間隔 |
 | Send usage statistics | 傳送使用統計 |
+| Help Improve Hatoba | 協助改善 Hatoba |
 | View What’s Sent | 檢視傳送內容 |
+| Client Source | 用戶端原始碼 |
+| Server Source | 伺服器端原始碼 |
+| Privacy Policy | 隱私權政策 |
 | Export Encrypted Backup | 匯出加密備份 |
 | Export | 匯出 |
 

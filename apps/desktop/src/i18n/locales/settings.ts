@@ -66,7 +66,7 @@ export default defineMessages({
     "settings.commandHistory.clearBody": "此操作无法撤销。",
     "settings.commandHistory.cleared": "已清除命令历史",
     "settings.usage": "发送使用统计",
-    "settings.usage.hint": "每天最多一次，不含服务器地址、命令和对话内容。",
+    "settings.usage.hint": "帮助决定优先改进哪些功能、适配哪些系统。每天最多发送一次，不含服务器地址、命令和对话内容。",
     "settings.probe": "显示主机在线状态",
     "settings.probe.hint": "每 60 秒尝试一次 TCP 连接。",
     "settings.closeAction": "关闭窗口时",
@@ -315,7 +315,8 @@ export default defineMessages({
     "settings.commandHistory.clearBody": "This can’t be undone.",
     "settings.commandHistory.cleared": "Command history cleared",
     "settings.usage": "Send usage statistics",
-    "settings.usage.hint": "At most once a day, without server addresses, commands or conversations.",
+    "settings.usage.hint":
+      "Helps decide which features to improve and which systems to support first. Sent at most once a day, without server addresses, commands or conversations.",
     "settings.probe": "Show host reachability",
     "settings.probe.hint": "Tries a TCP connection every 60 seconds.",
     "settings.closeAction": "Close Button",
@@ -574,7 +575,8 @@ export default defineMessages({
     "settings.commandHistory.clearBody": "この操作は取り消せません。",
     "settings.commandHistory.cleared": "コマンド履歴を消去しました",
     "settings.usage": "使用統計を送信",
-    "settings.usage.hint": "1 日 1 回まで。サーバーのアドレス、コマンド、会話の内容は含まれません。",
+    "settings.usage.hint":
+      "機能の改善や OS への対応の優先順位を決めるために使います。送信は 1 日 1 回までで、サーバーのアドレス、コマンド、会話の内容は含まれません。",
     "settings.probe": "ホストの接続状態を表示",
     "settings.probe.hint": "60 秒ごとに TCP 接続を試みます。",
     "settings.closeAction": "ウィンドウを閉じるとき",
@@ -832,7 +834,8 @@ export default defineMessages({
     "settings.commandHistory.clearBody": "此動作無法復原。",
     "settings.commandHistory.cleared": "已清除命令歷史記錄",
     "settings.usage": "傳送使用統計",
-    "settings.usage.hint": "每天最多一次，不含伺服器位址、命令和對話內容。",
+    "settings.usage.hint":
+      "協助決定優先改善哪些功能、支援哪些作業系統。每天最多傳送一次，不含伺服器位址、命令和對話內容。",
     "settings.probe": "顯示主機線上狀態",
     "settings.probe.hint": "每 60 秒嘗試一次 TCP 連線。",
     "settings.closeAction": "關閉視窗時",

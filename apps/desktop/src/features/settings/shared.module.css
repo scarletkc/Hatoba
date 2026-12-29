@@ -79,6 +79,11 @@
   gap: var(--space-6);
 }
 
+.usageHint {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 /* A command in a hint, which the row's button copies. */
 .command {
   font-family: var(--font-mono);

@@ -164,7 +164,11 @@ The labels that these files name in English, as the interface shows them in Japa
 | Details | 詳細 |
 | Refresh interval | 更新間隔 |
 | Send usage statistics | 使用統計を送信 |
+| Help Improve Hatoba | Hatoba の改善にご協力ください |
 | View What’s Sent | 送信内容を表示 |
+| Client Source | クライアントのソースコード |
+| Server Source | サーバーのソースコード |
+| Privacy Policy | プライバシーポリシー |
 | Export Encrypted Backup | 暗号化バックアップをエクスポート |
 | Export | エクスポート |
 
